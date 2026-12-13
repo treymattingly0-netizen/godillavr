@@ -174,6 +174,7 @@ function pollGamepads() {
 }
 
 // ---------- HUD ----------
+const handState = (h) => (!h.planted ? '-' : h.normal.y > CONFIG.groundNormalY ? 'ground' : 'wall');
 const hud = document.getElementById('stats');
 let hudTimer = 0;
 
@@ -224,7 +225,7 @@ renderer.setAnimationLoop((time, frame) => {
     hud.textContent =
       `speed ${Math.hypot(v.x, v.z).toFixed(2)} m/s   vert ${v.y.toFixed(2)}\n` +
       `torso on ground: ${player.grounded ? 'yes' : 'no'}\n` +
-      `left hand: ${player.hands[0].touching ? 'GRIP' : '-'}   right hand: ${player.hands[1].touching ? 'GRIP' : '-'}\n` +
+      `left hand: ${handState(player.hands[0])}   right hand: ${handState(player.hands[1])}\n` +
       `height ${player.torsoPos.y.toFixed(2)}`;
   }
 

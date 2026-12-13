@@ -14,7 +14,9 @@ export const CONFIG = {
   // Hands
   handRadius: 0.055,
   maxArmLength: 0.95,       // hand can never be farther than this from the head
-  releaseSkin: 0.03,        // how far a stuck hand must pull away from a surface to let go
+  releaseSkin: 0.004,       // a hand counts as off a surface once it is this far from it
+  groundNormalY: 0.6,       // surfaces facing up less than this count as walls
+  wallSlideSpeed: 0.5,      // a hand resting on a wall slips down at this speed (0 = hangs forever)
 
   // Launch (Gorilla-style "fling")
   velocityWindow: 0.1,      // seconds of body motion averaged to get launch velocity
