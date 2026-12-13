@@ -86,6 +86,7 @@ export class Net {
     this._status(`Connecting to room "${this.room}"…`);
     const peer = new window.Peer(PREFIX + this.room, peerOptions());
     this.peer = peer;
+    this.onPeer?.(peer);
     peer.on('open', (id) => {
       if (gen !== this._generation) return;
       this.isHost = true;
@@ -132,6 +133,7 @@ export class Net {
     const gen = ++this._generation;
     const peer = new window.Peer(undefined, peerOptions());
     this.peer = peer;
+    this.onPeer?.(peer);
     peer.on('open', (id) => {
       if (gen !== this._generation) return;
       this.id = id;

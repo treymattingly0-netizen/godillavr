@@ -6,6 +6,7 @@ import { Avatar } from './avatar.js';
 import { DesktopSim } from './desktop.js';
 import { Net } from './net.js';
 import { RemotePlayers, packPlayer } from './remote.js';
+import { Voice } from './voice.js';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -78,6 +79,7 @@ const ui = {
   name: document.getElementById('name'), color: document.getElementById('color'),
   room: document.getElementById('room'), join: document.getElementById('join'),
   invite: document.getElementById('invite'), status: document.getElementById('netstatus'),
+  mic: document.getElementById('mic'), micStatus: document.getElementById('micstatus'),
 };
 ui.name.value = store.get('name', 'Gorilla' + Math.floor(100 + Math.random() * 900));
 ui.color.value = store.get('color', FUR[Math.floor(Math.random() * FUR.length)]);
@@ -95,6 +97,30 @@ const net = new Net({
   onLeave: (id) => remotes.remove(id),
   onStatus: (text) => { netText = text; },
 });
+// Voice chat (audio is created on the first click; see initAudio below).
+const voice = new Voice({ getAudio: () => audio, getPlayers: () => remotes.players });
+net.onPeer = (peer) => voice.attachPeer(peer);
+setInterval(() => voice.sync(), 1000);
+const MIC_TEXT = {
+  off: ['Turn on mic', 'Voice chat: mic off (you can still hear others)'],
+  on: ['Mute', 'Voice chat: mic on'],
+  muted: ['Unmute', 'Voice chat: muted'],
+  blocked: ['Turn on mic', 'Mic permission was blocked: allow it in the browser settings'],
+  unavailable: ['Turn on mic', 'No microphone found'],
+};
+function updateMicUi() {
+  const [btn, text] = MIC_TEXT[voice.micState];
+  ui.mic.textContent = btn;
+  ui.micStatus.textContent = text;
+}
+ui.mic.addEventListener('click', async () => {
+  initAudio();
+  if (voice.micTrack) voice.toggleMute();
+  else await voice.enableMic();
+  updateMicUi();
+});
+updateMicUi();
+
 function joinRoom() {
   remotes.clear();
   net.join(ui.room.value);
@@ -128,7 +154,7 @@ scene.add(signPost);
 let signKey = '';
 function drawSign() {
   const names = [ui.name.value || 'You', ...[...remotes.players.values()].map((p) => p.avatar._name)];
-  const key = netText + '|' + names.join(',');
+  const key = netText + '|' + voice.micState + '|' + names.join(',');
   if (key === signKey) return;
   signKey = key;
   const g = signCanvas.getContext('2d');
@@ -137,7 +163,7 @@ function drawSign() {
   g.fillText(`Room: ${net.room}`, 24, 50);
   g.fillStyle = '#ffffff'; g.font = '24px system-ui, sans-serif';
   g.fillText(netText, 24, 88, 464);
-  g.fillText(`Players (${names.length}):`, 24, 128);
+  g.fillText(`Players (${names.length}):   Your mic: ${voice.micState}`, 24, 128, 464);
   names.slice(0, 8).forEach((n, i) => g.fillText('• ' + n, 24 + (i % 2) * 240, 162 + Math.floor(i / 2) * 30, 220));
   signTex.needsUpdate = true;
 }
@@ -247,6 +273,7 @@ function pollGamepads() {
     // Lower face button (A / X) toggles collider debug, upper (B / Y) respawns.
     const pressed = (b) => gp.buttons[b]?.pressed && !prevButtons[s][b];
     if (pressed(4)) avatar.debug.visible = !avatar.debug.visible;
+    if (pressed(3)) { voice.toggleMute(); updateMicUi(); } // thumbstick click: mute / unmute
     if (pressed(5)) player.respawn();
     prevButtons[s] = gp.buttons.map((b) => b.pressed);
   }
@@ -293,6 +320,7 @@ renderer.setAnimationLoop((time, frame) => {
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
   avatar.update(player, { showHead: !firstPerson });
   remotes.update(dt);
+  voice.update(player.headPos, player.headQuat);
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
@@ -328,4 +356,4 @@ addEventListener('resize', () => {
 });
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes };
+window.__game = { player, desktop, world, rig, net, remotes, voice };

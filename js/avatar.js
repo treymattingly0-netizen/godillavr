@@ -95,10 +95,22 @@ export class Avatar {
   setName(name) {
     if (name === this._name) return;
     this._name = name;
+    this._drawTag();
+  }
+
+  // Name tag turns green while this player is talking.
+  setSpeaking(on) {
+    if (on === !!this._speaking || !this.nameTag) return;
+    this._speaking = on;
+    this._drawTag();
+  }
+
+  _drawTag() {
+    const name = this._name;
     const c = document.createElement('canvas');
     c.width = 256; c.height = 64;
     const g = c.getContext('2d');
-    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillStyle = this._speaking ? 'rgba(30,160,70,0.9)' : 'rgba(0,0,0,0.55)';
     g.beginPath(); g.roundRect(0, 6, 256, 52, 26); g.fill();
     g.fillStyle = '#fff';
     g.font = 'bold 32px system-ui, sans-serif';

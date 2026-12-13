@@ -10,7 +10,8 @@
     html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3f5; font-family: system-ui, sans-serif; }
     canvas { display: block; }
     #panel { position: fixed; top: 12px; left: 12px; color: #fff; background: rgba(0,0,0,.55);
-             padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.45; max-width: 340px; }
+             padding: 10px 14px; border-radius: 10px; font-size: 13px; line-height: 1.45; max-width: 340px;
+             max-height: calc(100vh - 100px); overflow-y: auto; z-index: 1; }
     #panel h1 { font-size: 15px; margin: 0 0 6px; }
     #stats { white-space: pre; font-family: ui-monospace, monospace; font-size: 12px; margin-top: 8px; color: #bfffd9; }
     #vr { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 12px 26px;
@@ -30,7 +31,7 @@
 <body>
   <div id="panel">
     <h1>Godilla VR</h1>
-    <div><b>VR:</b> hit the ground with your hands and push to move. Right stick snap-turns, B/Y respawns, A/X shows colliders.</div>
+    <div><b>VR:</b> hit the ground with your hands and push to move. Right stick snap-turns, click a thumbstick in to mute/unmute, B/Y respawns, A/X shows colliders.</div>
     <div style="margin-top:6px"><b>Desktop:</b> click to look with the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> arm-run,
       <kbd>Space</kbd> slam-jump, <kbd>Q</kbd>/<kbd>E</kbd> press a hand down, <kbd>V</kbd> third person,
       <kbd>C</kbd> colliders, <kbd>R</kbd> respawn.</div>
@@ -39,6 +40,7 @@
         <label>Color <input id="color" type="color"></label></div>
       <div class="row"><label>Room <input id="room" maxlength="24" autocomplete="off"></label>
         <button id="join">Join</button><button id="invite">Copy invite link</button></div>
+      <div class="row"><button id="mic">Turn on mic</button><span id="micstatus">Voice chat: mic off (you can still hear others)</span></div>
       <div id="netstatus">Offline</div>
     </div>
     <div id="stats"></div>
