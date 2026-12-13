@@ -5,11 +5,12 @@ import { CONFIG } from './config.js';
 // Hands are drawn where the hand colliders are (not where the controllers are),
 // so you can see them stick to surfaces.
 export class Avatar {
-  constructor(scene, { furColor = 0x3b2f2a, skinColor = 0x8c7466 } = {}) {
+  constructor(scene, { furColor = 0x3b2f2a, skinColor = 0x8c7466, name = null } = {}) {
+    this.scene = scene;
     this.root = new THREE.Group();
     scene.add(this.root);
 
-    const fur = new THREE.MeshStandardMaterial({ color: furColor, roughness: 0.95 });
+    const fur = this.fur = new THREE.MeshStandardMaterial({ color: furColor, roughness: 0.95 });
     const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.8 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4 });
     this.handMats = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.8, emissive: 0x000000 }));
@@ -79,10 +80,48 @@ export class Avatar {
     this.debug.visible = false;
     scene.add(this.debug);
 
+    // Name tag floating above the head (other players only).
+    this.nameTag = null;
+    if (name !== null) this.setName(name);
+
     this._yaw = new THREE.Quaternion();
     this._up = new THREE.Vector3(0, 1, 0);
     this._v = new THREE.Vector3();
     this._shoulder = new THREE.Vector3();
+  }
+
+  setColor(hex) { this.fur.color.set(hex); }
+
+  setName(name) {
+    if (name === this._name) return;
+    this._name = name;
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.beginPath(); g.roundRect(0, 6, 256, 52, 26); g.fill();
+    g.fillStyle = '#fff';
+    g.font = 'bold 32px system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(name).slice(0, 16), 128, 33, 236);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    if (!this.nameTag) {
+      this.nameTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
+      this.nameTag.scale.set(0.5, 0.125, 1);
+      this.root.add(this.nameTag);
+    } else {
+      this.nameTag.material.map.dispose();
+      this.nameTag.material.map = tex;
+    }
+  }
+
+  dispose() {
+    this.scene.remove(this.root, this.debug);
+    this.root.traverse((o) => {
+      o.geometry?.dispose();
+      if (o.material) { o.material.map?.dispose(); o.material.dispose(); }
+    });
   }
 
   update(player, { showHead }) {
@@ -92,6 +131,7 @@ export class Avatar {
     this.head.position.copy(player.headPos);
     this.head.quaternion.copy(player.headQuat);
     this.head.visible = showHead;
+    if (this.nameTag) this.nameTag.position.set(player.headPos.x, player.headPos.y + 0.28, player.headPos.z);
 
     this.torso.position.copy(player.torsoPos);
     this.torso.quaternion.copy(this._yaw);

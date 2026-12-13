@@ -21,6 +21,7 @@ export class DesktopSim {
     this._started = false;
 
     addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement) return;
       this.keys.add(e.code);
       if (e.code === 'Space') { if (this.slamT < 0) this.slamT = 0; e.preventDefault(); }
     });

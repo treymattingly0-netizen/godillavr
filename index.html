@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Gorilla Movement Test</title>
-  <meta name="claude:search" content="A WebXR VR movement prototype where a gorilla-like player moves only by hitting and pushing the ground with their hands, Gorilla-Tag-style arm locomotion. The player model is a round torso that rests on a green grid baseplate, a head, and stretchy arms ending in hands that stick to surfaces. Includes a desktop test mode with mouse look and keyboard arm swings, plus a few blocks and a wall to climb.">
+  <title>Godilla VR</title>
+  <meta name="claude:search" content="A multiplayer WebXR VR game where gorilla-like players move only by hitting and pushing the ground and walls with their hands, Gorilla-Tag-style arm locomotion. Players rest on a round torso on a green grid baseplate, with grippy brown blocks and slippery grey ice. Friends join the same room by name or invite link and see each other's colored gorilla bodies and name tags.">
 
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd3f5; font-family: system-ui, sans-serif; }
@@ -17,20 +17,34 @@
           font-size: 16px; font-weight: 600; border: 2px solid #fff; border-radius: 999px;
           background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
     #vr:disabled { opacity: .6; cursor: default; }
+    #mp { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.25); }
+    #mp .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+    #mp input { font: inherit; font-size: 14px; padding: 3px 6px; border-radius: 6px; border: 0; width: 110px; }
+    #mp input[type=color] { width: 36px; height: 26px; padding: 0; }
+    #mp button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 0; background: #fff; color: #111; cursor: pointer; }
+    #netstatus { color: #ffe08a; }
     kbd { background: rgba(255,255,255,.2); border-radius: 4px; padding: 0 4px; }
   </style>
   <script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
 </head>
 <body>
   <div id="panel">
-    <h1>Gorilla Movement Test</h1>
+    <h1>Godilla VR</h1>
     <div><b>VR:</b> hit the ground with your hands and push to move. Right stick snap-turns, B/Y respawns, A/X shows colliders.</div>
     <div style="margin-top:6px"><b>Desktop:</b> click to look with the mouse. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> arm-run,
       <kbd>Space</kbd> slam-jump, <kbd>Q</kbd>/<kbd>E</kbd> press a hand down, <kbd>V</kbd> third person,
       <kbd>C</kbd> colliders, <kbd>R</kbd> respawn.</div>
+    <div id="mp">
+      <div class="row"><label>Name <input id="name" maxlength="16" autocomplete="off"></label>
+        <label>Color <input id="color" type="color"></label></div>
+      <div class="row"><label>Room <input id="room" maxlength="24" autocomplete="off"></label>
+        <button id="join">Join</button><button id="invite">Copy invite link</button></div>
+      <div id="netstatus">Offline</div>
+    </div>
     <div id="stats"></div>
   </div>
   <button id="vr" disabled>Checking VR…</button>
+  <script src="./lib/peerjs.min.js"></script>
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

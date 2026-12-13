@@ -4,6 +4,8 @@ import { World } from './world.js';
 import { Player } from './player.js';
 import { Avatar } from './avatar.js';
 import { DesktopSim } from './desktop.js';
+import { Net } from './net.js';
+import { RemotePlayers, packPlayer } from './remote.js';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -65,6 +67,79 @@ const tpCamera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.05,
 const player = new Player(world, rig);
 player.respawn();
 const avatar = new Avatar(scene);
+
+// ---------- Multiplayer ----------
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+const FUR = ['#3b2f2a', '#5a3d2b', '#2f3b4a', '#4a2f45', '#2f4a33', '#6b4a2a', '#555555'];
+const ui = {
+  name: document.getElementById('name'), color: document.getElementById('color'),
+  room: document.getElementById('room'), join: document.getElementById('join'),
+  invite: document.getElementById('invite'), status: document.getElementById('netstatus'),
+};
+ui.name.value = store.get('name', 'Gorilla' + Math.floor(100 + Math.random() * 900));
+ui.color.value = store.get('color', FUR[Math.floor(Math.random() * FUR.length)]);
+ui.room.value = new URLSearchParams(location.search).get('room') || store.get('room', 'main');
+avatar.setColor(ui.color.value);
+ui.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') ui.name.blur(); });
+ui.name.addEventListener('change', () => store.set('name', ui.name.value.trim().slice(0, 16) || 'Gorilla'));
+ui.color.addEventListener('input', () => { avatar.setColor(ui.color.value); store.set('color', ui.color.value); });
+
+const remotes = new RemotePlayers(scene);
+let netText = 'Offline';
+const net = new Net({
+  getState: () => ({ name: ui.name.value.trim().slice(0, 16) || 'Gorilla', color: ui.color.value, d: packPlayer(player) }),
+  onState: (id, msg) => remotes.receive(id, msg),
+  onLeave: (id) => remotes.remove(id),
+  onStatus: (text) => { netText = text; },
+});
+function joinRoom() {
+  remotes.clear();
+  net.join(ui.room.value);
+  ui.room.value = net.room;
+  store.set('room', net.room);
+}
+ui.join.addEventListener('click', joinRoom);
+ui.room.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
+ui.invite.addEventListener('click', async () => {
+  const url = new URL(location.href);
+  url.search = '';
+  url.searchParams.set('room', net.room || ui.room.value);
+  try { await navigator.clipboard.writeText(url.href); ui.invite.textContent = 'Copied!'; }
+  catch { ui.invite.textContent = url.href; }
+  setTimeout(() => (ui.invite.textContent = 'Copy invite link'), 2500);
+});
+joinRoom();
+
+// A sign at spawn so you can see the room and who's here from inside VR.
+const signCanvas = document.createElement('canvas');
+signCanvas.width = 512; signCanvas.height = 256;
+const signTex = new THREE.CanvasTexture(signCanvas);
+signTex.colorSpace = THREE.SRGBColorSpace;
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: signTex }));
+sign.position.set(0, 1.1, -3);
+scene.add(sign);
+const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), new THREE.MeshStandardMaterial({ color: 0x6b4a2a }));
+signPost.position.set(0, 0.35, -3.02);
+scene.add(signPost);
+let signKey = '';
+function drawSign() {
+  const names = [ui.name.value || 'You', ...[...remotes.players.values()].map((p) => p.avatar._name)];
+  const key = netText + '|' + names.join(',');
+  if (key === signKey) return;
+  signKey = key;
+  const g = signCanvas.getContext('2d');
+  g.fillStyle = '#2b2118'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#ffe08a'; g.font = 'bold 34px system-ui, sans-serif';
+  g.fillText(`Room: ${net.room}`, 24, 50);
+  g.fillStyle = '#ffffff'; g.font = '24px system-ui, sans-serif';
+  g.fillText(netText, 24, 88, 464);
+  g.fillText(`Players (${names.length}):`, 24, 128);
+  names.slice(0, 8).forEach((n, i) => g.fillText('• ' + n, 24 + (i % 2) * 240, 162 + Math.floor(i / 2) * 30, 220));
+  signTex.needsUpdate = true;
+}
 const desktop = new DesktopSim(renderer.domElement);
 
 // ---------- XR controllers ----------
@@ -141,6 +216,7 @@ renderer.domElement.addEventListener('click', initAudio);
 // ---------- Options ----------
 let thirdPerson = false;
 addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'KeyC') avatar.debug.visible = !avatar.debug.visible;
   if (e.code === 'KeyR') player.respawn();
@@ -215,6 +291,7 @@ renderer.setAnimationLoop((time, frame) => {
   player.update(dt, input);
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
   avatar.update(player, { showHead: !firstPerson });
+  remotes.update(dt);
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
@@ -223,6 +300,8 @@ renderer.setAnimationLoop((time, frame) => {
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.1;
+    ui.status.textContent = `${netText} · ${remotes.count + 1} player${remotes.count ? 's' : ''}`;
+    drawSign();
     const v = player.measuredVelocity;
     hud.textContent =
       `speed ${Math.hypot(v.x, v.z).toFixed(2)} m/s   vert ${v.y.toFixed(2)}\n` +
@@ -248,4 +327,4 @@ addEventListener('resize', () => {
 });
 
 // For automated testing.
-window.__game = { player, desktop, world, rig };
+window.__game = { player, desktop, world, rig, net, remotes };

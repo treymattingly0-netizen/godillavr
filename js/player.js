@@ -61,6 +61,9 @@ export class Player {
 
   respawn() {
     this.rig.position.fromArray(CONFIG.spawn);
+    // Spread players out a little so friends don't spawn inside each other.
+    this.rig.position.x += (Math.random() - 0.5) * 3;
+    this.rig.position.z += (Math.random() - 0.5) * 3;
     this.velocity.set(0, 0, 0);
     this.resetHands();
   }

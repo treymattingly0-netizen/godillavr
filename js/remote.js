@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { Avatar } from './avatar.js';
+
+// Packing the local player into a small array for the network, and showing other players.
+//
+// d = [headX, headY, headZ, quatX, quatY, quatZ, quatW, torsoX, torsoY, torsoZ,
+//      leftX, leftY, leftZ, rightX, rightY, rightZ, flags]
+// flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching
+const LEN = 17;
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+export function packPlayer(p) {
+  const h = p.hands;
+  const flags = (h[0].tracked ? 1 : 0) | (h[1].tracked ? 2 : 0) | (h[0].touching ? 4 : 0) | (h[1].touching ? 8 : 0);
+  return [
+    p.headPos.x, p.headPos.y, p.headPos.z,
+    p.headQuat.x, p.headQuat.y, p.headQuat.z, p.headQuat.w,
+    p.torsoPos.x, p.torsoPos.y, p.torsoPos.z,
+    h[0].pos.x, h[0].pos.y, h[0].pos.z,
+    h[1].pos.x, h[1].pos.y, h[1].pos.z,
+  ].map(r3).concat(flags);
+}
+
+const validColor = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#3b2f2a');
+const validName = (n) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 16) : 'Gorilla');
+
+class RemotePlayer {
+  constructor(scene, msg) {
+    this.avatar = new Avatar(scene, { furColor: validColor(msg.c), name: validName(msg.n) });
+    // The shape Avatar.update expects.
+    this.state = {
+      headPos: new THREE.Vector3(), headQuat: new THREE.Quaternion(), headYaw: 0, torsoPos: new THREE.Vector3(),
+      hands: [0, 1].map(() => ({ pos: new THREE.Vector3(), tracked: false, touching: false })),
+    };
+    this.target = {
+      headPos: new THREE.Vector3(), headQuat: new THREE.Quaternion(), torsoPos: new THREE.Vector3(),
+      hands: [new THREE.Vector3(), new THREE.Vector3()],
+    };
+    this.lastSeen = performance.now();
+    this.fresh = true;
+    this._euler = new THREE.Euler();
+  }
+
+  receive(msg) {
+    const d = msg.d;
+    if (!Array.isArray(d) || d.length !== LEN || !d.every(Number.isFinite)) return;
+    this.lastSeen = performance.now();
+    const t = this.target;
+    t.headPos.fromArray(d, 0);
+    t.headQuat.fromArray(d, 3).normalize();
+    t.torsoPos.fromArray(d, 7);
+    t.hands[0].fromArray(d, 10);
+    t.hands[1].fromArray(d, 13);
+    const f = d[16];
+    for (let i = 0; i < 2; i++) {
+      this.state.hands[i].tracked = !!(f & (1 << i));
+      this.state.hands[i].touching = !!(f & (4 << i));
+    }
+    this.avatar.setColor(validColor(msg.c));
+    this.avatar.setName(validName(msg.n));
+    if (this.fresh) { this.fresh = false; this._snap(); }
+  }
+
+  _snap() {
+    const s = this.state, t = this.target;
+    s.headPos.copy(t.headPos); s.headQuat.copy(t.headQuat); s.torsoPos.copy(t.torsoPos);
+    for (let i = 0; i < 2; i++) s.hands[i].pos.copy(t.hands[i]);
+  }
+
+  update(dt) {
+    if (this.fresh) return;
+    // Updates arrive 20 times a second; ease toward the latest one so movement looks smooth.
+    const k = 1 - Math.exp(-18 * dt);
+    const s = this.state, t = this.target;
+    if (s.headPos.distanceToSquared(t.headPos) > 25) this._snap(); // respawned / teleported
+    s.headPos.lerp(t.headPos, k);
+    s.headQuat.slerp(t.headQuat, k);
+    s.torsoPos.lerp(t.torsoPos, k);
+    for (let i = 0; i < 2; i++) s.hands[i].pos.lerp(t.hands[i], k);
+    s.headYaw = this._euler.setFromQuaternion(s.headQuat, 'YXZ').y;
+    this.avatar.update(s, { showHead: true });
+  }
+}
+
+export class RemotePlayers {
+  constructor(scene) {
+    this.scene = scene;
+    this.players = new Map();
+  }
+
+  receive(id, msg) {
+    let p = this.players.get(id);
+    if (!p) { p = new RemotePlayer(this.scene, msg); this.players.set(id, p); }
+    p.receive(msg);
+  }
+
+  remove(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    p.avatar.dispose();
+    this.players.delete(id);
+  }
+
+  clear() { for (const id of [...this.players.keys()]) this.remove(id); }
+
+  update(dt) {
+    const now = performance.now();
+    for (const [id, p] of this.players) {
+      if (now - p.lastSeen > 5000) { this.remove(id); continue; } // timed out
+      p.update(dt);
+    }
+  }
+
+  get count() { return this.players.size; }
+}
