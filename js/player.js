@@ -10,17 +10,21 @@ import { CONFIG } from './config.js';
 // against the ground pushes the body. Letting go keeps the body's recent velocity,
 // which is what lets you run and fling yourself.
 //
-// The torso is a sphere hanging below the head. It is the part that rests on the
-// ground and collides with the world, not the feet.
+// The torso is a sphere hanging below and slightly behind the head. It is the part
+// that rests on the ground and collides with the world, not the feet.
+
+const UP = new THREE.Vector3(0, 1, 0);
+const HISTORY_SIZE = 32;
+
 export class Player {
   constructor(world, rig) {
     this.world = world;
     this.rig = rig;
     this.velocity = new THREE.Vector3();
     this.grounded = false;
-    this.history = []; // {v: Vector3, dt}
     this.headPos = new THREE.Vector3();
     this.headQuat = new THREE.Quaternion();
+    this.headYaw = 0;
     this.torsoPos = new THREE.Vector3();
     this.hands = [0, 1].map((i) => ({
       index: i,
@@ -32,12 +36,30 @@ export class Player {
       needsInit: true,
     }));
     this.onHandContact = null; // (handIndex, impactSpeed) => void
+
+    // Ring buffer of recent body velocities while holding on.
+    this.history = Array.from({ length: HISTORY_SIZE }, () => ({ v: new THREE.Vector3(), dt: 0 }));
+    this.historyCount = 0;
+    this.historyHead = 0;
+
+    // Scratch objects reused every frame (no garbage = no GC hitches on Quest).
+    this._prevRig = new THREE.Vector3();
+    this._head = new THREE.Vector3();
+    this._offset = new THREE.Vector3();
+    this._tmp = new THREE.Vector3();
+    this._tmp2 = new THREE.Vector3();
+    this._prevHand = new THREE.Vector3();
+    this._push = new THREE.Vector3();
+    this._avg = new THREE.Vector3();
+    this._euler = new THREE.Euler();
+    this._normals = Array.from({ length: 32 }, () => new THREE.Vector3());
+    this._normalCount = 0;
   }
 
   // Forget hand state (after a teleport or snap turn).
   resetHands() {
     for (const h of this.hands) { h.touching = false; h.needsInit = true; }
-    this.history.length = 0;
+    this.historyCount = 0;
   }
 
   respawn() {
@@ -50,13 +72,31 @@ export class Player {
     return out.copy(local).applyMatrix4(this.rig.matrixWorld);
   }
 
+  // Torso center for a given head position (below and behind it, facing the head's yaw).
+  _torsoFrom(head, out) {
+    return out.set(0, 0, CONFIG.torsoBack).applyAxisAngle(UP, this.headYaw).add(head).setY(head.y - CONFIG.torsoOffset);
+  }
+
+  // Push one body sphere out of the world, moving the rig with it.
+  _collideBody(center, radius, head) {
+    const res = this.world.pushOut(center, radius, this._push);
+    if (this._push.lengthSq() === 0) return;
+    this.rig.position.add(this._push);
+    head.add(this._push);
+    for (let i = 0; i < res.count && this._normalCount < this._normals.length; i++) {
+      this._normals[this._normalCount++].copy(res.normals[i]);
+    }
+  }
+
   // input: { head: Vector3 (rig-local), headQuat: Quaternion (rig-local), hands: [Vector3|null, Vector3|null] }
   update(dt, input) {
     const C = CONFIG;
     const rig = this.rig;
-    const prevRig = rig.position.clone();
-    const wasTouching = this.hands.some((h) => h.touching);
+    const prevRig = this._prevRig.copy(rig.position);
+    const wasTouching = this.hands[0].touching || this.hands[1].touching;
 
+    this.headQuat.copy(input.headQuat).premultiply(rig.quaternion);
+    this.headYaw = this._euler.setFromQuaternion(this.headQuat, 'YXZ').y;
     rig.updateMatrixWorld();
 
     // 1. Free flight: gravity + momentum, only when no hand is holding the body.
@@ -67,10 +107,10 @@ export class Player {
     }
 
     // 2. Hands.
-    const head = this._toWorld(input.head, new THREE.Vector3());
-    const offset = new THREE.Vector3();
+    const head = this._toWorld(input.head, this._head);
+    const offset = this._offset.set(0, 0, 0);
+    const tmp = this._tmp;
     let holding = 0;
-    const tmp = new THREE.Vector3();
 
     for (const hand of this.hands) {
       const local = input.hands[hand.index];
@@ -84,15 +124,13 @@ export class Player {
 
       if (hand.needsInit) {
         hand.needsInit = false;
-        hand.pos.copy(target);
-        const { push } = this.world.pushOut(hand.pos, C.handRadius);
-        hand.pos.add(push);
+        this.world.pushOut(target, C.handRadius, this._push);
+        hand.pos.copy(target).add(this._push);
       }
 
       if (hand.touching) {
         const gap = this.world.signedDistance(target) - C.handRadius;
-        const reach = hand.pos.distanceTo(head);
-        if (gap > C.releaseSkin || reach > C.maxArmLength * 1.05) {
+        if (gap > C.releaseSkin || hand.pos.distanceTo(head) > C.maxArmLength * 1.05) {
           hand.touching = false; // pulled away from the surface: let go
         } else {
           offset.add(tmp.subVectors(hand.pos, target)); // stuck: body moves instead of hand
@@ -101,15 +139,12 @@ export class Player {
         }
       }
 
-      const prevPos = hand.pos.clone();
-      const hit = this.world.sweep(hand.pos, target, C.handRadius);
-      hand.pos.copy(hit.point);
-      if (hit.hit) {
+      this._prevHand.copy(hand.pos);
+      if (this.world.sweep(this._prevHand, target, C.handRadius, hand.pos, hand.normal)) {
         hand.touching = true;
-        hand.normal.copy(hit.normal);
         offset.add(tmp.subVectors(hand.pos, target));
         holding++;
-        if (this.onHandContact) this.onHandContact(hand.index, prevPos.distanceTo(target) / Math.max(dt, 1e-4));
+        if (this.onHandContact) this.onHandContact(hand.index, this._prevHand.distanceTo(target) / Math.max(dt, 1e-4));
       }
     }
 
@@ -119,41 +154,36 @@ export class Player {
     }
 
     // 3. Body collision: torso (rests on the ground) and head.
-    this.grounded = false;
-    const contactNormals = [];
+    this._normalCount = 0;
     this._toWorld(input.head, head);
-    const torso = head.clone(); torso.y -= C.torsoOffset;
-    let r = this.world.pushOut(torso, C.torsoRadius);
-    if (r.push.lengthSq() > 0) { rig.position.add(r.push); head.add(r.push); contactNormals.push(...r.normals); }
-    r = this.world.pushOut(head, C.headRadius);
-    if (r.push.lengthSq() > 0) { rig.position.add(r.push); head.add(r.push); contactNormals.push(...r.normals); }
+    this._collideBody(this._torsoFrom(head, this._tmp2), C.torsoRadius, head);
+    this._collideBody(this._tmp2.copy(head), C.headRadius, head);
     rig.updateMatrixWorld();
-    for (const n of contactNormals) if (n.y > 0.6) this.grounded = true;
+    this.grounded = false;
+    for (let i = 0; i < this._normalCount; i++) if (this._normals[i].y > 0.6) this.grounded = true;
 
     // 4. Velocity.
-    const anyTouching = this.hands.some((h) => h.touching);
+    const anyTouching = this.hands[0].touching || this.hands[1].touching;
     if (anyTouching) {
-      if (!wasTouching) this.history.length = 0;
-      const v = rig.position.clone().sub(prevRig).divideScalar(Math.max(dt, 1e-4));
-      this.history.push({ v, dt });
-      let t = 0;
-      for (let i = this.history.length - 1; i >= 0; i--) {
-        t += this.history[i].dt;
-        if (t > C.velocityWindow) { this.history.splice(0, i); break; }
-      }
+      if (!wasTouching) this.historyCount = 0;
+      const slot = this.history[this.historyHead];
+      slot.v.subVectors(rig.position, prevRig).divideScalar(Math.max(dt, 1e-4));
+      slot.dt = dt;
+      this.historyHead = (this.historyHead + 1) % HISTORY_SIZE;
+      this.historyCount = Math.min(this.historyCount + 1, HISTORY_SIZE);
       this.velocity.copy(this._averageHistory());
     } else if (wasTouching) {
       // Just let go: launch with the recent body velocity.
       const v = this._averageHistory();
-      const speed = v.length();
-      if (speed > C.minBoostSpeed) v.multiplyScalar(C.jumpMultiplier);
+      if (v.length() > C.minBoostSpeed) v.multiplyScalar(C.jumpMultiplier);
       if (v.length() > C.maxJumpSpeed) v.setLength(C.maxJumpSpeed);
       this.velocity.copy(v);
-      this.history.length = 0;
+      this.historyCount = 0;
     }
 
     // Collisions remove velocity going into surfaces.
-    for (const n of contactNormals) {
+    for (let i = 0; i < this._normalCount; i++) {
+      const n = this._normals[i];
       const into = this.velocity.dot(n);
       if (into < 0) this.velocity.addScaledVector(n, -into);
     }
@@ -164,8 +194,7 @@ export class Player {
 
     // Results for rendering.
     this.headPos.copy(head);
-    this.headQuat.copy(input.headQuat).premultiply(rig.quaternion);
-    this.torsoPos.copy(head); this.torsoPos.y -= C.torsoOffset;
+    this._torsoFrom(head, this.torsoPos);
     for (const hand of this.hands) {
       // Free hands follow the controller after the body moved this frame.
       if (hand.tracked && !hand.touching) {
@@ -177,10 +206,15 @@ export class Player {
     if (rig.position.y < C.killY) this.respawn();
   }
 
+  // Average body velocity over the last `velocityWindow` seconds.
   _averageHistory() {
-    const out = new THREE.Vector3();
+    const out = this._avg.set(0, 0, 0);
     let total = 0;
-    for (const h of this.history) { out.addScaledVector(h.v, h.dt); total += h.dt; }
+    for (let i = 0; i < this.historyCount && total < CONFIG.velocityWindow; i++) {
+      const h = this.history[(this.historyHead - 1 - i + HISTORY_SIZE) % HISTORY_SIZE];
+      out.addScaledVector(h.v, h.dt);
+      total += h.dt;
+    }
     return total > 0 ? out.divideScalar(total) : out;
   }
 }

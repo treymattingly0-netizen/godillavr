@@ -35,22 +35,22 @@ export class Avatar {
     face.scale.set(1.0, 0.85, 0.6);
     face.position.set(0, -0.01, -CONFIG.headRadius * 0.55);
     this.head.add(face);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(CONFIG.headRadius * 1.5, 0.03, 0.05), fur);
-    brow.position.set(0, 0.04, -CONFIG.headRadius * 0.9);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(CONFIG.headRadius * 1.5, 0.024, 0.04), fur);
+    brow.position.set(0, 0.032, -CONFIG.headRadius * 0.9);
     this.head.add(brow);
     for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), dark);
-      eye.position.set(s * 0.045, 0.015, -CONFIG.headRadius * 0.95);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 8), dark);
+      eye.position.set(s * 0.035, 0.012, -CONFIG.headRadius * 0.95);
       this.head.add(eye);
     }
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), skin);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 8), skin);
     nose.scale.set(1.3, 0.8, 0.8);
-    nose.position.set(0, -0.035, -CONFIG.headRadius * 1.0);
+    nose.position.set(0, -0.027, -CONFIG.headRadius * 1.0);
     this.head.add(nose);
     this.root.add(this.head);
 
     // Arms: a cylinder stretched from shoulder to hand.
-    const armGeo = new THREE.CylinderGeometry(0.05, 0.06, 1, 12, 1);
+    const armGeo = new THREE.CylinderGeometry(0.032, 0.04, 1, 10, 1);
     armGeo.translate(0, 0.5, 0);
     armGeo.rotateX(Math.PI / 2); // length along +Z so lookAt points it
     this.arms = [0, 1].map(() => {
@@ -80,14 +80,14 @@ export class Avatar {
     scene.add(this.debug);
 
     this._yaw = new THREE.Quaternion();
+    this._up = new THREE.Vector3(0, 1, 0);
     this._v = new THREE.Vector3();
     this._shoulder = new THREE.Vector3();
   }
 
   update(player, { showHead }) {
     // Body faces where the head faces (yaw only).
-    const e = new THREE.Euler().setFromQuaternion(player.headQuat, 'YXZ');
-    this._yaw.setFromAxisAngle(new THREE.Vector3(0, 1, 0), e.y);
+    this._yaw.setFromAxisAngle(this._up, player.headYaw);
 
     this.head.position.copy(player.headPos);
     this.head.quaternion.copy(player.headQuat);

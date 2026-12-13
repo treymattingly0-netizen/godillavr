@@ -6,6 +6,9 @@ export class World {
     this.scene = scene;
     this.boxes = []; // THREE.Box3
     this._tmp = new THREE.Vector3();
+    this._pos = new THREE.Vector3(); this._n = new THREE.Vector3(); this._push = new THREE.Vector3();
+    this._prev = new THREE.Vector3(); this._cur = new THREE.Vector3(); this._mid = new THREE.Vector3();
+    this._res = { count: 0, normals: Array.from({ length: 16 }, () => new THREE.Vector3()) };
   }
 
   addBox(center, size, material, { receiveShadow = true, castShadow = true } = {}) {
@@ -37,15 +40,14 @@ export class World {
       return d;
     }
     // Inside: distance to the nearest face
-    const faces = [
-      [p.x - min.x, -1, 0, 0], [max.x - p.x, 1, 0, 0],
-      [p.y - min.y, 0, -1, 0], [max.y - p.y, 0, 1, 0],
-      [p.z - min.z, 0, 0, -1], [max.z - p.z, 0, 0, 1],
-    ];
-    let best = faces[0];
-    for (const f of faces) if (f[0] < best[0]) best = f;
-    if (outNormal) outNormal.set(best[1], best[2], best[3]);
-    return -best[0];
+    let best = p.x - min.x, nx = -1, ny = 0, nz = 0, f;
+    if ((f = max.x - p.x) < best) { best = f; nx = 1; ny = 0; nz = 0; }
+    if ((f = p.y - min.y) < best) { best = f; nx = 0; ny = -1; nz = 0; }
+    if ((f = max.y - p.y) < best) { best = f; nx = 0; ny = 1; nz = 0; }
+    if ((f = p.z - min.z) < best) { best = f; nx = 0; ny = 0; nz = -1; }
+    if ((f = max.z - p.z) < best) { best = f; nx = 0; ny = 0; nz = 1; }
+    if (outNormal) outNormal.set(nx, ny, nz);
+    return -best;
   }
 
   // Signed distance to the nearest surface in the world.
@@ -62,54 +64,59 @@ export class World {
     return best;
   }
 
-  // Push a sphere out of all boxes. Returns the total push and the contact normals.
-  pushOut(p, r) {
-    const pos = p.clone();
-    const normals = [];
-    const n = new THREE.Vector3();
+  // Push a sphere out of all boxes. Writes the push into outPush and returns
+  // { count, normals }: the contact normals (reused vectors, valid until the next call).
+  pushOut(p, r, outPush) {
+    const pos = this._pos.copy(p);
+    const n = this._n;
+    const res = this._res;
+    res.count = 0;
     for (let iter = 0; iter < 4; iter++) {
       let moved = false;
       for (const box of this.boxes) {
         const d = World.boxDistance(pos, box, n);
         if (d < r) {
           pos.addScaledVector(n, r - d + 1e-5);
-          normals.push(n.clone());
+          if (res.count < res.normals.length) res.normals[res.count++].copy(n);
           moved = true;
         }
       }
       if (!moved) break;
     }
-    return { push: pos.sub(p), normals };
+    outPush.subVectors(pos, p);
+    return res;
   }
 
   // Move a sphere from `from` to `to`; report the first contact along the way.
-  sweep(from, to, r) {
-    const normal = new THREE.Vector3();
-    // Already overlapping: push out and count it as a hit.
+  // Writes into outPoint / outNormal and returns true on a hit.
+  sweep(from, to, r, outPoint, outNormal) {
     if (this.signedDistance(from) < r - 1e-4) {
-      const { push, normals } = this.pushOut(from, r);
-      const point = from.clone().add(push);
-      if (normals.length) normal.copy(normals[normals.length - 1]);
-      return { hit: true, point, normal };
+      // Already overlapping: push out and count it as a hit.
+      const res = this.pushOut(from, r, this._push);
+      outPoint.copy(from).add(this._push);
+      if (res.count) outNormal.copy(res.normals[res.count - 1]);
+      return true;
     }
     const len = from.distanceTo(to);
     const steps = Math.max(1, Math.ceil(len / (r * 0.5)));
-    const prev = from.clone();
-    const cur = new THREE.Vector3();
+    const prev = this._prev.copy(from);
+    const cur = this._cur;
     for (let i = 1; i <= steps; i++) {
       cur.lerpVectors(from, to, i / steps);
       if (this.signedDistance(cur) < r) {
         // Binary search between the last free point and this one for the contact point.
-        const lo = prev.clone(), hi = cur.clone(), mid = new THREE.Vector3();
+        const lo = prev, hi = cur, mid = this._mid;
         for (let k = 0; k < 10; k++) {
           mid.lerpVectors(lo, hi, 0.5);
           if (this.signedDistance(mid) < r) hi.copy(mid); else lo.copy(mid);
         }
-        this.signedDistance(lo, normal);
-        return { hit: true, point: lo, normal };
+        this.signedDistance(lo, outNormal);
+        outPoint.copy(lo);
+        return true;
       }
       prev.copy(cur);
     }
-    return { hit: false, point: to.clone(), normal };
+    outPoint.copy(to);
+    return false;
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CONFIG } from './config.js';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -46,25 +47,28 @@ export class DesktopSim {
     if (this.slamT >= 0) {
       this.slamT += dt;
       const t = this.slamT;
-      if (t < 0.12) slamY = -0.45 - (t / 0.12) * 0.75;  // fast push down through the ground
-      else if (t < 0.25) slamY = -0.3;                     // whip up and let go
+      const g = -(CONFIG.torsoOffset + CONFIG.torsoRadius) + CONFIG.handRadius;
+      if (t < 0.12) slamY = g + 0.15 - (t / 0.12) * 0.6;  // fast push down through the ground
+      else if (t < 0.25) slamY = g + 0.25;                // whip up and let go
       else { slamY = null; this.slamT = -1; }
     }
 
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
-      let x = side * 0.25, y = -0.5, z = -0.25;  // resting: hands in front, raised
+      // Hand height (relative to the head) at which it just touches the ground when the torso rests on it.
+      const g = -(CONFIG.torsoOffset + CONFIG.torsoRadius) + CONFIG.handRadius;
+      let x = side * 0.2, y = g + 0.2, z = -0.25;  // resting: hands in front, raised
 
       if (moving) {
         // Stroke: plant forward, drag back along the ground, lift, swing forward in the air.
         const p = (this.phase + i * 0.5) % 1;
         let s;
-        if (p < 0.5) { const t = p / 0.5; s = 0.45 - 0.75 * t; y = -0.98; }
-        else { const t = (p - 0.5) / 0.5; s = -0.3 + 0.75 * t; y = -0.98 + 0.55 * Math.sin(Math.PI * t); }
+        if (p < 0.5) { const t = p / 0.5; s = 0.4 - 0.65 * t; y = g - 0.12; }
+        else { const t = (p - 0.5) / 0.5; s = -0.25 + 0.65 * t; y = g - 0.12 + 0.4 * Math.sin(Math.PI * t); }
         x += dir.x * s;
         z += dir.y * s;
       }
-      if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = -1.05;
+      if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = CONFIG.torsoOffset * -1 - CONFIG.torsoRadius - 0.1;
       if (slamY !== null) y = slamY;
 
       this.hands[i].set(x, y, z).applyQuaternion(yawQ).add(this.headLocal);

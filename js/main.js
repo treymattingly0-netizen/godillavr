@@ -10,9 +10,10 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
+renderer.xr.setFoveation(1);
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -23,8 +24,8 @@ scene.add(new THREE.HemisphereLight(0xdff2ff, 0x5a6b4a, 1.2));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(8, 15, 6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 });
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 40 });
 scene.add(sun, sun.target);
 
 // ---------- World: the baseplate ----------
@@ -81,7 +82,7 @@ for (let i = 0; i < 2; i++) {
   });
 }
 // Hand collider sits slightly forward of the grip, roughly at the knuckles.
-const HAND_OFFSET = new THREE.Vector3(0, -0.01, -0.06);
+const HAND_OFFSET = new THREE.Vector3(0, -0.01, -0.05);
 
 // ---------- Audio + haptics on hand contact ----------
 let audio = null;
@@ -177,6 +178,7 @@ const hud = document.getElementById('stats');
 let hudTimer = 0;
 
 // ---------- Main loop ----------
+const SUN_OFFSET = new THREE.Vector3(8, 15, 6);
 const clock = new THREE.Clock();
 const xrInput = { head: new THREE.Vector3(), headQuat: new THREE.Quaternion(), hands: [null, null] };
 const handLocal = [new THREE.Vector3(), new THREE.Vector3()];
@@ -213,7 +215,7 @@ renderer.setAnimationLoop((time, frame) => {
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
-  sun.position.copy(player.torsoPos).add(new THREE.Vector3(8, 15, 6));
+  sun.position.copy(player.torsoPos).add(SUN_OFFSET);
 
   hudTimer -= dt;
   if (hudTimer <= 0) {
