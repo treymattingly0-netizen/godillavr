@@ -221,7 +221,7 @@ renderer.setAnimationLoop((time, frame) => {
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.1;
-    const v = player.velocity;
+    const v = player.measuredVelocity;
     hud.textContent =
       `speed ${Math.hypot(v.x, v.z).toFixed(2)} m/s   vert ${v.y.toFixed(2)}\n` +
       `torso on ground: ${player.grounded ? 'yes' : 'no'}\n` +

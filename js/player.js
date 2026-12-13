@@ -20,6 +20,7 @@ export class Player {
     this.world = world;
     this.rig = rig;
     this.velocity = new THREE.Vector3();
+    this.measuredVelocity = new THREE.Vector3(); // how fast the body is actually moving
     this.grounded = false;
     this.headPos = new THREE.Vector3();
     this.headQuat = new THREE.Quaternion();
@@ -31,7 +32,6 @@ export class Player {
       target: new THREE.Vector3(),  // where the controller is (world)
       normal: new THREE.Vector3(0, 1, 0),
       touching: false,   // hand is against a surface
-      prevLocal: new THREE.Vector3(), // controller position last frame (rig space)
       tracked: false,
       needsInit: true,
     }));
@@ -39,9 +39,8 @@ export class Player {
 
 
     // Scratch objects reused every frame (no garbage = no GC hitches on Quest).
-    this._rel = new THREE.Vector3();
-    this._hv = new THREE.Vector3();
-    this._n = new THREE.Vector3();
+    this._avgVel = new THREE.Vector3();
+    this._prevRig = new THREE.Vector3();
     this._head = new THREE.Vector3();
     this._offset = new THREE.Vector3();
     this._tmp = new THREE.Vector3();
@@ -88,6 +87,8 @@ export class Player {
   update(dt, input) {
     const C = CONFIG;
     const rig = this.rig;
+    const wasTouching = this.hands[0].touching || this.hands[1].touching;
+    this._prevRig.copy(rig.position);
     this.headQuat.copy(input.headQuat).premultiply(rig.quaternion);
     this.headYaw = this._euler.setFromQuaternion(this.headQuat, 'YXZ').y;
     rig.updateMatrixWorld();
@@ -97,27 +98,20 @@ export class Player {
     rig.position.addScaledVector(this.velocity, dt);
     rig.updateMatrixWorld();
 
-    // 2. Hands: plain collision + friction. A hand never holds on to anything; it slides
-    //    along surfaces. While it is in contact:
-    //    - pushing into the surface pushes the body away from it (slam down = jump), and
-    //    - friction drags the body along with the hand's sliding: sweep a hand back across the
-    //      ground and you move forward; hold it still against the ground and it brakes you.
+    // 2. Hands (Gorilla Tag style). A hand that is pressed into a surface stays exactly
+    //    where it touched, so moving your real hand moves your body instead: drag back to
+    //    go forward, push down to rise, press into a wall and pull down to climb.
+    //    Nothing holds you: as soon as the hand isn't pressing into the surface it is free.
+    //    On the ground your weight keeps it pressed; on a wall you have to push in yourself.
     const head = this._toWorld(input.head, this._head);
-    const push = this._offset.set(0, 0, 0);
-    const tmp = this._tmp, rel = this._rel, hv = this._hv;
-    const n = this._n;
-    const k = 1 - Math.exp(-C.handFriction * dt); // share of the slide removed this frame
-    let contacts = 0;
+    const offset = this._offset.set(0, 0, 0);
+    const tmp = this._tmp;
+    let pressed = 0;
 
     for (const hand of this.hands) {
       const local = input.hands[hand.index];
       if (!local) { hand.tracked = false; hand.touching = false; hand.needsInit = true; continue; }
       hand.tracked = true;
-
-      // How fast the real hand moved relative to the body this frame (world directions).
-      if (hand.needsInit) hand.prevLocal.copy(local);
-      rel.subVectors(local, hand.prevLocal).applyQuaternion(rig.quaternion).divideScalar(Math.max(dt, 1e-4));
-      hand.prevLocal.copy(local);
 
       const target = this._toWorld(local, hand.target);
       tmp.subVectors(target, head);
@@ -125,44 +119,33 @@ export class Player {
 
       if (hand.needsInit) {
         hand.needsInit = false;
-        hand.pos.copy(target);
+        this.world.pushOut(target, C.handRadius, this._push);
+        hand.pos.copy(target).add(this._push);
       }
 
-      const gap = this.world.signedDistance(target, n) - C.handRadius;
-      const wasTouching = hand.touching;
-      hand.touching = gap < (wasTouching ? C.releaseSkin : 0);
-      if (!hand.touching) { hand.pos.copy(target); continue; }
-
-      hand.normal.copy(n);
-      contacts++;
-      // Keep the hand out of the surface; the body takes the correction.
-      if (gap < 0) push.addScaledVector(n, -gap);
-      this.world.pushOut(target, C.handRadius, this._push);
-      hand.pos.copy(target).add(this._push);
-
-      // Velocity of the hand over the surface = body velocity + real hand motion.
-      hv.addVectors(this.velocity, rel);
-      const into = hv.dot(n);
-      if (into < 0) {
-        this.velocity.addScaledVector(n, -into); // stop going into the surface
-        const handInto = -rel.dot(n);            // extra kick only from your own push
-        if (handInto > 0) this.velocity.addScaledVector(n, handInto * (C.pushStrength - 1));
-        const away = this.velocity.dot(n);         // cap a single push-off
-        if (away > C.maxPushSpeed) this.velocity.addScaledVector(n, C.maxPushSpeed - away);
+      if (hand.touching) {
+        // Still pressing into the surface? Then the hand doesn't slip.
+        if (this.world.signedDistance(target) < C.handRadius && hand.pos.distanceTo(head) <= C.maxArmLength * 1.05) {
+          offset.add(tmp.subVectors(hand.pos, target));
+          pressed++;
+          continue;
+        }
+        hand.touching = false; // not pressing: free
       }
-      // Friction: reduce the hand's sliding by moving the body against it.
-      hv.addVectors(this.velocity, rel);
-      hv.addScaledVector(n, -hv.dot(n));
-      this.velocity.addScaledVector(hv, -k);
 
-      if (!wasTouching && this.onHandContact) this.onHandContact(hand.index, Math.max(0, -into));
+      this._prevHand.copy(hand.pos);
+      if (this.world.sweep(this._prevHand, target, C.handRadius, hand.pos, hand.normal)) {
+        hand.touching = true;
+        offset.add(tmp.subVectors(hand.pos, target));
+        pressed++;
+        if (this.onHandContact) this.onHandContact(hand.index, this._prevHand.distanceTo(target) / Math.max(dt, 1e-4));
+      }
     }
 
-    if (contacts > 0) {
-      rig.position.addScaledVector(push, 1 / contacts);
+    if (pressed > 0) {
+      rig.position.addScaledVector(offset, 1 / pressed);
       rig.updateMatrixWorld();
     }
-    if (this.velocity.length() > C.maxSpeed) this.velocity.setLength(C.maxSpeed);
 
     // 3. Body collision: torso (rests on the ground) and head.
     this._normalCount = 0;
@@ -175,12 +158,29 @@ export class Player {
 
     const anyTouching = this.hands[0].touching || this.hands[1].touching;
 
-    // Collisions remove velocity going into surfaces.
+    if (anyTouching) {
+      // The hands are moving the body. Measure how it moved (for the HUD and the launch),
+      // but don't carry momentum into the next frame: only your hands move you while touching.
+      this.measuredVelocity.subVectors(rig.position, this._prevRig).divideScalar(Math.max(dt, 1e-4));
+      if (!wasTouching) this._avgVel.copy(this.measuredVelocity);
+      else this._avgVel.lerp(this.measuredVelocity, 1 - Math.exp(-dt / C.velocityWindow));
+      this.velocity.set(0, 0, 0);
+    } else {
+      if (wasTouching) {
+        // Let go: launch with the recent body velocity, boosted (Gorilla Tag's fling).
+        this.velocity.copy(this._avgVel);
+        if (this.velocity.length() > C.minBoostSpeed) this.velocity.multiplyScalar(C.jumpMultiplier);
+        if (this.velocity.length() > C.maxJumpSpeed) this.velocity.setLength(C.maxJumpSpeed);
+      }
+      this.measuredVelocity.copy(this.velocity);
+    }
+    // Torso/head collisions remove velocity going into surfaces.
     for (let i = 0; i < this._normalCount; i++) {
       const n = this._normals[i];
       const into = this.velocity.dot(n);
       if (into < 0) this.velocity.addScaledVector(n, -into);
     }
+    if (this.velocity.length() > C.maxSpeed) this.velocity.setLength(C.maxSpeed);
     if (this.grounded && !anyTouching) {
       const k = Math.exp(-C.groundFriction * dt);
       this.velocity.x *= k; this.velocity.z *= k;

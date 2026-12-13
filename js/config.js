@@ -14,12 +14,12 @@ export const CONFIG = {
   // Hands
   handRadius: 0.055,
   maxArmLength: 0.95,       // hand can never be farther than this from the head
-  releaseSkin: 0.01,        // a hand stays in contact until it is this far off a surface
 
-  // Hand physics
-  handFriction: 18,         // how strongly a sliding hand drags the body (higher = grippier, lower = slidier)
-  pushStrength: 1.15,       // how hard pushing into a surface pushes you off it (1 = exactly your hand speed)
-  maxPushSpeed: 6.0,        // fastest a push can launch you off a surface
+  // Fling on release (like Gorilla Tag): letting go multiplies your recent speed
+  velocityWindow: 0.05,     // seconds of motion averaged for the launch
+  jumpMultiplier: 1.1,      // boost each time your hands leave a surface
+  minBoostSpeed: 1.0,       // no boost below this speed
+  maxJumpSpeed: 6.5,        // launch speed cap
   maxSpeed: 8.0,            // overall speed cap
 
   // Ground
