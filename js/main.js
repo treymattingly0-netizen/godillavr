@@ -174,7 +174,7 @@ function pollGamepads() {
 }
 
 // ---------- HUD ----------
-const handState = (h) => (!h.planted ? '-' : h.normal.y > CONFIG.groundNormalY ? 'ground' : 'wall');
+const handState = (h) => (!h.touching ? '-' : h.normal.y > 0.6 ? 'ground' : 'wall');
 const hud = document.getElementById('stats');
 let hudTimer = 0;
 

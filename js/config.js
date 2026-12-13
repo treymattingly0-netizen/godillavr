@@ -14,15 +14,13 @@ export const CONFIG = {
   // Hands
   handRadius: 0.055,
   maxArmLength: 0.95,       // hand can never be farther than this from the head
-  releaseSkin: 0.004,       // a hand counts as off a surface once it is this far from it
-  groundNormalY: 0.6,       // surfaces facing up less than this count as walls
-  wallSlideSpeed: 0.5,      // a hand resting on a wall slips down at this speed (0 = hangs forever)
+  releaseSkin: 0.01,        // a hand stays in contact until it is this far off a surface
 
-  // Launch (Gorilla-style "fling")
-  velocityWindow: 0.1,      // seconds of body motion averaged to get launch velocity
-  jumpMultiplier: 1.15,     // boost applied when you let go
-  minBoostSpeed: 1.0,       // below this speed no boost is applied
-  maxJumpSpeed: 7.0,        // launch speed cap
+  // Hand physics
+  handFriction: 18,         // how strongly a sliding hand drags the body (higher = grippier, lower = slidier)
+  pushStrength: 1.15,       // how hard pushing into a surface pushes you off it (1 = exactly your hand speed)
+  maxPushSpeed: 6.0,        // fastest a push can launch you off a surface
+  maxSpeed: 8.0,            // overall speed cap
 
   // Ground
   groundFriction: 2.0,      // how quickly you stop sliding when the torso is on the ground

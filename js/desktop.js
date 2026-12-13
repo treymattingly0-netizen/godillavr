@@ -17,6 +17,8 @@ export class DesktopSim {
     this.headLocal = new THREE.Vector3(0, 1.5, 0);
     this.headQuat = new THREE.Quaternion();
     this.hands = [new THREE.Vector3(), new THREE.Vector3()];
+    this._goal = new THREE.Vector3();
+    this._started = false;
 
     addEventListener('keydown', (e) => {
       this.keys.add(e.code);
@@ -63,17 +65,21 @@ export class DesktopSim {
         // Stroke: plant forward, drag back along the ground, lift, swing forward in the air.
         const p = (this.phase + i * 0.5) % 1;
         let s;
-        if (p < 0.5) { const t = p / 0.5; s = 0.4 - 0.65 * t; y = g - 0.12; }
-        else { const t = (p - 0.5) / 0.5; s = -0.25 + 0.65 * t; y = g - 0.12 + 0.4 * Math.sin(Math.PI * t); }
+        if (p < 0.5) { const t = p / 0.5; s = 0.4 - 0.65 * t; y = g - 0.03; }
+        else { const t = (p - 0.5) / 0.5; s = -0.25 + 0.65 * t; y = g - 0.03 + 0.3 * Math.sin(Math.PI * t); }
         x += dir.x * s;
         z += dir.y * s;
       }
-      if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = CONFIG.torsoOffset * -1 - CONFIG.torsoRadius - 0.1;
+      if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = g - 0.15;
       if (slamY !== null) y = slamY;
 
-      this.hands[i].set(x, y, z).applyQuaternion(yawQ).add(this.headLocal);
+      // Real hands move smoothly; ease toward the scripted pose so they never teleport.
+      this._goal.set(x, y, z).applyQuaternion(yawQ).add(this.headLocal);
+      if (!this._started) this.hands[i].copy(this._goal);
+      else this.hands[i].lerp(this._goal, 1 - Math.exp(-30 * dt));
     }
 
+    this._started = true;
     return { head: this.headLocal, headQuat: this.headQuat, hands: this.hands };
   }
 }
