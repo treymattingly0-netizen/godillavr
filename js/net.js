@@ -39,6 +39,8 @@ export class Net {
     this.id = null;
     this._generation = 0;     // bumps on every (re)connect so stale callbacks are ignored
     this._timer = null;
+    // Stays the same across reconnects (peer ids change), so others don't see a duplicate.
+    this.uid = Math.random().toString(36).slice(2, 12);
   }
 
   get connected() {
@@ -98,6 +100,7 @@ export class Net {
         this._status(`Hosting room "${this.room}"`);
       });
       conn.on('data', (msg) => {
+        if (msg && msg.t === 'bye') { this._dropClient(conn.peer); return; }
         if (!msg || typeof msg !== 'object' || msg.t !== 's') return;
         this.lastHeard.set(conn.peer, performance.now());
         msg.id = conn.peer; // never trust a client-supplied id
@@ -143,6 +146,7 @@ export class Net {
         if (gen !== this._generation || !msg || typeof msg !== 'object') return;
         this._lastHostMsg = performance.now();
         if (msg.t === 's' && typeof msg.id === 'string') this.onState?.(msg.id, msg);
+        else if (msg.t === 'bye') { this._status('Host left, reconnecting…'); this._retry(100 + Math.random() * 900); }
         else if (msg.t === 'leave' && typeof msg.id === 'string') this.onLeave?.(msg.id);
       });
       conn.on('close', () => {
@@ -158,6 +162,14 @@ export class Net {
       this._status(err.type === 'peer-unavailable' ? 'Host left, reconnecting…' : `Network error (${err.type}), retrying…`);
       this._retry(500 + Math.random() * 1500);
     });
+  }
+
+  // Tell the others we're leaving (called when the page closes), so we vanish right away.
+  goodbye() {
+    try {
+      if (this.isHost) { for (const c of this.clients.values()) if (c.open) c.send({ t: 'bye' }); }
+      else if (this.hostConn?.open) this.hostConn.send({ t: 'bye' });
+    } catch {}
   }
 
   // Host only: forget a client and tell everyone else they left.
@@ -186,7 +198,7 @@ export class Net {
       }
     }
     const s = this.getState();
-    const msg = { t: 's', id: this.id, n: s.name, c: s.color, d: s.d };
+    const msg = { t: 's', id: this.id, u: this.uid, n: s.name, c: s.color, d: s.d };
     if (this.isHost) { for (const c of this.clients.values()) if (c.open) c.send(msg); }
     else this.hostConn.send(msg);
   }

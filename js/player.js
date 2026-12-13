@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 
-// Gorilla-style locomotion.
+// Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
+// (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
 //
-// The player never walks. The headset and controllers are tracked inside `rig`
-// (the play-space origin). Each hand is a small sphere that cannot pass through
-// the world. Hands never grab or hold on to anything: pushing a hand into a
-// surface pushes the body away from it, and a hand pressed on the ground grips
-// while you drag it, so pulling it back moves you forward. Lifting the hand keeps
-// the body's recent velocity, which is what lets you run and fling yourself.
+// How it works:
+// - Each hand is a small sphere. Every frame it is swept from where it was last frame toward
+//   the controller, plus a tiny downward nudge for gravity.
+// - If that sweep hits something, the hand stays where it touched and the body moves instead:
+//   moving your real hand moves you the opposite way. On the ground the gravity nudge keeps the
+//   hand planted while you drag it; on a wall nothing holds it unless you push into the wall.
+//   Lifting a hand away releases it instantly.
+// - Hands barely slip (0.1% with one hand, 3% with two). Slippery surfaces set their own slip.
+// - While a hand is touching, your velocity is set to your recent average velocity x1.1
+//   (capped), so letting go flings you, and good strokes build speed.
 //
-// The torso is a sphere hanging below and slightly behind the head. It is the part
-// that rests on the ground and collides with the world, not the feet.
+// On top of that, the body has a torso sphere (hanging below and behind the head) that rests on
+// the ground, and a head sphere; both collide with the world.
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -20,43 +25,55 @@ export class Player {
     this.world = world;
     this.rig = rig;
     this.velocity = new THREE.Vector3();
-    this.measuredVelocity = new THREE.Vector3(); // how fast the body is actually moving
+    this.measuredVelocity = new THREE.Vector3(); // recent average body velocity (for the HUD)
     this.grounded = false;
+    this.onIce = false;
     this.headPos = new THREE.Vector3();
     this.headQuat = new THREE.Quaternion();
     this.headYaw = 0;
     this.torsoPos = new THREE.Vector3();
     this.hands = [0, 1].map((i) => ({
       index: i,
-      pos: new THREE.Vector3(),     // where the hand collider actually is (world)
-      target: new THREE.Vector3(),  // where the controller is (world)
+      pos: new THREE.Vector3(),      // where the hand actually is (GT: lastHandPosition)
+      target: new THREE.Vector3(),   // where the controller is (GT: CurrentHandPosition)
       normal: new THREE.Vector3(0, 1, 0),
-      touching: false,   // hand is against a surface
-      slippery: false,   // ...and that surface is slippery
+      touching: false,               // GT: wasHandTouching
       tracked: false,
       needsInit: true,
+      first: new THREE.Vector3(),    // this frame's body movement from this hand
     }));
     this.onHandContact = null; // (handIndex, impactSpeed) => void
 
+    this.history = Array.from({ length: CONFIG.velocityHistorySize }, () => new THREE.Vector3());
+    this.historyIndex = 0;
+    this.averageVelocity = new THREE.Vector3(); // GT: denormalizedVelocityAverage
+    this.lastRigPos = new THREE.Vector3();
 
     // Scratch objects reused every frame (no garbage = no GC hitches on Quest).
-    this._avgVel = new THREE.Vector3();
-    this._prevRig = new THREE.Vector3();
     this._head = new THREE.Vector3();
-    this._offset = new THREE.Vector3();
+    this._move = new THREE.Vector3();
     this._tmp = new THREE.Vector3();
     this._tmp2 = new THREE.Vector3();
-    this._prevHand = new THREE.Vector3();
+    this._first = new THREE.Vector3();
+    this._proj = new THREE.Vector3();
+    this._end = new THREE.Vector3();
+    this._slideStart = new THREE.Vector3();
     this._push = new THREE.Vector3();
+    this._hitN = new THREE.Vector3();
+    this._n2 = new THREE.Vector3();
     this._euler = new THREE.Euler();
+    this._hitBox = null;
     this._normals = Array.from({ length: 32 }, () => new THREE.Vector3());
-    this._normalCount = 0;
     this._normalBoxes = new Array(32);
+    this._normalCount = 0;
   }
 
   // Forget hand state (after a teleport or snap turn).
   resetHands() {
     for (const h of this.hands) { h.touching = false; h.needsInit = true; }
+    for (const v of this.history) v.set(0, 0, 0);
+    this.averageVelocity.set(0, 0, 0);
+    this.lastRigPos.copy(this.rig.position);
   }
 
   respawn() {
@@ -77,6 +94,53 @@ export class Player {
     return out.set(0, 0, CONFIG.torsoBack).applyAxisAngle(UP, this.headYaw).add(head).setY(head.y - CONFIG.torsoOffset);
   }
 
+  // GT CurrentHandPosition: the controller position, kept within arm's reach of the head.
+  _currentHand(hand, local, head) {
+    const t = this._toWorld(local, hand.target);
+    const d = this._tmp.subVectors(t, head);
+    if (d.length() >= CONFIG.maxArmLength) t.copy(head).addScaledVector(d.normalize(), CONFIG.maxArmLength);
+    return t;
+  }
+
+  // GT CollisionsSphereCast: sweep a sphere; on a hit, end exactly one radius off the surface.
+  _cast(start, move, r, precision, out) {
+    const to = this._tmp2.addVectors(start, move);
+    if (!this.world.sweep(start, to, r * precision, out, this._hitN)) return false;
+    const sd = this.world.signedDistance(out, this._n2);
+    this._hitBox = this.world.nearest;
+    this._hitN.copy(this._n2);
+    if (sd < r) out.addScaledVector(this._n2, r - sd);
+    return true;
+  }
+
+  // GT IterativeCollisionSphereCast: sweep, then slide a little along the surface.
+  _iterativeCast(start, r, move, singleHand, out) {
+    const P = CONFIG.precision;
+    if (this._cast(start, move, r, P, this._first)) {
+      const box = this._hitBox;
+      const slip = box && box.slip != null ? box.slip : (singleHand ? 0.001 : CONFIG.slideFactor);
+      const n = this._n2.copy(this._hitN);
+      // Remaining movement past the contact, projected onto the surface, scaled by slip.
+      this._proj.addVectors(start, move).sub(this._first);
+      this._proj.addScaledVector(n, -this._proj.dot(n)).multiplyScalar(slip);
+      const first = this._slideStart.copy(this._first);
+      if (this._cast(first, this._proj, r, P * P, out)) return true;
+      out.copy(first).add(this._proj);
+      if (this.world.signedDistance(out) < r * P * P) out.copy(first);
+      return true;
+    }
+    // Sanity check with a smaller sphere: catches a hand that was already resting on a surface.
+    const len = move.length();
+    const small = r * P * 0.66;
+    const ext = this._proj.copy(move);
+    if (len > 1e-9) ext.multiplyScalar((len + r * P * 0.34) / len);
+    if (this.world.sweep(start, this._tmp2.addVectors(start, ext), small, this._end, this._n2)) {
+      out.copy(start);
+      return true;
+    }
+    return false;
+  }
+
   // Push one body sphere out of the world, moving the rig with it.
   _collideBody(center, radius, head) {
     const res = this.world.pushOut(center, radius, this._push);
@@ -89,130 +153,127 @@ export class Player {
     }
   }
 
+  _bodyCollision(input, head) {
+    this._toWorld(input.head, head);
+    this._collideBody(this._torsoFrom(head, this._tmp2), CONFIG.torsoRadius, head);
+    this._collideBody(this._tmp2.copy(head), CONFIG.headRadius, head);
+    this.rig.updateMatrixWorld();
+  }
+
   // input: { head: Vector3 (rig-local), headQuat: Quaternion (rig-local), hands: [Vector3|null, Vector3|null] }
   update(dt, input) {
     const C = CONFIG;
     const rig = this.rig;
-    const wasTouching = this.hands[0].touching || this.hands[1].touching;
-    this._prevRig.copy(rig.position);
+    const r = C.handRadius;
     this.headQuat.copy(input.headQuat).premultiply(rig.quaternion);
     this.headYaw = this._euler.setFromQuaternion(this.headQuat, 'YXZ').y;
     rig.updateMatrixWorld();
+    const head = this._head;
+    if (!this._started) { this._started = true; this.resetHands(); }
 
-    // 1. Gravity + momentum, always.
+    // 1. Body physics (GT's rigidbody): gravity + velocity, then torso/head collision.
     this.velocity.y = Math.max(this.velocity.y + C.gravity * dt, -C.maxFallSpeed);
     rig.position.addScaledVector(this.velocity, dt);
     rig.updateMatrixWorld();
+    this._normalCount = 0;
+    this._bodyCollision(input, head);
 
-    // 2. Hands (Gorilla Tag style). A hand that is pressed into a surface stays exactly
-    //    where it touched, so moving your real hand moves your body instead: drag back to
-    //    go forward, push down to rise, press into a wall and pull down to climb.
-    //    Nothing holds you: as soon as the hand isn't pressing into the surface it is free.
-    //    On the ground your weight keeps it pressed; on a wall you have to push in yourself.
-    const head = this._toWorld(input.head, this._head);
-    const offset = this._offset.set(0, 0, 0);
-    const tmp = this._tmp;
-    let pressed = 0;
-
+    // 2. First hand pass: does each hand hit something, and how should the body move?
+    const gravityNudge = this._move.set(0, 2 * C.gravity * dt * dt, 0);
+    const colliding = [false, false];
     for (const hand of this.hands) {
+      hand.first.set(0, 0, 0);
       const local = input.hands[hand.index];
       if (!local) { hand.tracked = false; hand.touching = false; hand.needsInit = true; continue; }
       hand.tracked = true;
-
-      const target = this._toWorld(local, hand.target);
-      tmp.subVectors(target, head);
-      if (tmp.length() > C.maxArmLength) target.copy(head).addScaledVector(tmp.normalize(), C.maxArmLength);
-
+      const cur = this._currentHand(hand, local, head);
       if (hand.needsInit) {
         hand.needsInit = false;
-        this.world.pushOut(target, C.handRadius, this._push);
-        hand.pos.copy(target).add(this._push);
+        this.world.pushOut(cur, r, this._push);
+        hand.pos.copy(cur).add(this._push);
+        hand.touching = false;
       }
-
-      if (hand.touching && hand.pos.distanceTo(head) <= C.maxArmLength * 1.05) {
-        const gap = this.world.signedDistance(target) - C.handRadius;
-        if (hand.slippery) {
-          // Slippery (grey) surface: the hand slides; only pushing into it moves you.
-          if (gap < 0) {
-            // A little grip: part of the sliding still moves the body.
-            tmp.subVectors(hand.pos, target);
-            tmp.addScaledVector(hand.normal, -tmp.dot(hand.normal)).multiplyScalar(C.iceGrip);
-            this.world.pushOut(target, C.handRadius, this._push);
-            hand.pos.copy(target).add(this._push).add(tmp);
-            offset.add(this._push).add(tmp);
-            pressed++;
-            continue;
-          }
-        } else if (hand.normal.y > C.groundNormalY) {
-          // Ground: no slip. The hand stays planted until you lift it off.
-          if (tmp.subVectors(target, hand.pos).dot(hand.normal) < C.liftOffDistance) {
-            offset.add(tmp.subVectors(hand.pos, target));
-            pressed++;
-            continue;
-          }
-        } else if (gap < 0) {
-          // Walls: no slip while you press into them, but no grip when you don't.
-          offset.add(tmp.subVectors(hand.pos, target));
-          pressed++;
-          continue;
-        }
-      }
-      hand.touching = false;
-
-      this._prevHand.copy(hand.pos);
-      if (this.world.sweep(this._prevHand, target, C.handRadius, hand.pos, hand.normal)) {
-        hand.touching = true;
-        this.world.signedDistance(hand.pos);
-        hand.slippery = !!this.world.nearest?.slippery;
-        offset.add(tmp.subVectors(hand.pos, target));
-        pressed++;
-        if (this.onHandContact) this.onHandContact(hand.index, this._prevHand.distanceTo(target) / Math.max(dt, 1e-4));
+      const dist = this._tmp.subVectors(cur, hand.pos).add(gravityNudge);
+      const impact = dist.length() / Math.max(dt, 1e-4);
+      if (this._iterativeCast(hand.pos, r, dist, true, this._end)) {
+        // Touching: this hand's contact point is the anchor; the body moves to keep it there.
+        if (hand.touching) hand.first.subVectors(hand.pos, cur);
+        else hand.first.subVectors(this._end, cur);
+        hand.normal.copy(this._hitN);
+        this.velocity.set(0, 0, 0);
+        colliding[hand.index] = true;
+        if (!hand.touching && this.onHandContact) this.onHandContact(hand.index, impact);
       }
     }
 
-    if (pressed > 0) {
-      rig.position.addScaledVector(offset, 1 / pressed);
+    const [L, R] = this.hands;
+    const both = (colliding[0] || L.touching) && (colliding[1] || R.touching);
+    const movement = this._tmp2.copy(L.first).add(R.first);
+    if (both) movement.multiplyScalar(0.5);
+
+    // Don't let the head pass through anything.
+    if (movement.lengthSq() > 0) {
+      const to = this._push.addVectors(head, movement);
+      if (this.world.sweep(head, to, C.headRadius * C.precision, this._end, this._n2)) movement.subVectors(this._end, head);
+      rig.position.add(movement);
       rig.updateMatrixWorld();
+      head.add(movement);
     }
 
-    // 3. Body collision: torso (rests on the ground) and head.
-    this._normalCount = 0;
-    this._toWorld(input.head, head);
-    this._collideBody(this._torsoFrom(head, this._tmp2), C.torsoRadius, head);
-    this._collideBody(this._tmp2.copy(head), C.headRadius, head);
-    rig.updateMatrixWorld();
+    // 3. Final hand positions (with a little slide when both hands are down).
+    for (const hand of this.hands) {
+      const local = input.hands[hand.index];
+      if (!local) continue;
+      const cur = this._currentHand(hand, local, head);
+      const dist = this._tmp.subVectors(cur, hand.pos);
+      if (this._iterativeCast(hand.pos, r, dist, !both, this._end)) {
+        hand.pos.copy(this._end);
+        colliding[hand.index] = true;
+      } else {
+        hand.pos.copy(cur);
+      }
+    }
+
+    // 4. Velocity: average over the last few frames; while touching, fling with it.
+    const cur = this.history[this.historyIndex = (this.historyIndex + 1) % this.history.length];
+    const oldest = this._tmp.copy(cur);
+    cur.subVectors(rig.position, this.lastRigPos).divideScalar(Math.max(dt, 1e-4));
+    this.averageVelocity.addScaledVector(oldest.subVectors(cur, oldest), 1 / this.history.length);
+    this.lastRigPos.copy(rig.position);
+    this.measuredVelocity.copy(this.averageVelocity);
+
+    if (colliding[0] || colliding[1]) {
+      const speed = this.averageVelocity.length();
+      if (speed > C.velocityLimit) {
+        if (speed * C.jumpMultiplier > C.maxJumpSpeed) this.velocity.copy(this.averageVelocity).setLength(C.maxJumpSpeed);
+        else this.velocity.copy(this.averageVelocity).multiplyScalar(C.jumpMultiplier);
+      }
+    }
+
+    // A hand left far behind (e.g. stuck behind a wall) lets go.
+    for (const hand of this.hands) {
+      const local = input.hands[hand.index];
+      if (!local || !colliding[hand.index]) continue;
+      const c = this._currentHand(hand, local, head);
+      if (c.distanceTo(hand.pos) > C.unStickDistance && !this.world.sweep(head, c, r * C.precision, this._end, this._n2)) {
+        hand.pos.copy(c);
+        colliding[hand.index] = false;
+      }
+    }
+    L.touching = colliding[0];
+    R.touching = colliding[1];
+
+    // 5. Body collision again after the hands moved it, then ground friction.
+    this._bodyCollision(input, head);
     this.grounded = false;
     this.onIce = false;
-    for (let i = 0; i < this._normalCount; i++) {
-      if (this._normals[i].y > 0.6) { this.grounded = true; if (this._normalBoxes[i]?.slippery) this.onIce = true; }
-    }
-
-    const anyTouching = this.hands[0].touching || this.hands[1].touching;
-
-    if (anyTouching) {
-      // The hands are moving the body. Measure how it moved (for the HUD and the launch),
-      // but don't carry momentum into the next frame: only your hands move you while touching.
-      this.measuredVelocity.subVectors(rig.position, this._prevRig).divideScalar(Math.max(dt, 1e-4));
-      if (!wasTouching) this._avgVel.copy(this.measuredVelocity);
-      else this._avgVel.lerp(this.measuredVelocity, 1 - Math.exp(-dt / C.velocityWindow));
-      this.velocity.set(0, 0, 0);
-    } else {
-      if (wasTouching) {
-        // Let go: launch with the recent body velocity, boosted (Gorilla Tag's fling).
-        this.velocity.copy(this._avgVel);
-        if (this.velocity.length() > C.minBoostSpeed) this.velocity.multiplyScalar(C.jumpMultiplier);
-        if (this.velocity.length() > C.maxJumpSpeed) this.velocity.setLength(C.maxJumpSpeed);
-      }
-      this.measuredVelocity.copy(this.velocity);
-    }
-    // Torso/head collisions remove velocity going into surfaces.
     for (let i = 0; i < this._normalCount; i++) {
       const n = this._normals[i];
       const into = this.velocity.dot(n);
       if (into < 0) this.velocity.addScaledVector(n, -into);
+      if (n.y > 0.6) { this.grounded = true; if (this._normalBoxes[i]?.slip != null) this.onIce = true; }
     }
-    if (this.velocity.length() > C.maxSpeed) this.velocity.setLength(C.maxSpeed);
-    if (this.grounded && !anyTouching) {
+    if (this.grounded && !L.touching && !R.touching) {
       const k = Math.exp(-(this.onIce ? C.iceFriction : C.groundFriction) * dt);
       this.velocity.x *= k; this.velocity.z *= k;
     }
@@ -220,15 +281,6 @@ export class Player {
     // Results for rendering.
     this.headPos.copy(head);
     this._torsoFrom(head, this.torsoPos);
-    for (const hand of this.hands) {
-      // Free hands follow the controller after the body moved this frame.
-      if (hand.tracked && !hand.touching) {
-        const t = this._toWorld(input.hands[hand.index], tmp);
-        if (this.world.signedDistance(t) >= C.handRadius && t.distanceTo(head) <= C.maxArmLength) hand.pos.copy(t);
-      }
-    }
-
     if (rig.position.y < C.killY) this.respawn();
   }
-
 }

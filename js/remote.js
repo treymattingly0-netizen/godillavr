@@ -88,25 +88,33 @@ export class RemotePlayers {
     this.players = new Map();
   }
 
-  receive(id, msg) {
-    let p = this.players.get(id);
-    if (!p) { p = new RemotePlayer(this.scene, msg); this.players.set(id, p); }
+  // Players are keyed by their stable uid (peer ids change when someone reconnects).
+  receive(peerId, msg) {
+    const key = typeof msg.u === 'string' && /^[a-z0-9]{1,16}$/.test(msg.u) ? msg.u : peerId;
+    let p = this.players.get(key);
+    if (!p) { p = new RemotePlayer(this.scene, msg); this.players.set(key, p); }
+    p.peerId = peerId;
     p.receive(msg);
   }
 
-  remove(id) {
-    const p = this.players.get(id);
-    if (!p) return;
-    p.avatar.dispose();
-    this.players.delete(id);
+  // Called with a peer id when that connection leaves.
+  remove(peerId) {
+    for (const [key, p] of this.players) if (p.peerId === peerId || key === peerId) this._delete(key);
   }
 
-  clear() { for (const id of [...this.players.keys()]) this.remove(id); }
+  _delete(key) {
+    const p = this.players.get(key);
+    if (!p) return;
+    p.avatar.dispose();
+    this.players.delete(key);
+  }
+
+  clear() { for (const key of [...this.players.keys()]) this._delete(key); }
 
   update(dt) {
     const now = performance.now();
     for (const [id, p] of this.players) {
-      if (now - p.lastSeen > 5000) { this.remove(id); continue; } // timed out
+      if (now - p.lastSeen > 5000) { this._delete(id); continue; } // timed out
       p.update(dt);
     }
   }

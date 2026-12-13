@@ -11,23 +11,21 @@ export const CONFIG = {
   shoulderWidth: 0.15,      // half distance between shoulders
   shoulderDrop: 0.07,       // shoulders sit this far below the top of the torso sphere
 
-  // Hands
-  handRadius: 0.055,
-  maxArmLength: 0.95,       // hand can never be farther than this from the head
-  liftOffDistance: 0.01,    // a hand planted on the ground lets go once lifted this far
-  groundNormalY: 0.6,       // surfaces facing up at least this much count as ground
-
-  // Fling on release (like Gorilla Tag): letting go multiplies your recent speed
-  velocityWindow: 0.05,     // seconds of motion averaged for the launch
-  jumpMultiplier: 1.1,      // boost each time your hands leave a surface
-  minBoostSpeed: 1.0,       // no boost below this speed
+  // Hands and launch. Values follow Gorilla Tag's open-source GorillaLocomotion defaults.
+  handRadius: 0.05,         // GT minimumRaycastDistance
+  maxArmLength: 1.5,        // hand can never be farther than this from the head
+  unStickDistance: 1.0,     // a stuck hand this far from your real hand lets go
+  precision: 0.995,         // GT defaultPrecision: collision sphere shrink that makes contact reliable
+  slideFactor: 0.03,        // how much hands slip when BOTH are on a surface (one hand: 0.001)
+  velocityHistorySize: 8,   // frames of body motion averaged for the launch
+  velocityLimit: 0.4,       // below this speed you don't launch when you let go
+  jumpMultiplier: 1.1,      // launch boost
   maxJumpSpeed: 6.5,        // launch speed cap
-  maxSpeed: 8.0,            // overall speed cap
 
   // Ground
   groundFriction: 12.0,     // how quickly you stop sliding when the torso is on the ground
   iceFriction: 0.3,         // same, on slippery (grey) surfaces
-  iceGrip: 0.15,            // share of a hand's slide on a slippery surface that still moves you
+  iceSlip: 0.75,            // how much hands slide on slippery (grey) surfaces
   maxFallSpeed: 25,
   killY: -30,               // respawn below this height
 

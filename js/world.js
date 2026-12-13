@@ -12,8 +12,9 @@ export class World {
     this.nearest = null;
   }
 
-  // slippery: hands slide on it and the body glides over it (like ice).
-  addBox(center, size, material, { receiveShadow = true, castShadow = true, slippery = false } = {}) {
+  // slip: how much a hand slides on this surface (0-1, like Gorilla Tag's Surface.slipPercentage).
+  // Leave it null for normal surfaces; set it to make ice.
+  addBox(center, size, material, { receiveShadow = true, castShadow = true, slip = null } = {}) {
     const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
     const mesh = new THREE.Mesh(geo, material);
     mesh.position.set(center[0], center[1], center[2]);
@@ -24,7 +25,7 @@ export class World {
       new THREE.Vector3(center[0] - size[0] / 2, center[1] - size[1] / 2, center[2] - size[2] / 2),
       new THREE.Vector3(center[0] + size[0] / 2, center[1] + size[1] / 2, center[2] + size[2] / 2),
     );
-    box.slippery = slippery;
+    box.slip = slip;
     this.boxes.push(box);
     return mesh;
   }
