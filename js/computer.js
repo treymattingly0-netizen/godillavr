@@ -1,0 +1,264 @@
+import * as THREE from 'three';
+import { CONFIG } from './config.js';
+
+// An in-world computer: a big screen on a stand and a physical keyboard on a desk.
+// Press keys by tapping them with your hands. ▲/▼ move between the pages
+// (Room, Color, Name, Settings); each page says which keys do what.
+
+const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS'];
+const MAX_TEXT = 12;
+const TURN_MODES = ['snap', 'smooth', 'off'];
+
+const KEY = 0.085;   // key size
+const PITCH = 0.1;   // key spacing
+const DESK_TOP = 0.32;
+
+// [label, x, z] relative to the keyboard center (+z is toward the player).
+function keyLayout() {
+  const keys = [];
+  const rows = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+  const offsets = [0, 0.25, 0.5, 1.0];
+  rows.forEach((row, r) => {
+    [...row].forEach((ch, i) => keys.push({ label: ch, x: -0.62 + (i + offsets[r]) * PITCH, z: -0.15 + r * PITCH }));
+  });
+  const fx = 0.5, fx2 = 0.62;
+  keys.push({ label: '▲', x: fx, z: -0.15 }, { label: '▼', x: fx, z: -0.05 },
+    { label: 'ENTER', x: fx, z: 0.05 }, { label: 'DEL', x: fx, z: 0.15 },
+    { label: 'OPT 1', x: fx2, z: -0.15 }, { label: 'OPT 2', x: fx2, z: -0.05 }, { label: 'OPT 3', x: fx2, z: 0.05 });
+  return keys;
+}
+
+function labelTexture(text, accent) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = accent ? '#3a6ea5' : '#2a2a2e';
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#fff';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `bold ${text.length > 2 ? 17 : 34}px system-ui, sans-serif`;
+  g.fillText(text, 32, 34, 60);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export class Computer {
+  // origin: [x, z] of the keyboard center on the ground.
+  // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode},
+  //        joinRoom(code), setName(name), setColor(hex), setVoice(on), setTurnMode(mode), onKey(handIndex) }
+  constructor(scene, world, origin, api) {
+    this.api = api;
+    this.page = 0;
+    this.roomBuf = '';
+    this.nameBuf = '';
+    this.channel = 0;
+    this.rgb = [4, 3, 3];
+    this.message = '';
+    this.dirty = true;
+    this._statusKey = '';
+    this._handKey = [null, null]; // key currently under each hand
+    this._handDown = [false, false];
+    const [ox, oz] = origin;
+    this.ox = ox; this.oz = oz;
+
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1d1d22, roughness: 0.6 });
+
+    // Desk. Like Gorilla Tag, the keyboard itself isn't solid: your hand dips into a key to press
+    // it, so typing doesn't push you around. The solid desk starts a little below the keys.
+    const solidTop = DESK_TOP - 0.1;
+    world.addBox([ox, solidTop / 2, oz], [1.5, solidTop, 0.5], wood);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.1, 0.46), new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.7 }));
+    housing.position.set(ox, DESK_TOP - 0.05, oz);
+    housing.receiveShadow = true;
+    scene.add(housing);
+
+    // Screen on a stand behind the desk (solid too).
+    const sw = 2.4, sh = 1.35, sy = 1.02, sz = oz - 0.75;
+    world.addBox([ox, sy, sz - 0.05], [sw + 0.12, sh + 0.12, 0.08], dark);
+    world.addBox([ox - 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark);
+    world.addBox([ox + 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark);
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 1024; this.canvas.height = 576;
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.anisotropy = 4;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: this.tex }));
+    screen.position.set(ox, sy, sz - 0.005);
+    scene.add(screen);
+
+    // Keys: visual only; a hand pressing down on one triggers it.
+    this.keys = keyLayout().map((k) => {
+      const accent = k.label.length > 1;
+      const geo = new THREE.BoxGeometry(KEY, 0.02, KEY);
+      const side = new THREE.MeshStandardMaterial({ color: accent ? 0x2c5482 : 0x202024, roughness: 0.5 });
+      const top = new THREE.MeshStandardMaterial({ map: labelTexture(k.label, accent), roughness: 0.5, emissive: 0x000000 });
+      const mesh = new THREE.Mesh(geo, [side, side, top, side, side, side]);
+      mesh.position.set(ox + k.x, DESK_TOP + 0.01, oz + k.z);
+      mesh.castShadow = true;
+      scene.add(mesh);
+      return { ...k, mesh, top, wx: ox + k.x, wz: oz + k.z, pressedT: 0 };
+    });
+  }
+
+  // Which key a hand at `p` is over (by footprint), or null.
+  _keyUnder(p) {
+    const half = KEY / 2 + CONFIG.handRadius * 0.3;
+    for (const k of this.keys) if (Math.abs(p.x - k.wx) < half && Math.abs(p.z - k.wz) < half) return k;
+    return null;
+  }
+
+  update(dt, player) {
+    const now = performance.now() / 1000;
+    for (let i = 0; i < 2; i++) {
+      const h = player.hands[i];
+      const p = h.pos;
+      const k = h.tracked ? this._keyUnder(p) : null;
+      // A key fires when the bottom of the hand dips ~2 cm into it. The hand then has to lift
+      // (about 6 cm) or move off the keyboard before it can press again.
+      const bottom = p.y - CONFIG.handRadius;
+      if (this._handDown[i]) {
+        if (!k || bottom > DESK_TOP + 0.04) this._handDown[i] = false;
+      } else if (k && bottom < DESK_TOP - 0.02 && bottom > DESK_TOP - 0.15) {
+        this._handDown[i] = true;
+        if (now - k.pressedT > 0.12) {
+          k.pressedT = now;
+          this.press(k.label);
+          this.api.onKey?.(i);
+        }
+      }
+    }
+    for (const k of this.keys) {
+      const down = now - k.pressedT < 0.15;
+      k.mesh.position.y = DESK_TOP + (down ? -0.005 : 0.01);
+      k.top.emissive.setHex(down ? 0x335533 : 0x000000);
+    }
+
+    const info = this.api.getInfo();
+    const key = JSON.stringify(info);
+    if (key !== this._statusKey) { this._statusKey = key; this.dirty = true; }
+    if (this.dirty) { this.dirty = false; this._draw(info); }
+  }
+
+  _openPage(i) {
+    this.page = (i + PAGES.length) % PAGES.length;
+    this.message = '';
+    const info = this.api.getInfo();
+    if (PAGES[this.page] === 'ROOM') this.roomBuf = '';
+    if (PAGES[this.page] === 'NAME') this.nameBuf = info.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX_TEXT);
+    if (PAGES[this.page] === 'COLOR') {
+      const c = new THREE.Color(info.color);
+      this.rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 9));
+    }
+  }
+
+  // Handle one key press (also usable from tests).
+  press(label) {
+    this.dirty = true;
+    if (label === '▲') return this._openPage(this.page - 1);
+    if (label === '▼') return this._openPage(this.page + 1);
+    const page = PAGES[this.page];
+    const isChar = label.length === 1;
+    if (page === 'ROOM' || page === 'NAME') {
+      const buf = page === 'ROOM' ? 'roomBuf' : 'nameBuf';
+      if (isChar && this[buf].length < MAX_TEXT) this[buf] += label;
+      else if (label === 'DEL') this[buf] = this[buf].slice(0, -1);
+      else if (label === 'ENTER' && this[buf]) {
+        if (page === 'ROOM') { this.api.joinRoom(this.roomBuf.toLowerCase()); this.message = `Joining ${this.roomBuf}…`; this.roomBuf = ''; }
+        else { this.api.setName(this.nameBuf); this.message = 'Name saved!'; }
+      }
+    } else if (page === 'COLOR') {
+      if (label.startsWith('OPT')) this.channel = Number(label.slice(-1)) - 1;
+      else if (/^[0-9]$/.test(label)) {
+        this.rgb[this.channel] = Number(label);
+        const hex = '#' + this.rgb.map((v) => Math.round((v / 9) * 255).toString(16).padStart(2, '0')).join('');
+        this.api.setColor(hex);
+      }
+    } else if (page === 'SETTINGS') {
+      const info = this.api.getInfo();
+      if (label === 'OPT 1') this.api.setVoice(!info.voiceOn);
+      else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
+    }
+  }
+
+  _draw(info) {
+    const g = this.canvas.getContext('2d');
+    const W = 1024, H = 576;
+    g.fillStyle = '#10161f'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1c2a3b'; g.fillRect(0, 0, W, 64);
+    g.fillStyle = '#ffd166'; g.font = 'bold 34px system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.fillText('GODILLA COMPUTER', 28, 33);
+    g.fillStyle = '#9fb3c8'; g.font = '22px system-ui, sans-serif'; g.textAlign = 'right';
+    g.fillText('▲ ▼  choose a page', W - 28, 33);
+    g.textAlign = 'left';
+
+    // Menu
+    PAGES.forEach((p, i) => {
+      const y = 100 + i * 78;
+      const sel = i === this.page;
+      g.fillStyle = sel ? '#ffd166' : '#1c2a3b';
+      g.beginPath(); g.roundRect(24, y, 250, 62, 12); g.fill();
+      g.fillStyle = sel ? '#10161f' : '#dbe6f3';
+      g.font = 'bold 30px system-ui, sans-serif';
+      g.fillText((sel ? '▶ ' : '   ') + p, 40, y + 32);
+    });
+
+    // Page
+    const x = 310;
+    const line = (text, y, size = 30, color = '#ffffff', bold = false) => {
+      g.fillStyle = color; g.font = `${bold ? 'bold ' : ''}${size}px system-ui, sans-serif`;
+      g.fillText(text, x, y, W - x - 30);
+    };
+    const field = (text, y) => {
+      g.fillStyle = '#000'; g.beginPath(); g.roundRect(x, y - 30, 420, 60, 10); g.fill();
+      g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.stroke();
+      line(text + '_', y, 36, '#ffffff', true);
+    };
+    const page = PAGES[this.page];
+    if (page === 'ROOM') {
+      line('JOIN A ROOM', 115, 34, '#ffd166', true);
+      line(`Current room: ${info.room.toUpperCase()}`, 165);
+      line('Type a code:', 225, 26, '#9fb3c8');
+      field(this.roomBuf, 280);
+      line('ENTER  join    DEL  erase', 350, 26, '#9fb3c8');
+    } else if (page === 'NAME') {
+      line('YOUR NAME', 115, 34, '#ffd166', true);
+      line(`Current name: ${info.name}`, 165);
+      line('New name:', 225, 26, '#9fb3c8');
+      field(this.nameBuf, 280);
+      line('ENTER  save    DEL  erase', 350, 26, '#9fb3c8');
+    } else if (page === 'COLOR') {
+      line('YOUR COLOR', 115, 34, '#ffd166', true);
+      line('OPT 1 / 2 / 3 picks Red / Green / Blue, then press 0-9', 160, 24, '#9fb3c8');
+      const names = ['RED', 'GREEN', 'BLUE'], cols = ['#ff5a5a', '#5aff7a', '#5aa0ff'];
+      for (let c = 0; c < 3; c++) {
+        const y = 215 + c * 62, sel = c === this.channel;
+        g.fillStyle = sel ? '#ffd166' : '#9fb3c8';
+        g.font = `bold 26px system-ui, sans-serif`;
+        g.fillText(`${sel ? '▶' : ' '} OPT ${c + 1}  ${names[c]}`, x, y);
+        g.fillStyle = '#26303d'; g.fillRect(x + 250, y - 14, 300, 28);
+        g.fillStyle = cols[c]; g.fillRect(x + 250, y - 14, (300 * this.rgb[c]) / 9, 28);
+        g.fillStyle = '#fff'; g.fillText(String(this.rgb[c]), x + 570, y);
+      }
+      g.fillStyle = info.color; g.beginPath(); g.roundRect(x + 610, 190, 90, 150, 14); g.fill();
+    } else if (page === 'SETTINGS') {
+      line('SETTINGS', 115, 34, '#ffd166', true);
+      line(`OPT 1   Voice chat: ${info.voiceOn ? 'ON' : 'OFF'}`, 180, 32, '#ffffff', true);
+      line(info.voiceOn ? `Your mic: ${info.mic}` : 'You won\'t hear others or be heard', 220, 24, '#9fb3c8');
+      line(`OPT 2   Turning: ${info.turnMode.toUpperCase()}`, 290, 32, '#ffffff', true);
+      line('Snap / smooth use the right stick', 330, 24, '#9fb3c8');
+      line('Click a thumbstick in to mute your mic', 380, 24, '#9fb3c8');
+    }
+    if (this.message) line(this.message, 420, 28, '#7dff9a', true);
+
+    // Status bar
+    g.fillStyle = '#1c2a3b'; g.fillRect(0, H - 92, W, 92);
+    g.fillStyle = '#ffd166'; g.font = 'bold 24px system-ui, sans-serif';
+    g.fillText(`ROOM ${info.room.toUpperCase()}`, 24, H - 66);
+    g.fillStyle = '#dbe6f3'; g.font = '22px system-ui, sans-serif';
+    g.fillText(info.status, 260, H - 66, W - 290);
+    g.fillText(`Players (${info.names.length}): ${info.names.join(', ')}`, 24, H - 28, W - 48);
+    this.tex.needsUpdate = true;
+  }
+}

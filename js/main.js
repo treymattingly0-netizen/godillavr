@@ -7,6 +7,7 @@ import { DesktopSim } from './desktop.js';
 import { Net } from './net.js';
 import { RemotePlayers, packPlayer } from './remote.js';
 import { Voice } from './voice.js';
+import { Computer } from './computer.js';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -140,33 +141,33 @@ ui.invite.addEventListener('click', async () => {
 joinRoom();
 addEventListener('pagehide', () => net.goodbye());
 
-// A sign at spawn so you can see the room and who's here from inside VR.
-const signCanvas = document.createElement('canvas');
-signCanvas.width = 512; signCanvas.height = 256;
-const signTex = new THREE.CanvasTexture(signCanvas);
-signTex.colorSpace = THREE.SRGBColorSpace;
-const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshBasicMaterial({ map: signTex }));
-sign.position.set(0, 1.1, -3);
-scene.add(sign);
-const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), new THREE.MeshStandardMaterial({ color: 0x6b4a2a }));
-signPost.position.set(0, 0.35, -3.02);
-scene.add(signPost);
-let signKey = '';
-function drawSign() {
-  const names = [ui.name.value || 'You', ...[...remotes.players.values()].map((p) => p.avatar._name)];
-  const key = netText + '|' + voice.micState + '|' + names.join(',');
-  if (key === signKey) return;
-  signKey = key;
-  const g = signCanvas.getContext('2d');
-  g.fillStyle = '#2b2118'; g.fillRect(0, 0, 512, 256);
-  g.fillStyle = '#ffe08a'; g.font = 'bold 34px system-ui, sans-serif';
-  g.fillText(`Room: ${net.room}`, 24, 50);
-  g.fillStyle = '#ffffff'; g.font = '24px system-ui, sans-serif';
-  g.fillText(netText, 24, 88, 464);
-  g.fillText(`Players (${names.length}):   Your mic: ${voice.micState}`, 24, 128, 464);
-  names.slice(0, 8).forEach((n, i) => g.fillText('• ' + n, 24 + (i % 2) * 240, 162 + Math.floor(i / 2) * 30, 220));
-  signTex.needsUpdate = true;
-}
+// ---------- In-world computer (screen + keyboard) ----------
+const settings = {
+  turnMode: ['snap', 'smooth', 'off'].includes(store.get('turn', 'snap')) ? store.get('turn', 'snap') : 'snap',
+};
+voice.enabled = store.get('vc', '1') === '1';
+const computer = new Computer(scene, world, [0, -3], {
+  getInfo: () => ({
+    room: net.room || ui.room.value,
+    status: netText,
+    names: [ui.name.value || 'You', ...[...remotes.players.values()].map((p) => p.avatar._name)],
+    mic: voice.micState,
+    name: ui.name.value,
+    color: ui.color.value,
+    voiceOn: voice.enabled,
+    turnMode: settings.turnMode,
+  }),
+  joinRoom: (code) => { ui.room.value = code; joinRoom(); },
+  setName: (name) => { ui.name.value = name; store.set('name', name); },
+  setColor: (hex) => { ui.color.value = hex; avatar.setColor(hex); store.set('color', hex); },
+  setVoice: async (on) => { initAudio(); store.set('vc', on ? '1' : '0'); await voice.setEnabled(on); updateMicUi(); },
+  setTurnMode: (mode) => { settings.turnMode = mode; store.set('turn', mode); },
+  onKey: (hand) => {
+    keyClick();
+    const act = sources[hand]?.gamepad?.hapticActuators?.[0];
+    if (act?.pulse) act.pulse(0.3, 15);
+  },
+});
 const desktop = new DesktopSim(renderer.domElement);
 
 // ---------- XR controllers ----------
@@ -193,6 +194,13 @@ let audio = null;
 function initAudio() {
   if (audio) return;
   audio = new (window.AudioContext || window.webkitAudioContext)();
+}
+function keyClick() {
+  if (!audio) return;
+  const t = audio.currentTime;
+  const o = audio.createOscillator(); o.type = 'square'; o.frequency.value = 1400;
+  const g = audio.createGain(); g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.06);
 }
 function thump(strength) {
   if (!audio) return;
@@ -249,26 +257,22 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') player.respawn();
 });
 
-// Snap turn: rotate the rig around the head.
-function snapTurn(dir) {
-  const head = player.headPos.clone();
-  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -dir * THREE.MathUtils.degToRad(CONFIG.snapTurnDegrees));
-  rig.quaternion.premultiply(q);
-  rig.position.sub(head).applyQuaternion(q).add(head);
-  rig.updateMatrixWorld();
-  player.velocity.applyQuaternion(q);
-  player.resetHands();
-}
+// Turning with the right stick: snap, smooth or off (set on the computer).
 let turnReady = true;
 const prevButtons = [[], []];
-function pollGamepads() {
+function pollGamepads(dt) {
   for (let s = 0; s < 2; s++) {
     const gp = sources[s]?.gamepad;
     if (!gp) continue;
-    if (s === 1) { // right stick X = snap turn
+    if (s === 1) {
       const x = gp.axes[2] ?? 0;
-      if (Math.abs(x) > 0.7 && turnReady) { snapTurn(Math.sign(x)); turnReady = false; }
-      if (Math.abs(x) < 0.3) turnReady = true;
+      if (settings.turnMode === 'snap') {
+        if (Math.abs(x) > 0.7 && turnReady) { player.turn(-Math.sign(x) * THREE.MathUtils.degToRad(CONFIG.snapTurnDegrees)); turnReady = false; }
+        if (Math.abs(x) < 0.3) turnReady = true;
+      } else if (settings.turnMode === 'smooth' && Math.abs(x) > 0.15) {
+        const k = (Math.abs(x) - 0.15) / 0.85;
+        player.turn(-Math.sign(x) * k * THREE.MathUtils.degToRad(CONFIG.smoothTurnSpeed) * dt);
+      }
     }
     // Lower face button (A / X) toggles collider debug, upper (B / Y) respawns.
     const pressed = (b) => gp.buttons[b]?.pressed && !prevButtons[s][b];
@@ -295,7 +299,7 @@ renderer.setAnimationLoop((time, frame) => {
   let input;
 
   if (renderer.xr.isPresenting && frame) {
-    pollGamepads();
+    pollGamepads(dt);
     const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
     if (pose) {
       const p = pose.transform.position, o = pose.transform.orientation;
@@ -321,6 +325,7 @@ renderer.setAnimationLoop((time, frame) => {
   avatar.update(player, { showHead: !firstPerson });
   remotes.update(dt);
   voice.update(player.headPos, player.headQuat);
+  computer.update(dt, player);
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
@@ -330,7 +335,6 @@ renderer.setAnimationLoop((time, frame) => {
   if (hudTimer <= 0) {
     hudTimer = 0.1;
     ui.status.textContent = `${netText} · ${remotes.count + 1} player${remotes.count ? 's' : ''}`;
-    drawSign();
     const v = player.measuredVelocity;
     hud.textContent =
       `speed ${Math.hypot(v.x, v.z).toFixed(2)} m/s   vert ${v.y.toFixed(2)}\n` +
@@ -356,4 +360,4 @@ addEventListener('resize', () => {
 });
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes, voice };
+window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings };

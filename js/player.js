@@ -62,6 +62,8 @@ export class Player {
     this._hitN = new THREE.Vector3();
     this._n2 = new THREE.Vector3();
     this._euler = new THREE.Euler();
+    this._turnQ = new THREE.Quaternion();
+    this._turnHead = new THREE.Vector3();
     this._hitBox = null;
     this._normals = Array.from({ length: 32 }, () => new THREE.Vector3());
     this._normalBoxes = new Array(32);
@@ -83,6 +85,21 @@ export class Player {
     this.rig.position.z += (Math.random() - 0.5) * 3;
     this.velocity.set(0, 0, 0);
     this.resetHands();
+  }
+
+  // Turn the player around their head (snap or smooth turning). Like GorillaLocomotion's Turn,
+  // velocity and its history turn too, and hands keep their place relative to you.
+  turn(radians) {
+    const q = this._turnQ.setFromAxisAngle(UP, radians);
+    const head = this._turnHead.copy(this.headPos);
+    this.rig.quaternion.premultiply(q);
+    this.rig.position.sub(head).applyQuaternion(q).add(head);
+    this.rig.updateMatrixWorld();
+    this.velocity.applyQuaternion(q);
+    this.averageVelocity.applyQuaternion(q);
+    for (const v of this.history) v.applyQuaternion(q);
+    for (const h of this.hands) h.pos.sub(head).applyQuaternion(q).add(head);
+    this.lastRigPos.copy(this.rig.position);
   }
 
   _toWorld(local, out) {

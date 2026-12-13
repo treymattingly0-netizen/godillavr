@@ -20,6 +20,8 @@ export class Voice {
     this.muted = false;
     this.silentTrack = null;
     this.error = null;
+    this.enabled = true; // voice chat on/off (off: you neither hear nor are heard)
+    this.master = null;
   }
 
   get micState() {
@@ -30,7 +32,7 @@ export class Voice {
 
   // The track we currently send: mic when live, otherwise silence.
   _outTrack() {
-    if (this.micTrack && !this.muted) return this.micTrack;
+    if (this.micTrack && !this.muted && this.enabled) return this.micTrack;
     if (!this.silentTrack) {
       const ac = this.getAudio();
       if (!ac) return null;
@@ -77,6 +79,15 @@ export class Voice {
 
   toggleMute() { if (this.micTrack) this.setMuted(!this.muted); }
 
+  // Voice chat on/off. Turning it on also tries to start the mic (works without a prompt if
+  // the mic was already allowed; otherwise use the Mic button on the page).
+  async setEnabled(on) {
+    this.enabled = on;
+    if (this.master) this.master.gain.value = on ? 1 : 0;
+    this._refreshTracks();
+    if (on && !this.micTrack && !this.error) await this.enableMic();
+  }
+
   // Called whenever the network layer creates a new PeerJS peer.
   attachPeer(peer) {
     this.closeAll();
@@ -118,7 +129,12 @@ export class Voice {
     entry.analyser.fftSize = 256;
     entry.data = new Uint8Array(entry.analyser.fftSize);
     entry.source.connect(entry.analyser);
-    entry.source.connect(entry.panner).connect(ac.destination);
+    if (!this.master) {
+      this.master = ac.createGain();
+      this.master.gain.value = this.enabled ? 1 : 0;
+      this.master.connect(ac.destination);
+    }
+    entry.source.connect(entry.panner).connect(this.master);
   }
 
   _close(peerId) {
@@ -182,7 +198,7 @@ export class Voice {
         let peak = 0;
         for (let i = 0; i < e.data.length; i++) peak = Math.max(peak, Math.abs(e.data[i] - 128));
         e.level = Math.max(peak / 128, (e.level || 0) * 0.9);
-        speaking = e.level > 0.06;
+        speaking = this.enabled && e.level > 0.06;
       }
       p.avatar.setSpeaking(speaking);
     }

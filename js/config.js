@@ -31,4 +31,5 @@ export const CONFIG = {
 
   spawn: [0, 0.2, 0],
   snapTurnDegrees: 45,
+  smoothTurnSpeed: 120,     // degrees per second at full stick
 };
