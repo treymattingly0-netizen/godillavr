@@ -8,10 +8,12 @@ export class World {
     this._tmp = new THREE.Vector3();
     this._pos = new THREE.Vector3(); this._n = new THREE.Vector3(); this._push = new THREE.Vector3();
     this._prev = new THREE.Vector3(); this._cur = new THREE.Vector3(); this._mid = new THREE.Vector3();
-    this._res = { count: 0, normals: Array.from({ length: 16 }, () => new THREE.Vector3()) };
+    this._res = { count: 0, normals: Array.from({ length: 16 }, () => new THREE.Vector3()), boxes: new Array(16) };
+    this.nearest = null;
   }
 
-  addBox(center, size, material, { receiveShadow = true, castShadow = true } = {}) {
+  // slippery: hands slide on it and the body glides over it (like ice).
+  addBox(center, size, material, { receiveShadow = true, castShadow = true, slippery = false } = {}) {
     const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
     const mesh = new THREE.Mesh(geo, material);
     mesh.position.set(center[0], center[1], center[2]);
@@ -22,6 +24,7 @@ export class World {
       new THREE.Vector3(center[0] - size[0] / 2, center[1] - size[1] / 2, center[2] - size[2] / 2),
       new THREE.Vector3(center[0] + size[0] / 2, center[1] + size[1] / 2, center[2] + size[2] / 2),
     );
+    box.slippery = slippery;
     this.boxes.push(box);
     return mesh;
   }
@@ -51,6 +54,7 @@ export class World {
   }
 
   // Signed distance to the nearest surface in the world.
+  // Also remembers the nearest box in this.nearest.
   signedDistance(p, outNormal) {
     let best = Infinity;
     const n = this._tmp;
@@ -58,6 +62,7 @@ export class World {
       const d = World.boxDistance(p, box, n);
       if (d < best) {
         best = d;
+        this.nearest = box;
         if (outNormal) outNormal.copy(n);
       }
     }
@@ -77,7 +82,7 @@ export class World {
         const d = World.boxDistance(pos, box, n);
         if (d < r) {
           pos.addScaledVector(n, r - d + 1e-5);
-          if (res.count < res.normals.length) res.normals[res.count++].copy(n);
+          if (res.count < res.normals.length) { res.boxes[res.count] = box; res.normals[res.count++].copy(n); }
           moved = true;
         }
       }

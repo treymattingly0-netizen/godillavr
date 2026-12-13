@@ -50,7 +50,9 @@ world.addBox([0, -1, 0], [200, 2, 200], new THREE.MeshStandardMaterial({ map: pl
 const blockMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
 world.addBox([0, 0.25, -8], [3, 0.5, 3], blockMat(0xc9a27e));   // low step
 world.addBox([5, 0.75, -9], [2.5, 1.5, 2.5], blockMat(0xb08968)); // waist-high block
-world.addBox([-6, 2, -10], [6, 4, 1], blockMat(0x8d99ae));       // wall to climb
+const ice = { slippery: true };
+world.addBox([-6, 2, -10], [6, 4, 1], blockMat(0x8d99ae), ice);  // slippery grey wall
+world.addBox([-6, 0.05, -4], [5, 0.1, 5], blockMat(0x9aa5b8), ice); // slippery grey ice patch
 world.addBox([9, 3, -3], [1.2, 6, 1.2], blockMat(0x9c6644));     // pillar
 
 // ---------- Player ----------

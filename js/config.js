@@ -14,6 +14,8 @@ export const CONFIG = {
   // Hands
   handRadius: 0.055,
   maxArmLength: 0.95,       // hand can never be farther than this from the head
+  liftOffDistance: 0.01,    // a hand planted on the ground lets go once lifted this far
+  groundNormalY: 0.6,       // surfaces facing up at least this much count as ground
 
   // Fling on release (like Gorilla Tag): letting go multiplies your recent speed
   velocityWindow: 0.05,     // seconds of motion averaged for the launch
@@ -23,7 +25,9 @@ export const CONFIG = {
   maxSpeed: 8.0,            // overall speed cap
 
   // Ground
-  groundFriction: 2.0,      // how quickly you stop sliding when the torso is on the ground
+  groundFriction: 12.0,     // how quickly you stop sliding when the torso is on the ground
+  iceFriction: 0.3,         // same, on slippery (grey) surfaces
+  iceGrip: 0.15,            // share of a hand's slide on a slippery surface that still moves you
   maxFallSpeed: 25,
   killY: -30,               // respawn below this height
 

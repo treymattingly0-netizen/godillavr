@@ -32,6 +32,7 @@ export class Player {
       target: new THREE.Vector3(),  // where the controller is (world)
       normal: new THREE.Vector3(0, 1, 0),
       touching: false,   // hand is against a surface
+      slippery: false,   // ...and that surface is slippery
       tracked: false,
       needsInit: true,
     }));
@@ -50,6 +51,7 @@ export class Player {
     this._euler = new THREE.Euler();
     this._normals = Array.from({ length: 32 }, () => new THREE.Vector3());
     this._normalCount = 0;
+    this._normalBoxes = new Array(32);
   }
 
   // Forget hand state (after a teleport or snap turn).
@@ -79,6 +81,7 @@ export class Player {
     this.rig.position.add(this._push);
     head.add(this._push);
     for (let i = 0; i < res.count && this._normalCount < this._normals.length; i++) {
+      this._normalBoxes[this._normalCount] = res.boxes[i];
       this._normals[this._normalCount++].copy(res.normals[i]);
     }
   }
@@ -123,19 +126,41 @@ export class Player {
         hand.pos.copy(target).add(this._push);
       }
 
-      if (hand.touching) {
-        // Still pressing into the surface? Then the hand doesn't slip.
-        if (this.world.signedDistance(target) < C.handRadius && hand.pos.distanceTo(head) <= C.maxArmLength * 1.05) {
+      if (hand.touching && hand.pos.distanceTo(head) <= C.maxArmLength * 1.05) {
+        const gap = this.world.signedDistance(target) - C.handRadius;
+        if (hand.slippery) {
+          // Slippery (grey) surface: the hand slides; only pushing into it moves you.
+          if (gap < 0) {
+            // A little grip: part of the sliding still moves the body.
+            tmp.subVectors(hand.pos, target);
+            tmp.addScaledVector(hand.normal, -tmp.dot(hand.normal)).multiplyScalar(C.iceGrip);
+            this.world.pushOut(target, C.handRadius, this._push);
+            hand.pos.copy(target).add(this._push).add(tmp);
+            offset.add(this._push).add(tmp);
+            pressed++;
+            continue;
+          }
+        } else if (hand.normal.y > C.groundNormalY) {
+          // Ground: no slip. The hand stays planted until you lift it off.
+          if (tmp.subVectors(target, hand.pos).dot(hand.normal) < C.liftOffDistance) {
+            offset.add(tmp.subVectors(hand.pos, target));
+            pressed++;
+            continue;
+          }
+        } else if (gap < 0) {
+          // Walls: no slip while you press into them, but no grip when you don't.
           offset.add(tmp.subVectors(hand.pos, target));
           pressed++;
           continue;
         }
-        hand.touching = false; // not pressing: free
       }
+      hand.touching = false;
 
       this._prevHand.copy(hand.pos);
       if (this.world.sweep(this._prevHand, target, C.handRadius, hand.pos, hand.normal)) {
         hand.touching = true;
+        this.world.signedDistance(hand.pos);
+        hand.slippery = !!this.world.nearest?.slippery;
         offset.add(tmp.subVectors(hand.pos, target));
         pressed++;
         if (this.onHandContact) this.onHandContact(hand.index, this._prevHand.distanceTo(target) / Math.max(dt, 1e-4));
@@ -154,7 +179,10 @@ export class Player {
     this._collideBody(this._tmp2.copy(head), C.headRadius, head);
     rig.updateMatrixWorld();
     this.grounded = false;
-    for (let i = 0; i < this._normalCount; i++) if (this._normals[i].y > 0.6) this.grounded = true;
+    this.onIce = false;
+    for (let i = 0; i < this._normalCount; i++) {
+      if (this._normals[i].y > 0.6) { this.grounded = true; if (this._normalBoxes[i]?.slippery) this.onIce = true; }
+    }
 
     const anyTouching = this.hands[0].touching || this.hands[1].touching;
 
@@ -182,7 +210,7 @@ export class Player {
     }
     if (this.velocity.length() > C.maxSpeed) this.velocity.setLength(C.maxSpeed);
     if (this.grounded && !anyTouching) {
-      const k = Math.exp(-C.groundFriction * dt);
+      const k = Math.exp(-(this.onIce ? C.iceFriction : C.groundFriction) * dt);
       this.velocity.x *= k; this.velocity.z *= k;
     }
 
