@@ -1,0 +1,75 @@
+import * as THREE from 'three';
+
+// Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
+// that feed the SAME hand physics as VR, so you can test movement on a computer.
+//   W/A/S/D  run with alternating hand strokes
+//   Space    slam both hands down to jump
+//   Q / E    press left / right hand into the ground and hold
+export class DesktopSim {
+  constructor(dom) {
+    this.dom = dom;
+    this.yaw = 0;
+    this.pitch = -0.35;
+    this.keys = new Set();
+    this.phase = 0;
+    this.slamT = -1;
+    this.headLocal = new THREE.Vector3(0, 1.5, 0);
+    this.headQuat = new THREE.Quaternion();
+    this.hands = [new THREE.Vector3(), new THREE.Vector3()];
+
+    addEventListener('keydown', (e) => {
+      this.keys.add(e.code);
+      if (e.code === 'Space') { if (this.slamT < 0) this.slamT = 0; e.preventDefault(); }
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    dom.addEventListener('click', () => { if (dom.requestPointerLock) dom.requestPointerLock(); });
+    addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== dom) return;
+      this.yaw -= e.movementX * 0.0025;
+      this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch - e.movementY * 0.0025));
+    });
+  }
+
+  update(dt) {
+    const k = this.keys;
+    const dir = new THREE.Vector2(
+      (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0),
+      (k.has('KeyS') ? 1 : 0) - (k.has('KeyW') ? 1 : 0),
+    );
+    const moving = dir.lengthSq() > 0;
+    if (moving) { dir.normalize(); this.phase = (this.phase + dt * 2.2) % 1; }
+
+    this.headQuat.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
+    const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw);
+
+    let slamY = null;
+    if (this.slamT >= 0) {
+      this.slamT += dt;
+      const t = this.slamT;
+      if (t < 0.12) slamY = -0.45 - (t / 0.12) * 0.75;  // fast push down through the ground
+      else if (t < 0.25) slamY = -0.3;                     // whip up and let go
+      else { slamY = null; this.slamT = -1; }
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      let x = side * 0.25, y = -0.5, z = -0.25;  // resting: hands in front, raised
+
+      if (moving) {
+        // Stroke: plant forward, drag back along the ground, lift, swing forward in the air.
+        const p = (this.phase + i * 0.5) % 1;
+        let s;
+        if (p < 0.5) { const t = p / 0.5; s = 0.45 - 0.75 * t; y = -0.98; }
+        else { const t = (p - 0.5) / 0.5; s = -0.3 + 0.75 * t; y = -0.98 + 0.55 * Math.sin(Math.PI * t); }
+        x += dir.x * s;
+        z += dir.y * s;
+      }
+      if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = -1.05;
+      if (slamY !== null) y = slamY;
+
+      this.hands[i].set(x, y, z).applyQuaternion(yawQ).add(this.headLocal);
+    }
+
+    return { head: this.headLocal, headQuat: this.headQuat, hands: this.hands };
+  }
+}
