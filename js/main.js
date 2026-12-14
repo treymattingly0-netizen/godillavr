@@ -6,7 +6,7 @@ import { Avatar } from './avatar.js';
 import { DesktopSim } from './desktop.js';
 import { Net } from './net.js';
 import { RemotePlayers, packPlayer } from './remote.js';
-import { PortalGun } from './portal.js';
+import { PortalGun, Portal } from './portal.js';
 import { Voice } from './voice.js';
 import { Computer } from './computer.js';
 
@@ -78,6 +78,10 @@ const portalGun = new PortalGun(scene, world, player, [1.7, -2.6], {
   onTeleport: () => { warpSound(); buzz(0, 0.7, 60); buzz(1, 0.7, 60); },
 });
 const avatar = new Avatar(scene);
+// Portal views show your whole body (your head is hidden in first person).
+let headWasVisible = false;
+Portal.hooks.before = () => { headWasVisible = avatar.head.visible; avatar.head.visible = true; };
+Portal.hooks.after = () => { avatar.head.visible = headWasVisible; };
 
 // ---------- Multiplayer ----------
 const store = {

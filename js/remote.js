@@ -113,8 +113,9 @@ class RemotePlayer {
       s.hands[i].pos.lerp(t.hands[i], k);
       s.hands[i].quat?.slerp(t.handQuats[i], k);
     }
-    const linked = this.portals[0].placed && this.portals[1].placed;
-    for (const p of this.portals) p.update(dt, linked);
+    const [g, v] = this.portals, linked = g.placed && v.placed;
+    g.update(dt, linked ? v : null);
+    v.update(dt, linked ? g : null);
     s.headYaw = this._euler.setFromQuaternion(s.headQuat, 'YXZ').y;
     this.avatar.update(s, { showHead: true, dt });
     this.gun.visible = this.gunHand >= 0 && s.hands[this.gunHand].tracked;

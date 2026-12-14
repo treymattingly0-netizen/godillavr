@@ -50,8 +50,44 @@ function assets() {
   return shared;
 }
 
-// One portal: an oval ring and a swirling surface. Local +Z is the surface normal.
+// See-through view: the scene drawn from behind the partner portal, projected onto this one.
+const VIEW_VS = `
+uniform mat4 textureMatrix;
+varying vec4 vProj;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vProj = textureMatrix * wp;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const VIEW_FS = `
+uniform sampler2D tView;
+uniform vec3 tint;
+varying vec4 vProj;
+varying vec2 vUv;
+void main() {
+  vec3 c = texture2DProj(tView, vProj).rgb;
+  float edge = smoothstep(0.72, 1.0, length(vUv - 0.5) * 2.0);
+  gl_FragColor = vec4(mix(c, tint, edge * 0.7), 1.0);
+  #include <colorspace_fragment>
+}`;
+const ALL = new Set();          // every portal, so views can hide them while drawing
+const TURN = new THREE.Matrix4().makeRotationY(Math.PI);
+const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+const _fa = new THREE.Matrix4(), _fb = new THREE.Matrix4(), _M = new THREE.Matrix4();
+const _plane = new THREE.Plane(), _q = new THREE.Vector4(), _cam = new THREE.Vector3();
+const vcam = new THREE.PerspectiveCamera();
+vcam.matrixAutoUpdate = false;
+vcam.matrixWorldAutoUpdate = false;
+
+// One portal: an oval ring and a swirling surface. Once its partner exists the surface
+// becomes a window showing what's on the other side. Local +Z is the surface normal.
 export class Portal {
+  // Called around each view render (main.js shows your own head so you can see yourself).
+  static hooks = { before: null, after: null };
+  static rendering = false;
+
   constructor(scene, which) {
     this.which = which;
     this.placed = false;
@@ -65,10 +101,73 @@ export class Portal {
     this.surface.scale.set(HW, HH, 1);
     const ring = new THREE.Mesh(a.ring, new THREE.MeshBasicMaterial({ color: PORTAL_COLORS[which] }));
     ring.scale.set(HW, HH, 1);
-    this.mesh.add(this.surface, ring);
+    this.viewMat = new THREE.ShaderMaterial({
+      uniforms: { tView: { value: null }, textureMatrix: { value: new THREE.Matrix4() }, tint: { value: new THREE.Color(PORTAL_COLORS[which]) } },
+      vertexShader: VIEW_VS, fragmentShader: VIEW_FS,
+    });
+    this.view = new THREE.Mesh(a.disc, this.viewMat);
+    this.view.scale.set(HW, HH, 1);
+    this.view.visible = false;
+    this.view.onBeforeRender = (renderer, scene, camera) => this._renderView(renderer, scene, camera);
+    this.partner = null;
+    this.rt = null;
+    this.mesh.add(this.surface, this.view, ring);
     this.mesh.visible = false;
     scene.add(this.mesh);
     this._m = new THREE.Matrix4();
+    ALL.add(this);
+  }
+
+  _frame(out) {
+    return out.makeBasis(this.right, this.up, this.normal).setPosition(this.center);
+  }
+
+  // Draw the view through the partner portal, just before this portal is drawn
+  // (once per eye in VR, so both eyes see the right picture).
+  _renderView(renderer, scene, camera) {
+    const b = this.partner;
+    if (!b || Portal.rendering) return;
+    _cam.setFromMatrixPosition(camera.matrixWorld);
+    if (_cam.sub(this.center).dot(this.normal) < 0) return; // looking at its back
+    const size = renderer.xr.isPresenting ? 512 : 1024;
+    if (!this.rt || this.rt.width !== size) {
+      this.rt?.dispose();
+      this.rt = new THREE.WebGLRenderTarget(size, size);
+      this.viewMat.uniforms.tView.value = this.rt.texture;
+    }
+    // Camera moved from in front of this portal to behind the partner, looking out of it.
+    _M.copy(this._frame(_fb)).invert();
+    _M.premultiply(TURN).premultiply(b._frame(_fa));
+    vcam.matrixWorld.multiplyMatrices(_M, camera.matrixWorld);
+    vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert();
+    vcam.projectionMatrix.copy(camera.projectionMatrix);
+    // Oblique near plane on the partner's surface, so the wall behind it isn't drawn.
+    _plane.setFromNormalAndCoplanarPoint(b.normal, b.center).applyMatrix4(vcam.matrixWorldInverse);
+    const e = vcam.projectionMatrix.elements;
+    _q.set((Math.sign(_plane.normal.x) + e[8]) / e[0], (Math.sign(_plane.normal.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
+    const k = 2 / (_plane.normal.x * _q.x + _plane.normal.y * _q.y + _plane.normal.z * _q.z + _plane.constant * _q.w);
+    e[2] = _plane.normal.x * k; e[6] = _plane.normal.y * k; e[10] = _plane.normal.z * k + 1; e[14] = _plane.constant * k;
+    vcam.projectionMatrixInverse.copy(vcam.projectionMatrix).invert();
+    this.viewMat.uniforms.textureMatrix.value.copy(BIAS).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse).multiply(_M);
+
+    // Render with every portal surface hidden (no texture can be drawn into itself).
+    Portal.rendering = true;
+    for (const p of ALL) { p._sv = p.surface.visible; p._vv = p.view.visible; p.surface.visible = p.view.visible = false; }
+    Portal.hooks.before?.();
+    const oldTarget = renderer.getRenderTarget(), oldXr = renderer.xr.enabled, oldShadow = renderer.shadowMap.autoUpdate;
+    renderer.xr.enabled = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(this.rt);
+    renderer.state.buffers.depth.setMask(true);
+    if (renderer.autoClear === false) renderer.clear();
+    renderer.render(scene, vcam);
+    renderer.xr.enabled = oldXr;
+    renderer.shadowMap.autoUpdate = oldShadow;
+    renderer.setRenderTarget(oldTarget);
+    if (camera.viewport !== undefined) renderer.state.viewport(camera.viewport);
+    Portal.hooks.after?.();
+    for (const p of ALL) { p.surface.visible = p._sv; p.view.visible = p._vv; }
+    Portal.rendering = false;
   }
 
   set(center, normal, up) {
@@ -109,15 +208,21 @@ export class Portal {
     return u * u + w * w < 1;
   }
 
-  update(dt, linked) {
-    this.surface.material.opacity = linked ? 0.9 : 0.45;
-    this.surface.material.map.rotation += dt * (linked ? 2.5 : 0.8);
+  // partner: the other placed portal of the pair, or null.
+  update(dt, partner) {
+    this.partner = partner;
+    this.view.visible = !!partner;
+    this.surface.visible = !partner;
+    this.surface.material.map.rotation += dt * 0.8;
   }
 
   dispose(scene) {
     scene.remove(this.mesh);
     this.surface.material.dispose();
-    this.mesh.children[1].material.dispose();
+    this.mesh.children[2].material.dispose();
+    this.viewMat.dispose();
+    this.rt?.dispose();
+    ALL.delete(this);
   }
 }
 
@@ -249,8 +354,9 @@ export class PortalGun {
       this.gun.quaternion.setFromAxisAngle(UP, this.t * 0.8);
     }
 
-    const linked = this.portals[0].placed && this.portals[1].placed;
-    for (const pt of this.portals) pt.update(dt, linked);
+    const [g, v] = this.portals, linked = g.placed && v.placed;
+    g.update(dt, linked ? v : null);
+    v.update(dt, linked ? g : null);
 
     // Going through: your own portals, and other players' too.
     this.cooldown -= dt;
