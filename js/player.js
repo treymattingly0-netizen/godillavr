@@ -19,6 +19,10 @@ import { CONFIG } from './config.js';
 // the ground, and a head sphere; both collide with the world.
 
 const UP = new THREE.Vector3(0, 1, 0);
+// A controller grip's palm faces +X (left hand) or -X (right hand). These turn a grip
+// so the palm faces down, for desktop mode where there are no controllers.
+const FWD = new THREE.Vector3(0, 0, 1);
+const PALM_DOWN = [new THREE.Quaternion().setFromAxisAngle(FWD, -Math.PI / 2), new THREE.Quaternion().setFromAxisAngle(FWD, Math.PI / 2)];
 
 export class Player {
   constructor(world, rig) {
@@ -36,6 +40,7 @@ export class Player {
       index: i,
       pos: new THREE.Vector3(),      // where the hand actually is (GT: lastHandPosition)
       target: new THREE.Vector3(),   // where the controller is (GT: CurrentHandPosition)
+      quat: new THREE.Quaternion(),  // hand orientation in the world (from the controller grip)
       normal: new THREE.Vector3(0, 1, 0),
       touching: false,               // GT: wasHandTouching
       tracked: false,
@@ -64,6 +69,7 @@ export class Player {
     this._euler = new THREE.Euler();
     this._turnQ = new THREE.Quaternion();
     this._turnHead = new THREE.Vector3();
+    this._yawQ = new THREE.Quaternion();
     this._hitBox = null;
     this._normals = Array.from({ length: 32 }, () => new THREE.Vector3());
     this._normalBoxes = new Array(32);
@@ -83,6 +89,18 @@ export class Player {
     // Spread players out a little so friends don't spawn inside each other.
     this.rig.position.x += (Math.random() - 0.5) * 3;
     this.rig.position.z += (Math.random() - 0.5) * 3;
+    this.velocity.set(0, 0, 0);
+    this.resetHands();
+  }
+
+  // Move the player so their torso rests at `point` (used by the warp pearl).
+  teleport(point) {
+    const d = this._tmp.set(point.x, point.y + CONFIG.torsoRadius + CONFIG.torsoOffset + 0.02, point.z).sub(this.headPos);
+    this.rig.position.add(d);
+    this.rig.updateMatrixWorld();
+    this.headPos.add(d);
+    this.torsoPos.add(d);
+    for (const h of this.hands) h.pos.add(d);
     this.velocity.set(0, 0, 0);
     this.resetHands();
   }
@@ -185,6 +203,13 @@ export class Player {
     this.headQuat.copy(input.headQuat).premultiply(rig.quaternion);
     this.headYaw = this._euler.setFromQuaternion(this.headQuat, 'YXZ').y;
     rig.updateMatrixWorld();
+    // Hand orientation follows the controller grip. Without one (desktop), palms face down.
+    this._yawQ.setFromAxisAngle(UP, this.headYaw);
+    for (const hand of this.hands) {
+      const q = input.handQuats?.[hand.index];
+      if (q) hand.quat.copy(q).premultiply(rig.quaternion);
+      else hand.quat.copy(this._yawQ).multiply(PALM_DOWN[hand.index]);
+    }
     const head = this._head;
     if (!this._started) { this._started = true; this.resetHands(); }
 

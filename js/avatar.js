@@ -21,7 +21,6 @@ function noiseTex(lo, hi, cell) {
 }
 const FUR_TEX = noiseTex(0.78, 1, 8);
 const BELLY_TEX = noiseTex(0.7, 1, 6);
-const WHITE = new THREE.Color(0xffffff);
 
 // Merge every mesh under `group` into one mesh per material (fewer draw calls:
 // a Godilla is ~15 draw calls instead of ~45). Keeps the group's own transform.
@@ -53,8 +52,8 @@ function mergeByMaterial(group) {
   }
 }
 
-// The Godilla: a chunky low-poly gorilla with a grey chest and face and pale
-// spikes running from the head down the spine. It is driven by the physics
+// The Godilla: a chunky low-poly gorilla with a grey chest, face and hands.
+// It is driven by the physics
 // state: head, torso, two stretchy arms and two hands. Hands are drawn where
 // the hand colliders are (not where the controllers are).
 export class Avatar {
@@ -65,7 +64,6 @@ export class Avatar {
 
     const flat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...o });
     const fur = this.fur = flat(furColor, { map: FUR_TEX });
-    const spike = this.spikeMat = flat(0xffffff);
     const belly = flat(0xc9c6c2, { map: BELLY_TEX });
     const face = flat(0xb9b4b0), muzzle = flat(0x8e8783);
     const dark = flat(0x141414, { roughness: 0.3 }), white = flat(0xf4f1ea, { roughness: 0.4 });
@@ -82,12 +80,6 @@ export class Avatar {
       parent.add(m);
       return m;
     };
-    const spikes = (parent, list, from) => {
-      for (const [x, y, z, sz] of list) {
-        const m = add(parent, new THREE.ConeGeometry(sz * 0.7, sz * 1.9, 4), spike, V(x, y, z));
-        m.quaternion.setFromUnitVectors(up, V(x, y, z).sub(from).normalize());
-      }
-    };
 
     // Model parts are built facing +Z, then turned to face -Z (where the player looks).
     // Torso: the collider sphere sits at the centre.
@@ -99,7 +91,6 @@ export class Avatar {
     add(body, ico(0.23), fur, V(0, 0, 0), [1.15, 1, 0.85]);
     add(body, ico(0.2), fur, V(0, 0.13, -0.05), [1.25, 0.75, 0.85]);   // shoulder hump
     add(body, ico(0.16), belly, V(0, 0, 0.16), [1, 1.15, 0.35]);   // chest
-    spikes(body, [[0, 0.29, -0.14, 0.06], [0, 0.19, -0.21, 0.065], [0, 0.06, -0.24, 0.055], [0, -0.06, -0.22, 0.045]], V(0, 0.05, -0.02));
     for (const s of [-1, 1]) {
       add(this.torso, ico(0.058, 0), fur, V(s * CONFIG.shoulderWidth, CONFIG.torsoRadius - CONFIG.shoulderDrop, 0));
     }
@@ -123,7 +114,6 @@ export class Avatar {
       add(hd, ico(0.032, 0), face, V(s * 0.135, 0, 0), [0.5, 1, 0.9]);          // ear
     }
     add(hd, new THREE.BoxGeometry(0.06, 0.008, 0.01), dark, V(0, -0.085, 0.13), [1, 1, 1], [0.2, 0, 0]); // mouth
-    spikes(hd, [[0, 0.14, -0.01, 0.05], [0, 0.13, -0.08, 0.06], [0, 0.07, -0.15, 0.055]], V(0, 0, 0));
     mergeByMaterial(this.head);
     this.root.add(this.head);
 
@@ -138,21 +128,24 @@ export class Avatar {
       return m;
     });
 
-    // Hands: an open palm with four fingers and a thumb, about the size of the hand collider.
+    // Hands: an open palm with four fingers and a thumb, built in controller-grip space
+    // (fingers along -Z, palm facing +X for the left hand and -X for the right, thumb up)
+    // so they turn with the controller.
     this.handMeshes = [0, 1].map((i) => {
-      const side = i === 0 ? -1 : 1;
+      const side = i === 0 ? -1 : 1;   // -1 left, +1 right
+      const inner = -side;             // toward the other hand when palms face down
       const g = new THREE.Group();
-      const h = new THREE.Group();
-      h.rotation.y = Math.PI + side * 0.35;
+      const h = new THREE.Group();     // modelled palm-down, then rolled onto its side
+      h.rotation.z = -side * Math.PI / 2;
       h.scale.setScalar(0.85);
       g.add(h);
       const palm = this.handMats[i];
-      add(h, new THREE.BoxGeometry(0.1, 0.035, 0.09), palm, V(0, -0.035, 0.01));
-      add(h, new THREE.BoxGeometry(0.105, 0.045, 0.06), fur, V(0, -0.023, -0.03));
-      for (let k = 0; k < 4; k++) {
-        add(h, new THREE.BoxGeometry(0.022, 0.024, 0.07), palm, V(-0.036 + k * 0.024, -0.039, 0.08), [1, 1, 1], [0.15, (k - 1.5) * 0.12, 0]);
+      add(h, new THREE.BoxGeometry(0.095, 0.035, 0.085), palm, V(0, -0.025, 0));                 // palm
+      add(h, new THREE.BoxGeometry(0.1, 0.045, 0.06), fur, V(0, -0.012, 0.045));                 // back of hand / wrist
+      for (let k = 0; k < 4; k++) {                                                              // fingers
+        add(h, new THREE.BoxGeometry(0.022, 0.024, 0.07), palm, V(inner * (0.036 - k * 0.024), -0.03, -0.07), [1, 1, 1], [-0.15, inner * (k - 1.5) * 0.1, 0]);
       }
-      add(h, new THREE.BoxGeometry(0.022, 0.024, 0.06), palm, V(-side * 0.062, -0.035, 0.035), [1, 1, 1], [0, -side * 0.9, 0]);
+      add(h, new THREE.BoxGeometry(0.024, 0.026, 0.06), palm, V(inner * 0.062, -0.025, -0.02), [1, 1, 1], [0, -inner * 0.7, 0]); // thumb
       mergeByMaterial(g);
       this.root.add(g);
       return g;
@@ -176,11 +169,11 @@ export class Avatar {
     this._up = new THREE.Vector3(0, 1, 0);
     this._v = new THREE.Vector3();
     this._shoulder = new THREE.Vector3();
+    this._wrist = new THREE.Vector3();
   }
 
   setColor(hex) {
     this.fur.color.set(hex);
-    this.spikeMat.color.copy(this.fur.color).lerp(WHITE, 0.55);
   }
 
   setName(name) {
@@ -250,16 +243,18 @@ export class Avatar {
       if (!visible) continue;
 
       this.handMeshes[i].position.copy(hand.pos);
-      this.handMeshes[i].quaternion.copy(this._yaw);
+      this.handMeshes[i].quaternion.copy(hand.quat || this._yaw);
       this.handMats[i].emissive.setHex(hand.touching ? 0x553311 : 0x000000);
 
       this._shoulder.set(sides[i] * CONFIG.shoulderWidth, CONFIG.torsoRadius - CONFIG.shoulderDrop, 0)
         .applyQuaternion(this._yaw).add(player.torsoPos);
       const arm = this.arms[i];
       arm.position.copy(this._shoulder);
-      const len = Math.max(0.01, this._shoulder.distanceTo(hand.pos));
+      // The arm ends at the wrist (behind the hand along the grip), so the whole hand shows.
+      const wrist = this._wrist.set(0, 0, 0.045).applyQuaternion(hand.quat || this._yaw).add(hand.pos);
+      const len = Math.max(0.01, this._shoulder.distanceTo(wrist));
       arm.scale.set(1, 1, len);
-      arm.lookAt(hand.pos);
+      arm.lookAt(wrist);
     }
 
     this.debugTorso.position.copy(player.torsoPos);
