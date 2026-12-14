@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=261214.0254';
 
 // Portal gun: grab it from the pedestal, shoot two linked portals onto any surface,
 // then go into one and come out of the other, keeping your speed.
@@ -263,7 +263,12 @@ export class PortalGun {
     scene.add(this.gun);
     this.held = null;           // hand index holding the gun
     this.aimFromHead = false;   // desktop: aim where you look
+    this.aimQuat = null;        // VR: the controller's pointing direction (world), if known
     this.portals = [new Portal(scene, 0), new Portal(scene, 1)];
+    // Aim dot: shows where a portal would land while you hold the gun.
+    this.dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.dot.visible = false;
+    scene.add(this.dot);
     this.cooldown = 0;
     this.t = 0;
 
@@ -346,9 +351,13 @@ export class PortalGun {
     if (this.held !== null) {
       const h = p.hands[this.held];
       this.gun.position.copy(h.pos);
-      this.gun.quaternion.copy(this.aimFromHead ? p.headQuat : h.quat);
+      this.gun.quaternion.copy(this.aimFromHead ? p.headQuat : this.aimQuat || h.quat);
       if (!this.aimFromHead && !h.tracked) this.held = null;
+      this.aim(this._o, this._d);
+      this.dot.visible = !!this.world.raycast(this._o, this._d, RANGE, this.dot.position, this._n);
+      if (this.dot.visible) this.dot.position.addScaledVector(this._n, 0.02);
     } else {
+      this.dot.visible = false;
       this.gun.position.copy(this.home);
       this.gun.position.y += Math.sin(this.t * 2) * 0.03;
       this.gun.quaternion.setFromAxisAngle(UP, this.t * 0.8);

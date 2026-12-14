@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js';
-import { Portal, makeGunMesh } from './portal.js';
+import { Avatar } from './avatar.js?v=261214.0254';
+import { Portal, makeGunMesh } from './portal.js?v=261214.0254';
 
 // Packing the local player into a small array for the network, and showing other players.
 //

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
-import { World } from './world.js';
-import { Player } from './player.js';
-import { Avatar } from './avatar.js';
-import { DesktopSim } from './desktop.js';
-import { Net } from './net.js';
-import { RemotePlayers, packPlayer } from './remote.js';
-import { PortalGun, Portal } from './portal.js';
-import { Voice } from './voice.js';
-import { Computer } from './computer.js';
+import { CONFIG } from './config.js?v=261214.0254';
+import { World } from './world.js?v=261214.0254';
+import { Player } from './player.js?v=261214.0254';
+import { Avatar } from './avatar.js?v=261214.0254';
+import { DesktopSim } from './desktop.js?v=261214.0254';
+import { Net } from './net.js?v=261214.0254';
+import { RemotePlayers, packPlayer } from './remote.js?v=261214.0254';
+import { PortalGun, Portal } from './portal.js?v=261214.0254';
+import { Voice } from './voice.js?v=261214.0254';
+import { Computer } from './computer.js?v=261214.0254';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -188,16 +188,19 @@ const desktop = new DesktopSim(renderer.domElement);
 // grips[0] = left hand, grips[1] = right hand (mapped by handedness, not by index).
 const grips = [null, null];
 const sources = [null, null];
+// rays[s]: the controller's pointing ray (target ray), used to aim the portal gun.
+const rays = [null, null];
 for (let i = 0; i < 2; i++) {
   const grip = renderer.xr.getControllerGrip(i);
-  rig.add(grip);
+  const ray = renderer.xr.getController(i);
+  rig.add(grip, ray);
   grip.addEventListener('connected', (e) => {
     const side = e.data.handedness === 'left' ? 0 : e.data.handedness === 'right' ? 1 : null;
     if (side === null) return;
-    grips[side] = grip; sources[side] = e.data;
+    grips[side] = grip; rays[side] = ray; sources[side] = e.data;
   });
   grip.addEventListener('disconnected', () => {
-    for (let s = 0; s < 2; s++) if (grips[s] === grip) { grips[s] = null; sources[s] = null; }
+    for (let s = 0; s < 2; s++) if (grips[s] === grip) { grips[s] = null; rays[s] = null; sources[s] = null; }
   });
 }
 // Hand collider sits slightly forward of the grip, roughly at the knuckles.
@@ -361,6 +364,7 @@ const SUN_OFFSET = new THREE.Vector3(8, 15, 6);
 const clock = new THREE.Clock();
 const xrInput = { head: new THREE.Vector3(), headQuat: new THREE.Quaternion(), hands: [null, null], handQuats: [null, null], handCurls: [[0, 0, 0], [0, 0, 0]] };
 const desktopCurls = [[0, 0, 0], [0, 0, 0]];
+const aimQuat = new THREE.Quaternion();
 const handLocal = [new THREE.Vector3(), new THREE.Vector3()];
 
 renderer.setAnimationLoop((time, frame) => {
@@ -396,6 +400,9 @@ renderer.setAnimationLoop((time, frame) => {
 
   player.update(dt, input);
   portalGun.aimFromHead = !renderer.xr.isPresenting;
+  // In VR the gun points where the controller points (its target ray, not its grip).
+  const gunRay = portalGun.held !== null ? rays[portalGun.held] : null;
+  portalGun.aimQuat = gunRay && gunRay.visible ? gunRay.getWorldQuaternion(aimQuat) : null;
   portalGun.update(dt);
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
   avatar.update(player, { showHead: !firstPerson, dt });

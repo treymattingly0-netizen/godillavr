@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=261214.0254';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -258,7 +258,10 @@ export class Computer {
     g.fillText(`ROOM ${info.room.toUpperCase()}`, 24, H - 66);
     g.fillStyle = '#dbe6f3'; g.font = '22px system-ui, sans-serif';
     g.fillText(info.status, 260, H - 66, W - 290);
-    g.fillText(`Players (${info.names.length}): ${info.names.join(', ')}`, 24, H - 28, W - 48);
+    g.fillText(`Players (${info.names.length}): ${info.names.join(', ')}`, 24, H - 28, W - 160);
+    g.fillStyle = '#6f86a0'; g.font = '18px system-ui, sans-serif'; g.textAlign = 'right';
+    g.fillText(`v${CONFIG.version}`, W - 16, H - 28);
+    g.textAlign = 'left';
     this.tex.needsUpdate = true;
   }
 }
