@@ -76,6 +76,9 @@ export class Net {
     this.peer?.destroy();
     this.peer = null;
     this.isHost = false;
+    // Restart the silence timer, or the dead-connection check in _send would keep
+    // cancelling this retry every tick and the player would never reconnect.
+    this._lastHostMsg = performance.now() + delay;
     setTimeout(() => { if (gen === this._generation) this._tryHost(); }, delay);
   }
 
