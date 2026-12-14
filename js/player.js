@@ -41,6 +41,7 @@ export class Player {
       pos: new THREE.Vector3(),      // where the hand actually is (GT: lastHandPosition)
       target: new THREE.Vector3(),   // where the controller is (GT: CurrentHandPosition)
       quat: new THREE.Quaternion(),  // hand orientation in the world (from the controller grip)
+      curl: [0, 0, 0],               // finger curl 0-1: index, middle, thumb
       normal: new THREE.Vector3(0, 1, 0),
       touching: false,               // GT: wasHandTouching
       tracked: false,
@@ -93,15 +94,14 @@ export class Player {
     this.resetHands();
   }
 
-  // Move the player so their torso rests at `point` (used by the warp pearl).
-  teleport(point) {
-    const d = this._tmp.set(point.x, point.y + CONFIG.torsoRadius + CONFIG.torsoOffset + 0.02, point.z).sub(this.headPos);
+  // Move the player so their torso centre is at `pos`, keeping velocity (used by portals).
+  placeTorso(pos) {
+    const d = this._tmp.set(pos.x, pos.y + CONFIG.torsoOffset, pos.z).sub(this.headPos);
     this.rig.position.add(d);
     this.rig.updateMatrixWorld();
     this.headPos.add(d);
     this.torsoPos.add(d);
     for (const h of this.hands) h.pos.add(d);
-    this.velocity.set(0, 0, 0);
     this.resetHands();
   }
 
@@ -209,6 +209,8 @@ export class Player {
       const q = input.handQuats?.[hand.index];
       if (q) hand.quat.copy(q).premultiply(rig.quaternion);
       else hand.quat.copy(this._yawQ).multiply(PALM_DOWN[hand.index]);
+      const c = input.handCurls?.[hand.index];
+      for (let k = 0; k < 3; k++) hand.curl[k] = c ? c[k] : 0;
     }
     const head = this._head;
     if (!this._started) { this._started = true; this.resetHands(); }

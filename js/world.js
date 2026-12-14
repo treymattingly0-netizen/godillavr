@@ -125,4 +125,27 @@ export class World {
     outPoint.copy(to);
     return false;
   }
+
+  // First box hit by a ray (for aiming). Writes the hit point and the face normal.
+  raycast(origin, dir, maxDist, outPoint, outNormal) {
+    const ray = this._ray || (this._ray = new THREE.Ray());
+    ray.origin.copy(origin); ray.direction.copy(dir).normalize();
+    let best = maxDist, hitBox = null;
+    const p = this._tmp;
+    for (const box of this.boxes) {
+      if (!ray.intersectBox(box, p)) continue;
+      const d = p.distanceTo(origin);
+      if (d < best) { best = d; hitBox = box; outPoint.copy(p); }
+    }
+    if (!hitBox) return null;
+    // Which face: the coordinate that sits on the box surface.
+    const e = 1e-3, q = outPoint, mn = hitBox.min, mx = hitBox.max;
+    if (Math.abs(q.y - mx.y) < e) outNormal.set(0, 1, 0);
+    else if (Math.abs(q.y - mn.y) < e) outNormal.set(0, -1, 0);
+    else if (Math.abs(q.x - mx.x) < e) outNormal.set(1, 0, 0);
+    else if (Math.abs(q.x - mn.x) < e) outNormal.set(-1, 0, 0);
+    else if (Math.abs(q.z - mx.z) < e) outNormal.set(0, 0, 1);
+    else outNormal.set(0, 0, -1);
+    return hitBox;
+  }
 }

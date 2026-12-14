@@ -6,7 +6,7 @@ import { Avatar } from './avatar.js';
 import { DesktopSim } from './desktop.js';
 import { Net } from './net.js';
 import { RemotePlayers, packPlayer } from './remote.js';
-import { WarpPearls } from './pearl.js';
+import { PortalGun } from './portal.js';
 import { Voice } from './voice.js';
 import { Computer } from './computer.js';
 
@@ -70,11 +70,12 @@ const tpCamera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.05,
 const player = new Player(world, rig);
 player.respawn();
 
-// Warp pearl pedestal, to the right of the computer: grab, throw, teleport.
-const pearls = new WarpPearls(scene, world, player, [1.7, -2.6], {
-  onGrab: (i) => { pearlSound(880, 0.12); buzz(i, 0.5, 40); },
-  onThrow: (i) => { pearlSound(520, 0.2); buzz(i, 0.3, 20); },
-  onTeleport: () => { warpSound(); buzz(0, 0.8, 80); buzz(1, 0.8, 80); },
+// Portal gun pedestal, to the right of the computer.
+const portalGun = new PortalGun(scene, world, player, [1.7, -2.6], {
+  onGrab: (i) => { blip(880, 1.8, 0.12); buzz(i, 0.5, 40); },
+  onFire: (w) => { blip(w ? 700 : 1100, 0.45, 0.18); buzz(portalGun.held ?? 1, 0.4, 30); },
+  onFizzle: () => { blip(220, 0.7, 0.15); },
+  onTeleport: () => { warpSound(); buzz(0, 0.7, 60); buzz(1, 0.7, 60); },
 });
 const avatar = new Avatar(scene);
 
@@ -99,9 +100,10 @@ ui.name.addEventListener('change', () => store.set('name', ui.name.value.trim().
 ui.color.addEventListener('input', () => { avatar.setColor(ui.color.value); store.set('color', ui.color.value); });
 
 const remotes = new RemotePlayers(scene);
+portalGun.remotePairs = () => remotes.portalPairs(); // friends' portals work for you too
 let netText = 'Offline';
 const net = new Net({
-  getState: () => ({ name: ui.name.value.trim().slice(0, 16) || 'Gorilla', color: ui.color.value, d: packPlayer(player, pearls.netState()) }),
+  getState: () => ({ name: ui.name.value.trim().slice(0, 16) || 'Gorilla', color: ui.color.value, d: packPlayer(player, portalGun.netGun(), portalGun.netPortals()) }),
   onState: (id, msg) => remotes.receive(id, msg),
   onLeave: (id) => remotes.remove(id),
   onStatus: (text) => { netText = text; },
@@ -210,11 +212,11 @@ function keyClick() {
   const g = audio.createGain(); g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.06);
 }
-function pearlSound(freq, len) {
+function blip(freq, sweep, len) {
   if (!audio) return;
   const t = audio.currentTime;
   const o = audio.createOscillator(); o.type = 'sine';
-  o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 1.8, t + len);
+  o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * sweep, t + len);
   const g = audio.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + 0.02);
 }
@@ -290,8 +292,19 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'KeyC') avatar.debug.visible = !avatar.debug.visible;
   if (e.code === 'KeyR') player.respawn();
-  if (e.code === 'KeyF' && !renderer.xr.isPresenting) pearls.desktopToggle(camera.getWorldDirection(new THREE.Vector3()));
+  if (!renderer.xr.isPresenting) {
+    if (e.code === 'KeyF') portalGun.desktopToggle();
+    if (e.code === 'Digit1') portalGun.fire(0);
+    if (e.code === 'Digit2') portalGun.fire(1);
+  }
 });
+// Desktop: left click shoots green, right click purple (once the mouse is captured).
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (renderer.xr.isPresenting || document.pointerLockElement !== renderer.domElement) return;
+  if (e.button === 0) portalGun.fire(0);
+  if (e.button === 2) portalGun.fire(1);
+});
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Turning with the right stick: snap, smooth or off (set on the computer).
 let turnReady = true;
@@ -313,14 +326,23 @@ function pollGamepads(dt) {
     }
     // Lower face button (A / X) toggles collider debug, upper (B / Y) respawns.
     const pressed = (b) => gp.buttons[b]?.pressed && !prevButtons[s][b];
-    if (pressed(4)) avatar.debug.visible = !avatar.debug.visible;
+    const hasGun = portalGun.held === s;
+    if (pressed(4) && !hasGun) avatar.debug.visible = !avatar.debug.visible;
     if (pressed(3)) { voice.toggleMute(); updateMicUi(); } // thumbstick click: mute / unmute
     if (pressed(5)) player.respawn();
-    // Grip or trigger grabs a warp pearl; letting go of both throws it.
-    const holding = !!(gp.buttons[0]?.pressed || gp.buttons[1]?.pressed);
-    if (holding && !grabbing[s]) pearls.tryGrab(s);
-    if (!holding && grabbing[s]) pearls.releaseHand(s);
+    // Grip holds the portal gun; trigger shoots green, A / X shoots purple.
+    const holding = !!gp.buttons[1]?.pressed;
+    if (holding && !grabbing[s]) portalGun.tryGrab(s);
+    if (!holding && grabbing[s]) portalGun.releaseHand(s);
     grabbing[s] = holding;
+    if (hasGun && pressed(0)) portalGun.fire(0);
+    if (hasGun && pressed(4)) portalGun.fire(1);
+    // Fingers: trigger curls the index finger, grip the middle, a thumb on the buttons the thumb.
+    const touched = (b) => !!(gp.buttons[b]?.touched || gp.buttons[b]?.pressed);
+    const c = xrInput.handCurls[s];
+    c[0] = gp.buttons[0]?.value ?? 0;
+    c[1] = gp.buttons[1]?.value ?? 0;
+    c[2] = touched(3) || touched(4) || touched(5) ? 1 : 0;
     prevButtons[s] = gp.buttons.map((b) => b.pressed);
   }
 }
@@ -333,7 +355,8 @@ let hudTimer = 0;
 // ---------- Main loop ----------
 const SUN_OFFSET = new THREE.Vector3(8, 15, 6);
 const clock = new THREE.Clock();
-const xrInput = { head: new THREE.Vector3(), headQuat: new THREE.Quaternion(), hands: [null, null], handQuats: [null, null] };
+const xrInput = { head: new THREE.Vector3(), headQuat: new THREE.Quaternion(), hands: [null, null], handQuats: [null, null], handCurls: [[0, 0, 0], [0, 0, 0]] };
+const desktopCurls = [[0, 0, 0], [0, 0, 0]];
 const handLocal = [new THREE.Vector3(), new THREE.Vector3()];
 
 renderer.setAnimationLoop((time, frame) => {
@@ -359,14 +382,19 @@ renderer.setAnimationLoop((time, frame) => {
     input = xrInput;
   } else {
     input = desktop.update(dt);
+    // Desktop: the gun hand makes a fist around it.
+    desktopCurls[1][0] = desktopCurls[1][1] = desktopCurls[1][2] = portalGun.held === 1 ? 1 : 0;
+    desktopCurls[1][0] *= 0.35;
+    input.handCurls ??= desktopCurls;
     camera.position.copy(input.head);
     camera.quaternion.copy(input.headQuat);
   }
 
   player.update(dt, input);
-  pearls.update(dt);
+  portalGun.aimFromHead = !renderer.xr.isPresenting;
+  portalGun.update(dt);
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
-  avatar.update(player, { showHead: !firstPerson });
+  avatar.update(player, { showHead: !firstPerson, dt });
   remotes.update(dt);
   voice.update(player.headPos, player.headQuat);
   computer.update(dt, player);
@@ -404,4 +432,4 @@ addEventListener('resize', () => {
 });
 
 // For automated testing.
-window.__game = { pearls, player, desktop, world, rig, net, remotes, voice, computer, settings };
+window.__game = { portalGun, player, desktop, world, rig, net, remotes, voice, computer, settings };

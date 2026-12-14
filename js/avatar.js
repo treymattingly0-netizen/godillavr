@@ -52,6 +52,57 @@ function mergeByMaterial(group) {
   }
 }
 
+// A rigidly skinned hand: one draw call, with a bone per finger joint.
+// Modelled palm-down: palm faces -Y, fingers point -Z, `inner` is the thumb side.
+const FINGERS = (inner) => [
+  // [x, z, width, [segment lengths], yaw, [max curl base, max curl tip]]
+  [inner * 0.026, -0.04, 0.024, [0.042, 0.034], 0, [1.3, 1.5]],             // index
+  [-inner * 0.017, -0.04, 0.046, [0.044, 0.036], 0, [1.4, 1.6]],            // middle (wide)
+  [inner * 0.048, -0.01, 0.026, [0.034, 0.03], -inner * 0.35, [0.9, 1.1]],  // thumb
+];
+function buildHand(side, material) {
+  const inner = -side;
+  const root = new THREE.Bone();
+  const bones = [root];
+  const parts = [[new THREE.BoxGeometry(0.09, 0.034, 0.085).translate(0, -0.025, 0), root]];
+  const joints = [];
+  for (const [x, z, w, [la, lb], yaw, [ma, mb]] of FINGERS(inner)) {
+    const base = new THREE.Bone();
+    base.position.set(x, -0.03, z);
+    base.rotation.y = yaw;
+    const tip = new THREE.Bone();
+    tip.position.set(0, 0, -la);
+    root.add(base); base.add(tip);
+    bones.push(base, tip);
+    parts.push([new THREE.BoxGeometry(w, 0.024, la * 0.96).translate(0, 0, -la / 2), base]);
+    parts.push([new THREE.BoxGeometry(w * 0.92, 0.022, lb).translate(0, 0, -lb / 2), tip]);
+    joints.push([base, tip, ma, mb]);
+  }
+  root.updateMatrixWorld(true);
+  // Bake each part into hand space and tie all its vertices to its bone.
+  const pos = [], nor = [], uv = [], si = [], sw = [];
+  for (const [geo, bone] of parts) {
+    const gg = geo.toNonIndexed().applyMatrix4(bone.matrixWorld);
+    const bi = bones.indexOf(bone);
+    pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); uv.push(...gg.attributes.uv.array);
+    for (let v = 0; v < gg.attributes.position.count; v++) { si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0); }
+    geo.dispose(); gg.dispose();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  const mesh = new THREE.SkinnedMesh(geo, material);
+  mesh.add(root);
+  mesh.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  return { mesh, joints };
+}
+
 // The Godilla: a chunky low-poly gorilla with a grey chest, face and hands.
 // It is driven by the physics
 // state: head, torso, two stretchy arms and two hands. Hands are drawn where
@@ -128,28 +179,26 @@ export class Avatar {
       return m;
     });
 
-    // Hands: an open palm with four fingers and a thumb, built in controller-grip space
-    // (fingers along -Z, palm facing +X for the left hand and -X for the right, thumb up)
-    // so they turn with the controller.
+    // Hands: a palm with three jointed fingers (index, a wide middle finger, thumb) that
+    // curl with the controller's trigger, grip and thumb rest. Built in controller-grip
+    // space: fingers along -Z, palm facing +X on the left hand and -X on the right.
     this.handMeshes = [0, 1].map((i) => {
-      const side = i === 0 ? -1 : 1;   // -1 left, +1 right
-      const inner = -side;             // toward the other hand when palms face down
+      const side = i === 0 ? -1 : 1;
       const g = new THREE.Group();
       const h = new THREE.Group();     // modelled palm-down, then rolled onto its side
       h.rotation.z = -side * Math.PI / 2;
-      h.scale.setScalar(0.85);
       g.add(h);
-      const palm = this.handMats[i];
-      add(h, new THREE.BoxGeometry(0.095, 0.035, 0.085), palm, V(0, -0.025, 0));                 // palm
-      add(h, new THREE.BoxGeometry(0.1, 0.045, 0.06), fur, V(0, -0.012, 0.045));                 // back of hand / wrist
-      for (let k = 0; k < 4; k++) {                                                              // fingers
-        add(h, new THREE.BoxGeometry(0.022, 0.024, 0.07), palm, V(inner * (0.036 - k * 0.024), -0.03, -0.07), [1, 1, 1], [-0.15, inner * (k - 1.5) * 0.1, 0]);
-      }
-      add(h, new THREE.BoxGeometry(0.024, 0.026, 0.06), palm, V(inner * 0.062, -0.025, -0.02), [1, 1, 1], [0, -inner * 0.7, 0]); // thumb
-      mergeByMaterial(g);
+      const { mesh, joints } = buildHand(side, this.handMats[i]);
+      h.add(mesh);
+      const cuff = new THREE.Group();  // furry back of the hand / wrist
+      add(cuff, new THREE.BoxGeometry(0.09, 0.04, 0.05), fur, V(0, -0.012, 0.045));
+      mergeByMaterial(cuff);
+      h.add(cuff);
+      g.userData.joints = joints;
       this.root.add(g);
       return g;
     });
+    this._curl = [[0, 0, 0], [0, 0, 0]];
 
     // Debug: wireframe of the actual collision spheres.
     const wire = new THREE.MeshBasicMaterial({ color: 0x00ffaa, wireframe: true, transparent: true, opacity: 0.5 });
@@ -216,6 +265,7 @@ export class Avatar {
     this.scene.remove(this.root, this.debug);
     this.root.traverse((o) => {
       o.geometry?.dispose();
+      if (o.isSkinnedMesh) o.skeleton.dispose();
       if (o.material) {
         if (o.material.map && !o.material.map.userData.shared) o.material.map.dispose();
         o.material.dispose();
@@ -223,7 +273,7 @@ export class Avatar {
     });
   }
 
-  update(player, { showHead }) {
+  update(player, { showHead, dt = 1 / 60 }) {
     // Body faces where the head faces (yaw only).
     this._yaw.setFromAxisAngle(this._up, player.headYaw);
 
@@ -245,6 +295,15 @@ export class Avatar {
       this.handMeshes[i].position.copy(hand.pos);
       this.handMeshes[i].quaternion.copy(hand.quat || this._yaw);
       this.handMats[i].emissive.setHex(hand.touching ? 0x553311 : 0x000000);
+      // Fingers ease toward the controller's curl.
+      const joints = this.handMeshes[i].userData.joints, cur = this._curl[i];
+      const k = 1 - Math.exp(-25 * dt);
+      for (let f = 0; f < 3; f++) {
+        cur[f] += ((hand.curl?.[f] ?? 0) - cur[f]) * k;
+        const [base, tip, maxA, maxB] = joints[f];
+        base.rotation.x = -cur[f] * maxA;
+        tip.rotation.x = -cur[f] * maxB;
+      }
 
       this._shoulder.set(sides[i] * CONFIG.shoulderWidth, CONFIG.torsoRadius - CONFIG.shoulderDrop, 0)
         .applyQuaternion(this._yaw).add(player.torsoPos);
