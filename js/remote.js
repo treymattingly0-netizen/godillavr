@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261214.0309';
+import { Avatar } from './avatar.js?v=261214.0334';
 
 // Packing the local player into a small array for the network, and showing other players.
 //

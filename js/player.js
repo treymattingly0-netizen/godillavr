@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261214.0309';
+import { CONFIG } from './config.js?v=261214.0334';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.

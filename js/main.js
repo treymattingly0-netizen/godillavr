@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261214.0309';
-import { World } from './world.js?v=261214.0309';
-import { Player } from './player.js?v=261214.0309';
-import { Avatar } from './avatar.js?v=261214.0309';
-import { DesktopSim } from './desktop.js?v=261214.0309';
-import { Net } from './net.js?v=261214.0309';
-import { RemotePlayers, packPlayer } from './remote.js?v=261214.0309';
-import { Voice } from './voice.js?v=261214.0309';
-import { Computer } from './computer.js?v=261214.0309';
+import { CONFIG } from './config.js?v=261214.0334';
+import { World } from './world.js?v=261214.0334';
+import { Player } from './player.js?v=261214.0334';
+import { Avatar } from './avatar.js?v=261214.0334';
+import { DesktopSim } from './desktop.js?v=261214.0334';
+import { Net } from './net.js?v=261214.0334';
+import { RemotePlayers, packPlayer } from './remote.js?v=261214.0334';
+import { Voice } from './voice.js?v=261214.0334';
+import { Computer } from './computer.js?v=261214.0334';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });

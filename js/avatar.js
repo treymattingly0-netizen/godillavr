@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261214.0309';
+import { CONFIG } from './config.js?v=261214.0334';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -54,6 +54,7 @@ function mergeByMaterial(group) {
 
 // A rigidly skinned hand: one draw call, with a bone per finger joint.
 // Modelled palm-down: palm faces -Y, fingers point -Z, `inner` is the thumb side.
+const UPPER_ARM = 0.3, FOREARM = 0.3; // metres; the arm stretches past this, like GT arms
 const FINGERS = (inner) => [
   // [x, z, width, [segment lengths], yaw, [max curl base, max curl tip]]
   [inner * 0.026, -0.04, 0.024, [0.042, 0.034], 0, [1.3, 1.5]],             // index
@@ -64,7 +65,11 @@ function buildHand(side, material) {
   const inner = -side;
   const root = new THREE.Bone();
   const bones = [root];
-  const parts = [[new THREE.BoxGeometry(0.09, 0.034, 0.085).translate(0, -0.025, 0), root]];
+  // Rounded palm pad with a knuckle ridge.
+  const parts = [
+    [new THREE.SphereGeometry(1, 16, 10).scale(0.047, 0.019, 0.046).translate(0, -0.026, 0.002), root],
+    [new THREE.CapsuleGeometry(0.014, 0.06, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.9, 1).translate(-side * 0.004, -0.028, -0.036), root],
+  ];
   const joints = [];
   for (const [x, z, w, [la, lb], yaw, [ma, mb]] of FINGERS(inner)) {
     const base = new THREE.Bone();
@@ -74,8 +79,13 @@ function buildHand(side, material) {
     tip.position.set(0, 0, -la);
     root.add(base); base.add(tip);
     bones.push(base, tip);
-    parts.push([new THREE.BoxGeometry(w, 0.024, la * 0.96).translate(0, 0, -la / 2), base]);
-    parts.push([new THREE.BoxGeometry(w * 0.92, 0.022, lb).translate(0, 0, -lb / 2), tip]);
+    // Round, tapering segments: a knuckle ball, then a finger that ends in a rounded point.
+    const r = 0.012, sx = w / (2 * r);
+    parts.push([new THREE.SphereGeometry(r, 10, 8).scale(sx, 1, 1), base]);
+    parts.push([new THREE.CylinderGeometry(r * 0.9, r, la, 10).rotateX(-Math.PI / 2).translate(0, 0, -la / 2).scale(sx, 1, 1), base]);
+    parts.push([new THREE.SphereGeometry(r * 0.9, 10, 8).scale(sx, 1, 1), tip]);
+    parts.push([new THREE.CylinderGeometry(r * 0.25, r * 0.9, lb, 10).rotateX(-Math.PI / 2).translate(0, 0, -lb / 2).scale(sx * 0.95, 1, 1), tip]);
+    parts.push([new THREE.SphereGeometry(r * 0.27, 8, 6).translate(0, 0, -lb).scale(sx * 0.95, 1, 1), tip]);
     joints.push([base, tip, ma, mb]);
   }
   root.updateMatrixWorld(true);
@@ -118,7 +128,7 @@ export class Avatar {
     const belly = flat(0xc9c6c2, { map: BELLY_TEX });
     const face = flat(0xb9b4b0), muzzle = flat(0x8e8783);
     const dark = flat(0x141414, { roughness: 0.3 }), white = flat(0xf4f1ea, { roughness: 0.4 });
-    this.handMats = [0, 1].map(() => flat(0x55504d, { emissive: 0x000000 }));
+    this.handMats = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0x55504d, roughness: 0.75, emissive: 0x000000 }));
     this.setColor(furColor);
 
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -168,16 +178,12 @@ export class Avatar {
     mergeByMaterial(this.head);
     this.root.add(this.head);
 
-    // Arms: a six-sided limb stretched from shoulder to hand.
-    const armGeo = new THREE.CylinderGeometry(0.036, 0.048, 1, 6, 1);
-    armGeo.translate(0, 0.5, 0);
-    armGeo.rotateX(Math.PI / 2); // length along +Z so lookAt points it
-    this.arms = [0, 1].map(() => {
-      const m = new THREE.Mesh(armGeo, fur);
-      m.castShadow = true;
-      this.root.add(m);
-      return m;
-    });
+    // Arms: upper arm and forearm meeting at an elbow (unit length along +Z, scaled to fit).
+    const limb = (r0, r1) => new THREE.CylinderGeometry(r1, r0, 1, 8, 1).translate(0, 0.5, 0).rotateX(Math.PI / 2);
+    const upperGeo = limb(0.05, 0.042), foreGeo = limb(0.044, 0.034);
+    const elbowGeo = new THREE.IcosahedronGeometry(0.044, 1);
+    const part = (geo) => { const m = new THREE.Mesh(geo, fur); m.castShadow = true; this.root.add(m); return m; };
+    this.arms = [0, 1].map(() => ({ upper: part(upperGeo), fore: part(foreGeo), elbow: part(elbowGeo) }));
 
     // Hands: a palm with three jointed fingers (index, a wide middle finger, thumb) that
     // curl with the controller's trigger, grip and thumb rest. Built in controller-grip
@@ -191,7 +197,7 @@ export class Avatar {
       const { mesh, joints } = buildHand(side, this.handMats[i]);
       h.add(mesh);
       const cuff = new THREE.Group();  // furry back of the hand / wrist
-      add(cuff, new THREE.BoxGeometry(0.09, 0.04, 0.05), fur, V(0, -0.012, 0.045));
+      add(cuff, new THREE.SphereGeometry(1, 12, 8), fur, V(0, -0.014, 0.045), [0.045, 0.024, 0.032]);
       mergeByMaterial(cuff);
       h.add(cuff);
       g.userData.joints = joints;
@@ -219,6 +225,9 @@ export class Avatar {
     this._v = new THREE.Vector3();
     this._shoulder = new THREE.Vector3();
     this._wrist = new THREE.Vector3();
+    this._elbow = new THREE.Vector3();
+    this._dir = new THREE.Vector3();
+    this._pole = new THREE.Vector3();
   }
 
   setColor(hex) {
@@ -273,6 +282,27 @@ export class Avatar {
     });
   }
 
+  // Two-bone arm: where the elbow goes between shoulder and wrist. It bends outward and
+  // back like a gorilla's; past full reach the arm straightens and stretches (as in GT).
+  _elbowAt(shoulder, wrist, side) {
+    const d = shoulder.distanceTo(wrist);
+    const dir = this._dir.subVectors(wrist, shoulder).divideScalar(Math.max(d, 1e-5));
+    if (d >= UPPER_ARM + FOREARM - 1e-4) return this._elbow.copy(shoulder).addScaledVector(dir, d * UPPER_ARM / (UPPER_ARM + FOREARM));
+    const a = (d * d + UPPER_ARM * UPPER_ARM - FOREARM * FOREARM) / (2 * d);
+    const h = Math.sqrt(Math.max(0, UPPER_ARM * UPPER_ARM - a * a));
+    const pole = this._pole.set(side * 0.8, -0.35, 0.5).applyQuaternion(this._yaw); // out, down, back
+    pole.addScaledVector(dir, -pole.dot(dir));
+    if (pole.lengthSq() < 1e-6) pole.set(side, 0, 0).applyQuaternion(this._yaw);
+    pole.normalize();
+    return this._elbow.copy(shoulder).addScaledVector(dir, a).addScaledVector(pole, h);
+  }
+
+  _place(mesh, from, to) {
+    mesh.position.copy(from);
+    mesh.scale.set(1, 1, Math.max(0.01, from.distanceTo(to)));
+    mesh.lookAt(to);
+  }
+
   update(player, { showHead, dt = 1 / 60 }) {
     // Body faces where the head faces (yaw only).
     this._yaw.setFromAxisAngle(this._up, player.headYaw);
@@ -289,7 +319,8 @@ export class Avatar {
     for (let i = 0; i < 2; i++) {
       const hand = player.hands[i];
       const visible = hand.tracked;
-      this.arms[i].visible = this.handMeshes[i].visible = visible;
+      const arm = this.arms[i];
+      arm.upper.visible = arm.fore.visible = arm.elbow.visible = this.handMeshes[i].visible = visible;
       if (!visible) continue;
 
       this.handMeshes[i].position.copy(hand.pos);
@@ -307,13 +338,12 @@ export class Avatar {
 
       this._shoulder.set(sides[i] * CONFIG.shoulderWidth, CONFIG.torsoRadius - CONFIG.shoulderDrop, 0)
         .applyQuaternion(this._yaw).add(player.torsoPos);
-      const arm = this.arms[i];
-      arm.position.copy(this._shoulder);
       // The arm ends at the wrist (behind the hand along the grip), so the whole hand shows.
       const wrist = this._wrist.set(0, 0, 0.045).applyQuaternion(hand.quat || this._yaw).add(hand.pos);
-      const len = Math.max(0.01, this._shoulder.distanceTo(wrist));
-      arm.scale.set(1, 1, len);
-      arm.lookAt(wrist);
+      const elbow = this._elbowAt(this._shoulder, wrist, sides[i]);
+      this._place(arm.upper, this._shoulder, elbow);
+      this._place(arm.fore, elbow, wrist);
+      arm.elbow.position.copy(elbow);
     }
 
     this.debugTorso.position.copy(player.torsoPos);
