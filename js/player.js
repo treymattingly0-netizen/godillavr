@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261214.0254';
+import { CONFIG } from './config.js?v=261214.0309';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -91,17 +91,6 @@ export class Player {
     this.rig.position.x += (Math.random() - 0.5) * 3;
     this.rig.position.z += (Math.random() - 0.5) * 3;
     this.velocity.set(0, 0, 0);
-    this.resetHands();
-  }
-
-  // Move the player so their torso centre is at `pos`, keeping velocity (used by portals).
-  placeTorso(pos) {
-    const d = this._tmp.set(pos.x, pos.y + CONFIG.torsoOffset, pos.z).sub(this.headPos);
-    this.rig.position.add(d);
-    this.rig.updateMatrixWorld();
-    this.headPos.add(d);
-    this.torsoPos.add(d);
-    for (const h of this.hands) h.pos.add(d);
     this.resetHands();
   }
 

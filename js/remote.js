@@ -1,23 +1,19 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261214.0254';
-import { Portal, makeGunMesh } from './portal.js?v=261214.0254';
+import { Avatar } from './avatar.js?v=261214.0309';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
 // d = [headX, headY, headZ, quatX, quatY, quatZ, quatW, torsoX, torsoY, torsoZ,
 //      leftX, leftY, leftZ, rightX, rightY, rightZ, flags,                       // 0-16
 //      leftQuat(4), rightQuat(4),                                                // 17-24
-//      leftCurl(3), rightCurl(3),                                                // 25-30
-//      gunHand,                                                                  // 31
-//      portal0(10), portal1(10)]                                                 // 32-51
+//      leftCurl(3), rightCurl(3)]                                                // 25-30
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching
-// gunHand: -1 no gun, 0 left, 1 right. Portal: [placed, centre(3), normal(3), up(3)].
 // (Older 17-number packets are still accepted.)
-const LEN = 52, OLD_LEN = 17;
+const LEN = 31, OLD_LEN = 17;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export function packPlayer(p, gunHand = -1, portals = new Array(20).fill(0)) {
+export function packPlayer(p) {
   const h = p.hands;
   const flags = (h[0].tracked ? 1 : 0) | (h[1].tracked ? 2 : 0) | (h[0].touching ? 4 : 0) | (h[1].touching ? 8 : 0);
   return [
@@ -28,9 +24,7 @@ export function packPlayer(p, gunHand = -1, portals = new Array(20).fill(0)) {
     h[1].pos.x, h[1].pos.y, h[1].pos.z,
   ].map(r3).concat(flags,
     [...h[0].quat.toArray(), ...h[1].quat.toArray()].map(r3),
-    [...h[0].curl, ...h[1].curl].map(r2),
-    gunHand,
-    portals.map(r3));
+    [...h[0].curl, ...h[1].curl].map(r2));
 }
 
 const validColor = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#3b2f2a');
@@ -49,13 +43,6 @@ class RemotePlayer {
       hands: [new THREE.Vector3(), new THREE.Vector3()],
       handQuats: [new THREE.Quaternion(), new THREE.Quaternion()],
     };
-    // Their portal gun (while they hold it) and their portals, which work for everyone.
-    this.gunHand = -1;
-    this.gun = makeGunMesh();
-    this.gun.visible = false;
-    scene.add(this.gun);
-    this.portals = [new Portal(scene, 0), new Portal(scene, 1)];
-    this.scene = scene;
     this.lastSeen = performance.now();
     this.fresh = true;
     this._euler = new THREE.Euler();
@@ -82,9 +69,6 @@ class RemotePlayer {
         if (!this.state.hands[i].quat) this.state.hands[i].quat = t.handQuats[i].clone();
       }
       for (let i = 0; i < 2; i++) for (let k = 0; k < 3; k++) this.state.hands[i].curl[k] = Math.min(1, Math.max(0, d[25 + i * 3 + k]));
-      this.gunHand = d[31] === 0 || d[31] === 1 ? d[31] : -1;
-      this.portals[0].fromArray(d, 32);
-      this.portals[1].fromArray(d, 42);
     }
     this.avatar.setColor(validColor(msg.c));
     this.avatar.setName(validName(msg.n));
@@ -113,17 +97,8 @@ class RemotePlayer {
       s.hands[i].pos.lerp(t.hands[i], k);
       s.hands[i].quat?.slerp(t.handQuats[i], k);
     }
-    const [g, v] = this.portals, linked = g.placed && v.placed;
-    g.update(dt, linked ? v : null);
-    v.update(dt, linked ? g : null);
     s.headYaw = this._euler.setFromQuaternion(s.headQuat, 'YXZ').y;
     this.avatar.update(s, { showHead: true, dt });
-    this.gun.visible = this.gunHand >= 0 && s.hands[this.gunHand].tracked;
-    if (this.gun.visible) {
-      const h = s.hands[this.gunHand];
-      this.gun.position.copy(h.pos);
-      if (h.quat) this.gun.quaternion.copy(h.quat);
-    }
   }
 }
 
@@ -151,8 +126,6 @@ export class RemotePlayers {
     const p = this.players.get(key);
     if (!p) return;
     p.avatar.dispose();
-    p.scene.remove(p.gun);
-    for (const q of p.portals) q.dispose(p.scene);
     this.players.delete(key);
   }
 
@@ -167,7 +140,4 @@ export class RemotePlayers {
   }
 
   get count() { return this.players.size; }
-
-  // Everyone else's portal pairs (you can use their portals too).
-  portalPairs() { return [...this.players.values()].map((p) => p.portals); }
 }
