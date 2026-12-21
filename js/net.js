@@ -7,6 +7,10 @@
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
+// Most players allowed in one room (host included). The host relays everyone's movement to
+// everyone and voice is a full mesh, so upload grows fast: about 10 is comfortable on home wifi.
+// (?maxplayers=N overrides it, for testing.)
+export const MAX_PLAYERS = Number(new URLSearchParams(location.search).get('maxplayers')) || 10;
 
 function peerOptions() {
   // ?peerhost=localhost&peerport=9000&peersecure=0 points at your own PeerJS server (for testing).
@@ -49,6 +53,7 @@ export class Net {
 
   join(room) {
     this.leave();
+    this.full = false;
     this.room = room.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || 'main';
     this._tryHost();
     this._timer = setInterval(() => this._send(), 1000 / SEND_HZ);
@@ -99,11 +104,18 @@ export class Net {
     peer.on('connection', (conn) => {
       if (gen !== this._generation) return;
       conn.on('open', () => {
+        if (this.clients.size >= MAX_PLAYERS - 1) {
+          // Room is full: tell them why, then hang up (after the message has had time to go out).
+          conn.send({ t: 'full', max: MAX_PLAYERS });
+          setTimeout(() => conn.close(), 500);
+          return;
+        }
         this.clients.set(conn.peer, conn);
         this.lastHeard.set(conn.peer, performance.now());
         this._status(`Hosting room "${this.room}"`);
       });
       conn.on('data', (msg) => {
+        if (!this.clients.has(conn.peer)) return; // turned away (room full)
         if (msg && msg.t === 'bye') { this._dropClient(conn.peer); return; }
         if (!msg || typeof msg !== 'object' || msg.t !== 's') return;
         this.lastHeard.set(conn.peer, performance.now());
@@ -150,6 +162,7 @@ export class Net {
       conn.on('data', (msg) => {
         if (gen !== this._generation || !msg || typeof msg !== 'object') return;
         this._lastHostMsg = performance.now();
+        if (msg.t === 'full') { this._roomFull(msg.max); return; }
         if (msg.t === 's' && typeof msg.id === 'string') this.onState?.(msg.id, msg);
         else if (msg.t === 'bye') { this._status('Host left, reconnecting…'); this._retry(100 + Math.random() * 900); }
         else if (msg.t === 'leave' && typeof msg.id === 'string') this.onLeave?.(msg.id);
@@ -167,6 +180,17 @@ export class Net {
       this._status(err.type === 'peer-unavailable' ? 'Host left, reconnecting…' : `Network error (${err.type}), retrying…`);
       this._retry(500 + Math.random() * 1500);
     });
+  }
+
+  // The host turned us away: stop trying until the player picks a room again.
+  _roomFull(max) {
+    this._generation++;
+    this.full = true;
+    this.hostConn?.close();
+    this.hostConn = null;
+    this.peer?.destroy();
+    this.peer = null;
+    this._status(`Room "${this.room}" is full (${max || MAX_PLAYERS}/${max || MAX_PLAYERS}). Try another room code.`);
   }
 
   // Tell the others we're leaving (called when the page closes), so we vanish right away.
@@ -188,6 +212,7 @@ export class Net {
   }
 
   _send() {
+    if (this.full) return;
     const now = performance.now();
     // Dead-connection checks. The host sends 20 times a second, so silence means it's gone;
     // a connection attempt that hasn't worked after a few seconds is retried.

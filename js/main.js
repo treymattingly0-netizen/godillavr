@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261214.0334';
-import { World } from './world.js?v=261214.0334';
-import { Player } from './player.js?v=261214.0334';
-import { Avatar } from './avatar.js?v=261214.0334';
-import { DesktopSim } from './desktop.js?v=261214.0334';
-import { Net } from './net.js?v=261214.0334';
-import { RemotePlayers, packPlayer } from './remote.js?v=261214.0334';
-import { Voice } from './voice.js?v=261214.0334';
-import { Computer } from './computer.js?v=261214.0334';
+import { CONFIG } from './config.js?v=261221.2154';
+import { World } from './world.js?v=261221.2154';
+import { Player } from './player.js?v=261221.2154';
+import { Avatar } from './avatar.js?v=261221.2154';
+import { DesktopSim } from './desktop.js?v=261221.2154';
+import { Net, MAX_PLAYERS } from './net.js?v=261221.2154';
+import { RemotePlayers, packPlayer } from './remote.js?v=261221.2154';
+import { Voice } from './voice.js?v=261221.2154';
+import { Computer } from './computer.js?v=261221.2154';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -344,7 +344,7 @@ renderer.setAnimationLoop((time, frame) => {
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.1;
-    ui.status.textContent = `${netText} · ${remotes.count + 1} player${remotes.count ? 's' : ''}`;
+    ui.status.textContent = `${netText} · ${remotes.count + 1}/${MAX_PLAYERS} players`;
     const v = player.measuredVelocity;
     hud.textContent =
       `speed ${Math.hypot(v.x, v.z).toFixed(2)} m/s   vert ${v.y.toFixed(2)}\n` +
