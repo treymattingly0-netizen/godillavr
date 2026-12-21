@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261221.2154';
+import { CONFIG } from './config.js?v=261221.2317.5eec';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -26,7 +26,12 @@ export class DesktopSim {
       if (e.code === 'Space') { if (this.slamT < 0) this.slamT = 0; e.preventDefault(); }
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    dom.addEventListener('click', () => { if (dom.requestPointerLock) dom.requestPointerLock(); });
+    // Switching windows while holding a key: we'd never see it released, and would keep running.
+    addEventListener('blur', () => this.keys.clear());
+    dom.addEventListener('click', () => {
+      // (Refused, harmlessly, when clicking right after pressing Esc.)
+      try { dom.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+    });
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== dom) return;
       this.yaw -= e.movementX * 0.0025;

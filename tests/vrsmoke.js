@@ -8,7 +8,7 @@ let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (d ? '  — ' + d : '')); };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 1200, height: 600 } });
+  const p = await b.newPage({ viewport: { width: 800, height: 400 } });
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { const t = m.text(); if (m.type() === 'error' && !/peerjs|WebSocket|ERR_|net::/.test(t)) errs.push(t); });
@@ -27,11 +27,30 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.waitForTimeout(500);
   const c = await p.evaluate(() => __game.player.hands.map(h => h.curl.slice()));
   check('trigger curls the index finger, grip the middle', c[1][0] > 0.9 && c[0][1] > 0.9, JSON.stringify(c));
-  const pressed = await p.evaluate(async () => { const before = __game.player.hands[0].curl.slice(); return before; });
+  // Buttons and stick
+  const yaw = () => p.evaluate(() => 2 * Math.atan2(__game.rig.quaternion.y, __game.rig.quaternion.w));
+  const right = (fn, ...a) => p.evaluate(([f, a]) => __xr.controllers.right[f](...a), [fn, a]);
+  const y0 = await yaw();
+  await right('updateAxes', 'thumbstick', 1, 0); await p.waitForTimeout(700);
+  const y1 = await yaw();
+  await right('updateAxes', 'thumbstick', 0, 0); await p.waitForTimeout(300);
+  check('right stick snap-turns once', Math.abs(y0 - y1 - Math.PI / 4) < 0.01, `${y0} -> ${y1}`);
+  await p.evaluate(() => { __game.rig.position.x += 20; });
+  await right('updateButtonValue', 'b-button', 1); await p.waitForTimeout(400); await right('updateButtonValue', 'b-button', 0);
+  check('B respawns', await p.evaluate(() => Math.abs(__game.rig.position.x) < 6));
   await p.evaluate(() => { __xr.controllers.left.position.set(-0.2, 0.9, -0.35); __xr.controllers.right.position.set(0.2, 0.9, -0.35); });
   await p.waitForTimeout(600);
   await p.screenshot({ path: S + 'out/vr_smoke.png' });
+  await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
+  await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});
+  await p.waitForTimeout(500);
+  const cam = await p.evaluate(() => { const c = __game.camera, m = c.projectionMatrix.elements; return [c.fov, m[8], m[5] / m[0]]; });
+  check('leaving VR restores the normal view', cam[0] === 75 && cam[1] === 0 && Math.abs(cam[2] - 2) < 0.01, JSON.stringify(cam));
+  await p.evaluate(() => { navigator.xr.requestSession = () => Promise.reject(new Error('nope')); });
+  await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it) await p.waitForTimeout(300);
+  check('a failed VR start says so and can be retried', await p.evaluate(() => /try again/.test(document.querySelector('#vr').textContent) && !document.querySelector('#vr').disabled));
   check('no errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();
-})();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

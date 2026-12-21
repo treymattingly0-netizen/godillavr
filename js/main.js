@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261221.2154';
-import { World } from './world.js?v=261221.2154';
-import { Player } from './player.js?v=261221.2154';
-import { Avatar } from './avatar.js?v=261221.2154';
-import { DesktopSim } from './desktop.js?v=261221.2154';
-import { Net, MAX_PLAYERS } from './net.js?v=261221.2154';
-import { RemotePlayers, packPlayer } from './remote.js?v=261221.2154';
-import { Voice } from './voice.js?v=261221.2154';
-import { Computer } from './computer.js?v=261221.2154';
+import { CONFIG } from './config.js?v=261221.2317.5eec';
+import { World } from './world.js?v=261221.2317.5eec';
+import { Player } from './player.js?v=261221.2317.5eec';
+import { Avatar } from './avatar.js?v=261221.2317.5eec';
+import { DesktopSim } from './desktop.js?v=261221.2317.5eec';
+import { Net, MAX_PLAYERS } from './net.js?v=261221.2317.5eec';
+import { RemotePlayers, packPlayer } from './remote.js?v=261221.2317.5eec';
+import { Voice } from './voice.js?v=261221.2317.5eec';
+import { Computer } from './computer.js?v=261221.2317.5eec';
+import { XRInput } from './xrinput.js?v=261221.2317.5eec';
+import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261221.2317.5eec';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -99,8 +101,8 @@ const net = new Net({
   onLeave: (id) => remotes.remove(id),
   onStatus: (text) => { netText = text; },
 });
-// Voice chat (audio is created on the first click; see initAudio below).
-const voice = new Voice({ getAudio: () => audio, getPlayers: () => remotes.players });
+// Voice chat (audio is created on the first click; see sfx.js).
+const voice = new Voice({ getAudio, getPlayers: () => remotes.players });
 net.onPeer = (peer) => voice.attachPeer(peer);
 setInterval(() => voice.sync(), 1000);
 const MIC_TEXT = {
@@ -115,12 +117,14 @@ function updateMicUi() {
   ui.mic.textContent = btn;
   ui.micStatus.textContent = text;
 }
-ui.mic.addEventListener('click', async () => {
-  initAudio();
+async function toggleMic() {
+  unlockAudio();
   if (voice.micTrack) voice.toggleMute();
   else await voice.enableMic();
   updateMicUi();
-});
+}
+ui.mic.addEventListener('click', toggleMic);
+voice.onMicChange = updateMicUi;
 updateMicUi();
 
 function joinRoom() {
@@ -128,6 +132,9 @@ function joinRoom() {
   net.join(ui.room.value);
   ui.room.value = net.room;
   store.set('room', net.room);
+  // Came in through an invite link, then switched rooms: a reload should stay in the new room.
+  const url = new URL(location.href);
+  if (url.searchParams.has('room')) { url.searchParams.set('room', net.room); history.replaceState(null, '', url); }
 }
 ui.join.addEventListener('click', joinRoom);
 ui.room.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(); });
@@ -141,6 +148,7 @@ ui.invite.addEventListener('click', async () => {
 });
 joinRoom();
 addEventListener('pagehide', () => net.goodbye());
+addEventListener('pageshow', (e) => { if (e.persisted) joinRoom(); }); // "back" to a page we said goodbye from
 
 // ---------- In-world computer (screen + keyboard) ----------
 const settings = {
@@ -161,69 +169,30 @@ const computer = new Computer(scene, world, [0, -3], {
   joinRoom: (code) => { ui.room.value = code; joinRoom(); },
   setName: (name) => { ui.name.value = name; store.set('name', name); },
   setColor: (hex) => { ui.color.value = hex; avatar.setColor(hex); store.set('color', hex); },
-  setVoice: async (on) => { initAudio(); store.set('vc', on ? '1' : '0'); await voice.setEnabled(on); updateMicUi(); },
+  setVoice: async (on) => { unlockAudio(); store.set('vc', on ? '1' : '0'); await voice.setEnabled(on); updateMicUi(); },
+  toggleMic,
   setTurnMode: (mode) => { settings.turnMode = mode; store.set('turn', mode); },
   onKey: (hand) => {
     keyClick();
-    const act = sources[hand]?.gamepad?.hapticActuators?.[0];
-    if (act?.pulse) act.pulse(0.3, 15);
+    xrInput.pulse(hand, 0.3, 15);
   },
 });
 const desktop = new DesktopSim(renderer.domElement);
 
 // ---------- XR controllers ----------
-// grips[0] = left hand, grips[1] = right hand (mapped by handedness, not by index).
-const grips = [null, null];
-const sources = [null, null];
-for (let i = 0; i < 2; i++) {
-  const grip = renderer.xr.getControllerGrip(i);
-  rig.add(grip);
-  grip.addEventListener('connected', (e) => {
-    const side = e.data.handedness === 'left' ? 0 : e.data.handedness === 'right' ? 1 : null;
-    if (side === null) return;
-    grips[side] = grip; sources[side] = e.data;
-  });
-  grip.addEventListener('disconnected', () => {
-    for (let s = 0; s < 2; s++) if (grips[s] === grip) { grips[s] = null; sources[s] = null; }
-  });
-}
-// Hand collider sits slightly forward of the grip, roughly at the knuckles.
-const HAND_OFFSET = new THREE.Vector3(0, -0.01, -0.05);
+const xrInput = new XRInput(renderer, rig, {
+  turn: (radians) => player.turn(radians),
+  toggleDebug: () => { avatar.debug.visible = !avatar.debug.visible; },
+  toggleMute: () => { voice.toggleMute(); updateMicUi(); },
+  respawn: () => player.respawn(),
+}, settings);
 
-// ---------- Audio + haptics on hand contact ----------
-let audio = null;
-function initAudio() {
-  if (audio) return;
-  audio = new (window.AudioContext || window.webkitAudioContext)();
-}
-function keyClick() {
-  if (!audio) return;
-  const t = audio.currentTime;
-  const o = audio.createOscillator(); o.type = 'square'; o.frequency.value = 1400;
-  const g = audio.createGain(); g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.06);
-}
-function thump(strength) {
-  if (!audio) return;
-  const t = audio.currentTime;
-  const len = 0.12;
-  const buf = audio.createBuffer(1, Math.floor(audio.sampleRate * len), audio.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
-  const src = audio.createBufferSource(); src.buffer = buf;
-  const f = audio.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + 900 * strength;
-  const g = audio.createGain(); g.gain.value = 0.15 + 0.6 * strength;
-  src.connect(f).connect(g).connect(audio.destination);
-  src.start(t);
-}
+// ---------- Sound + haptics on hand contact ----------
 player.onHandContact = (i, speed) => {
   const s = Math.min(1, speed / 4);
   if (s < 0.05) return;
   thump(s);
-  const gp = sources[i]?.gamepad;
-  const act = gp?.hapticActuators?.[0];
-  if (act?.pulse) act.pulse(0.2 + 0.6 * s, 25);
-  else if (gp?.vibrationActuator?.playEffect) gp.vibrationActuator.playEffect('dual-rumble', { duration: 25, strongMagnitude: 0.2 + 0.6 * s });
+  xrInput.pulse(i, 0.2 + 0.6 * s, 25);
 };
 
 // ---------- VR button ----------
@@ -233,21 +202,36 @@ if (navigator.xr) {
   navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
     vrButton.textContent = ok ? 'Enter VR' : 'VR not available';
     vrButton.disabled = !ok;
-  });
+  }).catch(() => { vrButton.textContent = 'VR not available'; });
 } else {
   vrButton.textContent = 'WebXR not available (needs HTTPS)';
   vrButton.disabled = true;
 }
+let entering = false;
 vrButton.addEventListener('click', async () => {
-  initAudio();
+  unlockAudio();
   if (session) { session.end(); return; }
-  session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
-  session.addEventListener('end', () => { session = null; vrButton.textContent = 'Enter VR'; player.resetHands(); });
-  await renderer.xr.setSession(session);
-  vrButton.textContent = 'Exit VR';
-  player.resetHands();
+  if (entering) return;
+  entering = true;
+  try {
+    session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    session.addEventListener('end', () => { session = null; vrButton.textContent = 'Enter VR'; player.resetHands(); });
+    session.addEventListener('visibilitychange', (e) => {
+      // Headset taken off: it's about to sleep. If we host the room, let someone else take over.
+      if (e.session.visibilityState === 'hidden') net.stepDown();
+      else resumeAudio();
+    });
+    await renderer.xr.setSession(session);
+    vrButton.textContent = 'Exit VR';
+    player.resetHands();
+  } catch (e) {
+    console.warn('Could not enter VR:', e);
+    session?.end().catch(() => {});
+    vrButton.textContent = 'Couldn\'t start VR, tap to try again';
+  } finally { entering = false; }
 });
-renderer.domElement.addEventListener('click', initAudio);
+renderer.domElement.addEventListener('click', unlockAudio);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeAudio(); });
 
 // ---------- Options ----------
 let thirdPerson = false;
@@ -258,38 +242,6 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') player.respawn();
 });
 
-// Turning with the right stick: snap, smooth or off (set on the computer).
-let turnReady = true;
-const prevButtons = [[], []];
-function pollGamepads(dt) {
-  for (let s = 0; s < 2; s++) {
-    const gp = sources[s]?.gamepad;
-    if (!gp) continue;
-    if (s === 1) {
-      const x = gp.axes[2] ?? 0;
-      if (settings.turnMode === 'snap') {
-        if (Math.abs(x) > 0.7 && turnReady) { player.turn(-Math.sign(x) * THREE.MathUtils.degToRad(CONFIG.snapTurnDegrees)); turnReady = false; }
-        if (Math.abs(x) < 0.3) turnReady = true;
-      } else if (settings.turnMode === 'smooth' && Math.abs(x) > 0.15) {
-        const k = (Math.abs(x) - 0.15) / 0.85;
-        player.turn(-Math.sign(x) * k * THREE.MathUtils.degToRad(CONFIG.smoothTurnSpeed) * dt);
-      }
-    }
-    // Lower face button (A / X) toggles collider debug, upper (B / Y) respawns.
-    const pressed = (b) => gp.buttons[b]?.pressed && !prevButtons[s][b];
-    if (pressed(4)) avatar.debug.visible = !avatar.debug.visible;
-    if (pressed(3)) { voice.toggleMute(); updateMicUi(); } // thumbstick click: mute / unmute
-    if (pressed(5)) player.respawn();
-    // Fingers: trigger curls the index finger, grip the middle, a thumb on the buttons the thumb.
-    const touched = (b) => !!(gp.buttons[b]?.touched || gp.buttons[b]?.pressed);
-    const c = xrInput.handCurls[s];
-    c[0] = gp.buttons[0]?.value ?? 0;
-    c[1] = gp.buttons[1]?.value ?? 0;
-    c[2] = touched(3) || touched(4) || touched(5) ? 1 : 0;
-    prevButtons[s] = gp.buttons.map((b) => b.pressed);
-  }
-}
-
 // ---------- HUD ----------
 const handState = (h) => (!h.touching ? '-' : h.normal.y > 0.6 ? 'ground' : 'wall');
 const hud = document.getElementById('stats');
@@ -298,41 +250,22 @@ let hudTimer = 0;
 // ---------- Main loop ----------
 const SUN_OFFSET = new THREE.Vector3(8, 15, 6);
 const clock = new THREE.Clock();
-const xrInput = { head: new THREE.Vector3(), headQuat: new THREE.Quaternion(), hands: [null, null], handQuats: [null, null], handCurls: [[0, 0, 0], [0, 0, 0]] };
-const desktopCurls = [[0, 0, 0], [0, 0, 0]];
-const handLocal = [new THREE.Vector3(), new THREE.Vector3()];
 
 renderer.setAnimationLoop((time, frame) => {
   const dt = Math.min(clock.getDelta(), 1 / 30);
   let input;
 
   if (renderer.xr.isPresenting && frame) {
-    pollGamepads(dt);
-    const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
-    if (pose) {
-      const p = pose.transform.position, o = pose.transform.orientation;
-      xrInput.head.set(p.x, p.y, p.z);
-      xrInput.headQuat.set(o.x, o.y, o.z, o.w);
-    }
-    for (let s = 0; s < 2; s++) {
-      const g = grips[s];
-      if (g && g.visible) {
-        handLocal[s].copy(HAND_OFFSET).applyQuaternion(g.quaternion).add(g.position);
-        xrInput.hands[s] = handLocal[s];
-        xrInput.handQuats[s] = g.quaternion;
-      } else xrInput.hands[s] = xrInput.handQuats[s] = null;
-    }
-    input = xrInput;
+    input = xrInput.read(frame, dt);
   } else {
     input = desktop.update(dt);
-    input.handCurls ??= desktopCurls;
     camera.position.copy(input.head);
     camera.quaternion.copy(input.headQuat);
   }
 
   player.update(dt, input);
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
-  avatar.update(player, { showHead: !firstPerson, dt });
+  avatar.update(player, !firstPerson, dt);
   remotes.update(dt);
   voice.update(player.headPos, player.headQuat);
   computer.update(dt, player);
@@ -342,7 +275,7 @@ renderer.setAnimationLoop((time, frame) => {
   sun.position.copy(player.torsoPos).add(SUN_OFFSET);
 
   hudTimer -= dt;
-  if (hudTimer <= 0) {
+  if (hudTimer <= 0 && !renderer.xr.isPresenting) { // (nobody can see the page in VR)
     hudTimer = 0.1;
     ui.status.textContent = `${netText} · ${remotes.count + 1}/${MAX_PLAYERS} players`;
     const v = player.measuredVelocity;
@@ -364,10 +297,15 @@ renderer.setAnimationLoop((time, frame) => {
   }
 });
 
-addEventListener('resize', () => {
+function fitWindow() {
+  if (renderer.xr.isPresenting) return; // done when VR ends
+  // In VR, three.js copies the headset's projection into `camera`; put ours back.
+  camera.fov = 75;
   for (const c of [camera, tpCamera]) { c.aspect = innerWidth / innerHeight; c.updateProjectionMatrix(); }
   renderer.setSize(innerWidth, innerHeight);
-});
+}
+addEventListener('resize', fitWindow);
+renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings };
+window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, camera, renderer };

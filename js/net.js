@@ -4,9 +4,23 @@
 // Each room has a host. The first player to open a room claims the room's peer id and becomes
 // the host; everyone else connects to the host, and the host relays everyone's state to everyone.
 // If the host leaves, the remaining players race to claim the id again and one takes over.
+//
+// The PeerJS server is only needed to *find* each other. Once players are connected, losing it
+// must not disturb the room: we quietly reconnect to it in the background.
+//
+// Messages (JSON over an unordered data channel):
+//   client -> host   { t:'s', u, n, c, d, q, p:2 }   my state (q counts up, so late packets are dropped)
+//   host -> client   { t:'w', s:[{ k, q, d, id?, u?, n?, c? }] }   everyone else's state, once per tick.
+//                    k is a short number for a player; id/uid/name/color come with it only when they
+//                    change and once a second. (Clients that don't send p:2 get one 's' per player.)
+//   host -> client   { t:'leave', id }, { t:'full', max };   either way: { t:'bye' }
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
+const PROTOCOL = 2;
+// Skip a movement update when this much is still waiting to go out (slow upload): sending
+// more would only make everyone lag further and further behind.
+const MAX_BACKLOG = 32 * 1024;
 // Most players allowed in one room (host included). The host relays everyone's movement to
 // everyone and voice is a full mesh, so upload grows fast: about 10 is comfortable on home wifi.
 // (?maxplayers=N overrides it, for testing.)
@@ -25,6 +39,20 @@ function peerOptions() {
   return opts;
 }
 
+// Is `d` (see packPlayer in remote.js) a believable pose? Protects everyone from broken or
+// malicious clients: numbers must be finite, in the world, and limbs near the head.
+export function validPose(d) {
+  if (!Array.isArray(d) || (d.length !== 31 && d.length !== 17) || !d.every(Number.isFinite)) return false;
+  const near = (i) => Math.abs(d[i] - d[0]) < 10 && Math.abs(d[i + 1] - d[1]) < 10 && Math.abs(d[i + 2] - d[2]) < 10;
+  if (Math.abs(d[0]) > 1000 || Math.abs(d[1]) > 1000 || Math.abs(d[2]) > 1000 || !near(7)) return false;
+  // An untracked hand stays where it was last seen, so it may be far away (it isn't drawn).
+  return (!(d[16] & 1) || near(10)) && (!(d[16] & 2) || near(13));
+}
+
+const validUid = (u) => typeof u === 'string' && /^[a-z0-9]{1,16}$/.test(u);
+const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const congested = (conn) => (conn.dataChannel?.bufferedAmount ?? 0) > MAX_BACKLOG;
+
 export class Net {
   // getState() -> { name, color, d: number[] }   (called SEND_HZ times a second)
   // onState(id, msg), onLeave(id), onStatus(text, isConnected)
@@ -39,6 +67,13 @@ export class Net {
     this.hostConn = null;
     this.clients = new Map(); // host only: id -> DataConnection
     this.lastHeard = new Map(); // id -> time of last message (connections can die silently)
+    this._players = new Map();  // host only: id -> { k, uid, state, fresh, proto, sent } (see _relay)
+    this._heads = new Map();    // client only: k -> { id, u, n, c }
+    this._nextK = 1;
+    this._seq = 0;
+    this._tick = 0;
+    this._lastTick = 0;
+    this._lastInRoom = -Infinity; // when we last heard from a host that let us in
     this._lastHostMsg = 0;
     this.id = null;
     this._generation = 0;     // bumps on every (re)connect so stale callbacks are ignored
@@ -48,12 +83,14 @@ export class Net {
   }
 
   get connected() {
-    return this.isHost ? !!this.peer?.open : !!this.hostConn?.open;
+    return this.isHost || !!this.hostConn?.open;
   }
 
   join(room) {
     this.leave();
     this.full = false;
+    this._lastInRoom = -Infinity;
+    this._lastTick = performance.now();
     this.room = room.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24) || 'main';
     this._tryHost();
     this._timer = setInterval(() => this._send(), 1000 / SEND_HZ);
@@ -63,8 +100,16 @@ export class Net {
     this._generation++;
     clearInterval(this._timer);
     this._timer = null;
-    for (const c of this.clients.values()) c.close();
-    this.clients.clear();
+    this._disconnect();
+  }
+
+  _disconnect() {
+    const clients = [...this.clients.values()];
+    this.clients.clear(); // first, so closing them isn't reported as players leaving
+    this._players.clear();
+    this.lastHeard.clear();
+    this._heads.clear();
+    for (const c of clients) c.close();
     this.hostConn?.close();
     this.hostConn = null;
     this.peer?.destroy();
@@ -76,11 +121,7 @@ export class Net {
 
   _retry(delay) {
     const gen = ++this._generation;
-    this.hostConn?.close();
-    this.hostConn = null;
-    this.peer?.destroy();
-    this.peer = null;
-    this.isHost = false;
+    this._disconnect();
     // Restart the silence timer, or the dead-connection check in _send would keep
     // cancelling this retry every tick and the player would never reconnect.
     this._lastHostMsg = performance.now() + delay;
@@ -104,6 +145,7 @@ export class Net {
     peer.on('connection', (conn) => {
       if (gen !== this._generation) return;
       conn.on('open', () => {
+        if (gen !== this._generation) { conn.close(); return; }
         if (this.clients.size >= MAX_PLAYERS - 1) {
           // Room is full: tell them why, then hang up (after the message has had time to go out).
           conn.send({ t: 'full', max: MAX_PLAYERS });
@@ -112,6 +154,7 @@ export class Net {
         }
         this.clients.set(conn.peer, conn);
         this.lastHeard.set(conn.peer, performance.now());
+        this._players.set(conn.peer, { k: this._nextK++, uid: null, state: null, fresh: false, proto: 1, sent: new Map() });
         this._status(`Hosting room "${this.room}"`);
       });
       conn.on('data', (msg) => {
@@ -119,9 +162,16 @@ export class Net {
         if (msg && msg.t === 'bye') { this._dropClient(conn.peer); return; }
         if (!msg || typeof msg !== 'object' || msg.t !== 's') return;
         this.lastHeard.set(conn.peer, performance.now());
-        msg.id = conn.peer; // never trust a client-supplied id
-        this.onState?.(conn.peer, msg);
-        for (const [cid, c] of this.clients) if (cid !== conn.peer && c.open) c.send(msg);
+        const p = this._players.get(conn.peer);
+        if (!validPose(msg.d)) return;
+        // Never trust a client-supplied id, and don't let one connection pose as many players.
+        if (!p.uid) p.uid = validUid(msg.u) ? msg.u : null;
+        p.proto = msg.p === 2 ? 2 : 1;
+        // Unordered channel: an older update can arrive late.
+        if (p.state && Number.isFinite(msg.q) && msg.q <= p.state.q) return;
+        p.state = { t: 's', id: conn.peer, u: p.uid || undefined, n: text(msg.n, 16), c: text(msg.c, 7), q: Number.isFinite(msg.q) ? msg.q : undefined, d: msg.d };
+        p.fresh = true; // relayed on the next tick
+        this.onState?.(conn.peer, p.state);
       });
       const gone = () => this._dropClient(conn.peer);
       conn.on('close', gone);
@@ -130,9 +180,13 @@ export class Net {
     peer.on('error', (err) => {
       if (gen !== this._generation) return;
       if (err.type === 'unavailable-id') {
-        // Someone is already hosting this room: join them.
-        peer.destroy();
+        // Someone is already hosting this room: join them. (Also when we were hosting, lost the
+        // matchmaking server for a while and someone new claimed the room.)
+        this._disconnect();
         this._joinAsClient();
+      } else if (this.isHost) {
+        // The room itself is fine: this is about the matchmaking server (see _keepSignalling) or
+        // a voice call to someone who just left. Never drop everyone because of that.
       } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
         this._status('Can\'t reach the matchmaking server, retrying…');
         this._retry(3000);
@@ -141,17 +195,31 @@ export class Net {
         this._retry(2000);
       }
     });
-    peer.on('disconnected', () => { if (gen === this._generation && !peer.destroyed) peer.reconnect(); });
+    this._keepSignalling(peer, gen);
+  }
+
+  // Lost the matchmaking server while playing: get back on it in the background, so new
+  // players can find the room and voice calls can be set up. Fires again if that fails.
+  _keepSignalling(peer, gen) {
+    peer.on('disconnected', () => {
+      if (gen !== this._generation || !this.connected) return;
+      setTimeout(() => {
+        if (gen === this._generation && peer.disconnected && !peer.destroyed) peer.reconnect();
+      }, 1000 + Math.random() * 1000);
+    });
   }
 
   _joinAsClient() {
     const gen = ++this._generation;
+    this._lastHostMsg = performance.now(); // each stage of connecting gets its own time limit
     const peer = new window.Peer(undefined, peerOptions());
     this.peer = peer;
     this.onPeer?.(peer);
     peer.on('open', (id) => {
       if (gen !== this._generation) return;
       this.id = id;
+      if (this.hostConn) return; // only back on the matchmaking server
+      this._lastHostMsg = performance.now();
       const conn = peer.connect(PREFIX + this.room, { reliable: false, serialization: 'json' });
       this.hostConn = conn;
       conn.on('open', () => {
@@ -163,7 +231,9 @@ export class Net {
         if (gen !== this._generation || !msg || typeof msg !== 'object') return;
         this._lastHostMsg = performance.now();
         if (msg.t === 'full') { this._roomFull(msg.max); return; }
-        if (msg.t === 's' && typeof msg.id === 'string') this.onState?.(msg.id, msg);
+        if (msg.t === 's' || msg.t === 'w') this._lastInRoom = this._lastHostMsg;
+        if (msg.t === 'w') this._receiveWorld(msg);
+        else if (msg.t === 's' && typeof msg.id === 'string') this._receiveState(msg);
         else if (msg.t === 'bye') { this._status('Host left, reconnecting…'); this._retry(100 + Math.random() * 900); }
         else if (msg.t === 'leave' && typeof msg.id === 'string') this.onLeave?.(msg.id);
       });
@@ -173,38 +243,88 @@ export class Net {
         this._status('Host left, reconnecting…');
         this._retry(300 + Math.random() * 1200);
       });
+      conn.on('error', () => {
+        if (gen !== this._generation || conn.open) return;
+        this._status('Couldn\'t connect to the host (their network or yours may block it), retrying…');
+        this._retry(1500 + Math.random() * 1500);
+      });
     });
     peer.on('error', (err) => {
       if (gen !== this._generation) return;
+      // Already in the room: it's about the matchmaking server, or a voice call that failed.
+      if (this.connected) return;
+      // While connecting, a voice call to someone who left can fail too; only the host matters.
+      if (err.type === 'peer-unavailable' && !err.message.endsWith(PREFIX + this.room)) return;
       // peer-unavailable: the host vanished between our id check and connecting.
       this._status(err.type === 'peer-unavailable' ? 'Host left, reconnecting…' : `Network error (${err.type}), retrying…`);
       this._retry(500 + Math.random() * 1500);
     });
+    this._keepSignalling(peer, gen);
+  }
+
+  _receiveState(msg) {
+    if (msg.u !== this.uid && validPose(msg.d)) this.onState?.(msg.id, msg);
+  }
+
+  // Everyone's state in one message (see the top of this file).
+  _receiveWorld(msg) {
+    if (!Array.isArray(msg.s)) return;
+    for (const e of msg.s) {
+      if (!e || typeof e !== 'object') continue;
+      if (typeof e.id === 'string') this._heads.set(e.k, { id: e.id, u: e.u, n: e.n, c: e.c });
+      const head = this._heads.get(e.k);
+      if (head) this._receiveState({ ...head, q: e.q, d: e.d });
+    }
   }
 
   // The host turned us away: stop trying until the player picks a room again.
   _roomFull(max) {
+    // We were in here moments ago: the host just hasn't noticed yet that our old connection
+    // died (it does after 6 seconds) and is still counting us. Keep our place.
+    if (performance.now() - this._lastInRoom < 15000) {
+      this._status('Reconnecting…');
+      this._retry(1500 + Math.random() * 500);
+      return;
+    }
     this._generation++;
     this.full = true;
-    this.hostConn?.close();
-    this.hostConn = null;
-    this.peer?.destroy();
-    this.peer = null;
+    this._disconnect();
     this._status(`Room "${this.room}" is full (${max || MAX_PLAYERS}/${max || MAX_PLAYERS}). Try another room code.`);
   }
 
   // Tell the others we're leaving (called when the page closes), so we vanish right away.
   goodbye() {
+    this._sayBye();
+    this._generation++;
+    clearInterval(this._timer);
+    // Frees the room id at once so the next host can take over. (The data connections stay up
+    // until the page is gone, so the goodbye still gets out.)
+    this.peer?.disconnect();
+  }
+
+  _sayBye() {
     try {
       if (this.isHost) { for (const c of this.clients.values()) if (c.open) c.send({ t: 'bye' }); }
       else if (this.hostConn?.open) this.hostConn.send({ t: 'bye' });
     } catch {}
   }
 
+  // Let someone else host, and rejoin as a normal player. Called when a host's headset is taken
+  // off: it's about to fall asleep, and a sleeping host would freeze the room for everyone.
+  stepDown() {
+    if (!this.isHost || !this.clients.size) return;
+    this._sayBye();
+    this.peer.disconnect();
+    const gen = ++this._generation;
+    this._status('Handing the room to another player…');
+    setTimeout(() => { if (gen === this._generation) this._retry(2000); }, 200); // let the goodbye out
+  }
+
   // Host only: forget a client and tell everyone else they left.
   _dropClient(id) {
     const conn = this.clients.get(id);
     this.lastHeard.delete(id);
+    this._players.delete(id);
     if (!this.clients.delete(id)) return;
     conn.close();
     this.onLeave?.(id);
@@ -214,6 +334,14 @@ export class Net {
   _send() {
     if (this.full) return;
     const now = performance.now();
+    const slept = now - this._lastTick > 8000;
+    this._lastTick = now;
+    if (slept && this.isHost && this.clients.size) {
+      // This device was asleep; the others have moved on to a new host by now. Go find them.
+      this._status('Reconnecting…');
+      this._retry(100);
+      return;
+    }
     // Dead-connection checks. The host sends 20 times a second, so silence means it's gone;
     // a connection attempt that hasn't worked after a few seconds is retried.
     if (!this.isHost && now - this._lastHostMsg > (this.connected ? 4000 : 8000)) {
@@ -222,18 +350,42 @@ export class Net {
       return;
     }
     if (!this.connected) return;
-    if (this.isHost) {
-      for (const [id, conn] of this.clients) {
-        if (now - (this.lastHeard.get(id) ?? now) > 6000) this._dropClient(id);
-      }
-    }
     const s = this.getState();
-    const msg = { t: 's', id: this.id, u: this.uid, n: s.name, c: s.color, d: s.d };
-    if (this.isHost) { for (const c of this.clients.values()) if (c.open) c.send(msg); }
-    else this.hostConn.send(msg);
+    const msg = { t: 's', id: this.id, u: this.uid, n: s.name, c: s.color, q: ++this._seq, p: PROTOCOL, d: s.d };
+    if (!this.isHost) {
+      if (!congested(this.hostConn)) this.hostConn.send(msg);
+      return;
+    }
+    for (const id of [...this.clients.keys()]) {
+      if (now - (this.lastHeard.get(id) ?? now) > 6000) this._dropClient(id);
+    }
+    this._relay(msg);
   }
 
-  get playerCount() {
-    return this.isHost ? this.clients.size + 1 : null;
+  // Host: send every client everyone else's latest state, all in one message.
+  _relay(own) {
+    const all = [{ k: 0, id: this.id, state: own }];
+    for (const [id, p] of this._players) if (p.fresh) { all.push({ k: p.k, id, state: p.state }); p.fresh = false; }
+    const refresh = ++this._tick % SEND_HZ === 0;
+    for (const [cid, conn] of this.clients) {
+      if (!conn.open || congested(conn)) continue;
+      const client = this._players.get(cid);
+      if (client.proto < 2) { // an older version of the game (or it hasn't said anything yet)
+        for (const e of all) if (e.id !== cid) conn.send(e.state);
+        continue;
+      }
+      const list = [];
+      for (const { k, id, state: st } of all) {
+        if (id === cid) continue;
+        const entry = { k, q: st.q, d: st.d };
+        const head = `${st.u} ${st.c} ${st.n}`;
+        if (refresh || client.sent.get(k) !== head) {
+          client.sent.set(k, head);
+          entry.id = id; entry.u = st.u; entry.n = st.n; entry.c = st.c;
+        }
+        list.push(entry);
+      }
+      conn.send({ t: 'w', s: list });
+    }
   }
 }

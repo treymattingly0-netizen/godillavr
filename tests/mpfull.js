@@ -6,7 +6,7 @@ const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log((ok
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const errs = [];
   const open = async (name, room, color = '#3b2f2a') => {
-    const ctx = await b.newContext({ viewport: { width: 640, height: 400 } });
+    const ctx = await b.newContext({ viewport: { width: 320, height: 200 } });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto(BASE + '&room=' + room);
@@ -101,4 +101,5 @@ const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log((ok
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();
-})();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

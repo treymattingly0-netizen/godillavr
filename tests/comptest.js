@@ -4,7 +4,7 @@ require('fs').mkdirSync(__dirname + '/out', { recursive: true });
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (d ? '  — ' + d : '')); };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
-  const p = await b.newPage({ viewport: { width: 1200, height: 750 } });
+  const p = await b.newPage({ viewport: { width: 560, height: 350 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=main');
   await p.waitForTimeout(2000);
@@ -23,13 +23,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     };
     g.rig.position.set(0, 0, -2.2); g.desktop.yaw = 0; g.desktop.pitch = -0.35;
   });
-  await p.evaluate(() => { const c = window.__game.computer; const orig = c.press.bind(c); window.__log = []; c.press = (l) => { const h = window.__game.player.hands; window.__log.push(l + ' L' + h[0].pos.toArray().map(v=>v.toFixed(2)) + ' R' + h[1].pos.toArray().map(v=>v.toFixed(2)) + ' tgtR' + h[1].target.toArray().map(v=>v.toFixed(2)) + ' rig' + window.__game.rig.position.toArray().map(v=>v.toFixed(2))); return orig(l); }; });
-  await p.waitForTimeout(800);
+  // Let the body land first: while it's still falling the hands move with it and can tap twice.
+  await p.waitForFunction(() => { const g = window.__game.player; return g.grounded && g.measuredVelocity.length() < 0.01; }, null, { timeout: 30000 });
   const keyPos = (label) => p.evaluate((l) => { const k = window.__game.computer.keys.find((k) => k.label === l); return [k.wx, k.wz]; }, label);
   const tap = async (label, hand = 'R') => {
     const [x, z] = await keyPos(label);
-    for (const y of [0.5, 0.42, 0.36, 0.31, 0.285, 0.31, 0.38, 0.46, 0.5]) { await p.evaluate(([x, y, z, h]) => { window.__hand[h] = [x, y, z]; }, [x, y, z, hand]); await p.waitForTimeout(60); }
+    for (const y of [0.5, 0.42, 0.36, 0.31, 0.285, 0.31, 0.38, 0.46, 0.5]) { await p.evaluate(([x, y, z, h]) => new Promise((done) => { window.__hand[h] = [x, y, z]; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 20))); }), [x, y, z, hand]); }
   };
+  const saveScreen = async (path) => require('fs').writeFileSync(path, Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
   const st = () => p.evaluate(() => { const c = window.__game.computer; return { page: c.page, room: c.roomBuf, name: c.nameBuf, ch: c.channel, rgb: c.rgb.join(''), msg: c.message }; });
 
   await tap('G'); await tap('O');
@@ -46,7 +47,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // Room join
   for (const k of ['A', 'P', 'E', 'ENTER']) await tap(k);
   check('ENTER joins the typed room', await p.evaluate(() => window.__game.net.room) === 'g1ape', await p.evaluate(() => window.__game.net.room));
-  await p.screenshot({ path: __dirname + '/out/comp_room.png' });
+  await saveScreen(__dirname + '/out/comp_room.png');
 
   // Color page
   await tap('▼');
@@ -55,7 +56,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const col = await p.evaluate(() => document.getElementById('color').value);
   check('OPT 1/2/3 + numbers set the color', col === '#ff0055', col);
   check('avatar color updated', await p.evaluate(() => window.__game.player && document.getElementById('color').value) === '#ff0055');
-  await p.screenshot({ path: __dirname + '/out/comp_color.png' });
+  await saveScreen(__dirname + '/out/comp_color.png');
+
+  // The page must show the saved color, and changing one channel must leave the others alone.
+  await tap('▼'); await tap('▲');
+  check('COLOR page shows the saved color', (await st()).rgb === '903', (await st()).rgb);
 
   // Name page
   await tap('▼');
@@ -73,7 +78,13 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await tap('OPT 2'); const t2 = await p.evaluate(() => window.__game.settings.turnMode);
   await tap('OPT 2'); const t3 = await p.evaluate(() => window.__game.settings.turnMode);
   check('OPT 2 cycles turning snap -> smooth -> off -> snap', [t1, t2, t3].join(',') === 'smooth,off,snap', [t1, t2, t3].join(','));
-  await p.screenshot({ path: __dirname + '/out/comp_settings.png' });
+  await tap('OPT 3');
+  check('OPT 3 with voice chat off explains itself', /voice chat on/i.test((await st()).msg), (await st()).msg);
+  await p.evaluate(() => { const v = window.__game.voice; v.enabled = true; v.enableMic = async () => { v.micTrack = { fake: true }; v.muted = false; }; v._refreshTracks = () => {}; });
+  const mic = []; for (let i = 0; i < 3; i++) { await tap('OPT 3'); mic.push(await p.evaluate(() => window.__game.voice.micState)); }
+  check('OPT 3 turns the mic on, then mutes and unmutes', mic.join() === 'on,muted,on', mic.join());
+  await p.evaluate(() => { window.__game.voice.enabled = false; });
+  await saveScreen(__dirname + '/out/comp_settings.png');
   await tap('▼');
   check('▼ wraps back to ROOM', (await st()).page === 0);
 
@@ -89,4 +100,5 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('no page errors', errs.filter((e) => !/peerjs|WebSocket/i.test(e)).length === 0, errs.join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();
-})();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -32,4 +32,5 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('no page errors', errs.length === 0, errs.join(' | '));
   console.log(`${pass}/${pass + fail} passed`);
   await b.close();
-})();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

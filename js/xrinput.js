@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+import { CONFIG } from './config.js?v=261221.2317.5eec';
+
+// Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
+
+// Hand collider sits slightly forward of the grip, roughly at the knuckles.
+const HAND_OFFSET = new THREE.Vector3(0, -0.01, -0.05);
+
+export class XRInput {
+  // actions: { turn(radians), toggleDebug(), toggleMute(), respawn() }
+  // settings: { turnMode: 'snap' | 'smooth' | 'off' }
+  constructor(renderer, rig, actions, settings) {
+    this.renderer = renderer;
+    this.actions = actions;
+    this.settings = settings;
+    // What Player.update reads.
+    this.head = new THREE.Vector3();
+    this.headQuat = new THREE.Quaternion();
+    this.hands = [null, null];
+    this.handQuats = [null, null];
+    this.handCurls = [[0, 0, 0], [0, 0, 0]]; // index, middle, thumb
+
+    // [0] = left hand, [1] = right hand (mapped by handedness, not by index).
+    this._grips = [null, null];
+    this._sources = [null, null];
+    this._handLocal = [new THREE.Vector3(), new THREE.Vector3()];
+    this._held = [[], []]; // buttons that were down last frame
+    this._turnReady = true;
+    for (let i = 0; i < 2; i++) {
+      const grip = renderer.xr.getControllerGrip(i);
+      rig.add(grip);
+      grip.addEventListener('connected', (e) => {
+        const side = e.data.handedness === 'left' ? 0 : e.data.handedness === 'right' ? 1 : null;
+        if (side === null) return;
+        this._grips[side] = grip; this._sources[side] = e.data;
+      });
+      grip.addEventListener('disconnected', () => {
+        for (let s = 0; s < 2; s++) if (this._grips[s] === grip) { this._grips[s] = null; this._sources[s] = null; }
+      });
+    }
+  }
+
+  // Call once per XR frame.
+  read(frame, dt) {
+    for (let s = 0; s < 2; s++) this._buttons(s, dt);
+    const pose = frame.getViewerPose(this.renderer.xr.getReferenceSpace());
+    if (pose) {
+      const p = pose.transform.position, o = pose.transform.orientation;
+      this.head.set(p.x, p.y, p.z);
+      this.headQuat.set(o.x, o.y, o.z, o.w);
+    }
+    for (let s = 0; s < 2; s++) {
+      const g = this._grips[s];
+      if (g && g.visible) {
+        this.hands[s] = this._handLocal[s].copy(HAND_OFFSET).applyQuaternion(g.quaternion).add(g.position);
+        this.handQuats[s] = g.quaternion;
+      } else this.hands[s] = this.handQuats[s] = null;
+    }
+    return this;
+  }
+
+  _buttons(s, dt) {
+    const gp = this._sources[s]?.gamepad;
+    if (!gp) return;
+    if (s === 1) this._turn(gp.axes[2] ?? 0, dt);
+
+    const b = gp.buttons, held = this._held[s];
+    const pressed = (i) => b[i]?.pressed && !held[i];
+    if (pressed(3)) this.actions.toggleMute();  // thumbstick click
+    if (pressed(4)) this.actions.toggleDebug(); // A / X
+    if (pressed(5)) this.actions.respawn();     // B / Y
+    for (let i = 0; i < b.length; i++) held[i] = b[i].pressed;
+
+    // Fingers: trigger curls the index finger, grip the middle, a thumb on the buttons the thumb.
+    const touched = (i) => !!(b[i]?.touched || b[i]?.pressed);
+    const c = this.handCurls[s];
+    c[0] = b[0]?.value ?? 0;
+    c[1] = b[1]?.value ?? 0;
+    c[2] = touched(3) || touched(4) || touched(5) ? 1 : 0;
+  }
+
+  _turn(x, dt) {
+    const mode = this.settings.turnMode, a = Math.abs(x);
+    if (mode === 'snap') {
+      if (a > 0.7 && this._turnReady) { this.actions.turn(-Math.sign(x) * THREE.MathUtils.degToRad(CONFIG.snapTurnDegrees)); this._turnReady = false; }
+      if (a < 0.3) this._turnReady = true;
+    } else if (mode === 'smooth' && a > 0.15) {
+      this.actions.turn(-Math.sign(x) * ((a - 0.15) / 0.85) * THREE.MathUtils.degToRad(CONFIG.smoothTurnSpeed) * dt);
+    }
+  }
+
+  // Buzz a controller. strength 0-1.
+  pulse(hand, strength, ms) {
+    const gp = this._sources[hand]?.gamepad;
+    const act = gp?.hapticActuators?.[0];
+    if (act?.pulse) act.pulse(strength, ms);
+    else if (gp?.vibrationActuator?.playEffect) gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength });
+  }
+}

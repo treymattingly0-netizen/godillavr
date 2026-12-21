@@ -2,16 +2,12 @@
 
 This file is for the next AI chat that picks up the project. Read it fully before changing anything.
 
-## Your job in this new chat
+## Working on this project
 
-The owner wants you to **improve the whole project and its workflow, and fix every problem you can find**. Work in this order:
-
-1. Get set up and run the tests (see "How to test"). Every test passes as of the last commit. If something fails, find out why before changing anything.
-2. Read every file in `js/` (about 2,200 lines in total, so it is quick).
-3. Fix real bugs first. Then improve reliability, performance on Quest, and the workflow.
-4. After each change, run the tests and `tools/stamp.py`, then commit and push. The live site updates from `main` within about a minute.
-5. Keep these working: the movement, the in-world computer, voice chat, and multiplayer.
-6. Don't redesign the gorilla look or the movement feel unless you're asked. The owner signed off on both (see "Decisions").
+1. Get set up and run the tests (see "How to test"). They should all pass before you change anything.
+2. After each change, run `tools/stamp.py` and the tests, then commit and push. The live site updates from `main` within about a minute.
+3. Keep these working: the movement, the in-world computer, voice chat, and multiplayer.
+4. Don't redesign the gorilla look or the movement feel unless you're asked. The owner signed off on both (see "Decisions").
 
 ## Where everything is
 
@@ -42,9 +38,9 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Room: type a code and press Enter.
   - Color: OPT 1, 2 and 3 pick the R, G or B channel.
   - Name.
-  - Settings: voice on/off, and turn mode (snap, smooth or off).
+  - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute.
   - The status bar shows the room, connection status, players (n/10) and the build version.
-- **Controller buttons** (handled in `pollGamepads` in `main.js`):
+- **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
   - Button 3 mutes.
   - Button 4 toggles debug.
@@ -57,13 +53,15 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/config.js` | All movement and body tuning constants. `version` is written by `stamp.py`. |
 | `js/player.js` | Port of the open-source GorillaLocomotion (hand collision, sticking, launch velocity, torso ground contact, ice). The owner called this movement "perfect", so be careful with it. |
 | `js/world.js` | Baseplate and blocks, plus the collision geometry. |
-| `js/avatar.js` | The gorilla body, the skinned hands with finger bones, and the IK arms. Meshes are merged per material to keep draw calls low. |
+| `js/avatar.js` | The gorilla body, the skinned hands with finger bones, and the IK arms. Meshes are merged per material to keep draw calls low, and all avatars share one set of geometry (`prefab`). |
 | `js/remote.js` | `packPlayer()` packs your pose into a 31-number array. `RemotePlayer` and `RemotePlayers` interpolate the other players, keyed by a stable uid, and time out after 5s. |
 | `js/net.js` | PeerJS networking, including the host, host migration, heartbeats and the room cap. See below. |
 | `js/voice.js` | Voice chat: a full mesh of PeerJS media calls with positional audio. |
-| `js/computer.js` | The in-world computer: a canvas texture screen and a physical keyboard. |
+| `js/computer.js` | The in-world computer: a canvas texture screen and a physical keyboard. The keyboard is one mesh with one label texture (`KeyboardMesh`); separate keys cost 500+ draw calls. |
+| `js/xrinput.js` | Headset and controllers: poses, finger curls, turning, buttons, haptics. |
+| `js/sfx.js` | The shared AudioContext and the game sounds. |
 | `js/desktop.js` | Desktop (non-VR) controls. |
-| `js/main.js` | Wires everything together: renderer, XR session, input polling, UI panel and the game loop. Exposes `window.__game` for tests and debugging. |
+| `js/main.js` | Wires everything together: renderer, XR session, UI panel and the game loop. Exposes `window.__game` for tests and debugging. |
 | `index.html` | Page, instructions panel, importmap. |
 
 ### How networking works (`js/net.js`)
@@ -71,15 +69,21 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 - There's no game server. The free public PeerJS cloud (`0.peerjs.com`) is used only so players can find each other. Gameplay data flows over WebRTC.
 - The room's peer id is `godillavr-v1-<room>`. The first player to claim it becomes the **host**. Everyone else connects to the host, and the host relays all state (a star topology).
 - **Host migration:** if the host leaves, the clients race to reclaim the id, retrying with random delays.
+  - Leaving frees the room id at once (`goodbye`), so the next host takes over in about 2s.
+  - A host whose headset is taken off hands the room over (`stepDown`), because a sleeping host would freeze it.
+- **The matchmaking server only matters for finding each other.** Once connected, errors from it (or from a failed voice call, which PeerJS reports the same way) must never tear down the room. `_keepSignalling` reconnects to it in the background.
 - **Heartbeats:**
   - A client retries after 4s of silence from the host, or 8s while still connecting.
   - The host drops a client after 6s of silence.
   - A `bye` message is sent on `pagehide`.
-- **State packets:** sent 20 times a second as JSON `{t:'s', id, u, n, c, d}`, about 260 bytes each. The host overwrites `id` with the real peer id.
+- **State packets:** each client sends its state to the host 20 times a second as JSON `{t:'s', u, n, c, d, q, p:2}`. The host sends each client everyone else's in one `{t:'w'}` message per tick, with names and colors only when they change and once a second. The format is described at the top of `net.js`.
   - `d` has 31 numbers: 0–16 are head position and rotation, torso, hand positions and flags; 17–24 are hand rotations; 25–30 are finger curls.
-  - Older 17-number packets are still accepted.
-- **Room cap:** `MAX_PLAYERS = 10` (the `?maxplayers=N` URL parameter overrides it, for testing). When the room is full, the host sends `{t:'full'}` and hangs up, and that client stops retrying.
-- **Rough host upload:** about (N−1)² × 50 kbps. That's about 4 Mbps at 10 players. Voice adds N−1 Opus streams per player.
+  - `q` counts up. The channel is unordered, so older updates that arrive late are dropped.
+  - `validPose()` rejects impossible poses, on the host and on receivers.
+  - Players still on the previous version (no `p`) get the old one-message-per-player format.
+  - Updates are skipped for a connection whose send queue is backed up.
+- **Room cap:** `MAX_PLAYERS = 10` (the `?maxplayers=N` URL parameter overrides it, for testing). When the room is full, the host sends `{t:'full'}` and hangs up, and that client stops retrying, unless it was in the room moments ago (its old connection is still being counted).
+- **Rough host upload:** calculated at about 3.3 Mbps with 10 players (it was about 5). Voice adds N−1 Opus streams per player.
 - **Testing URL parameters:** `?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=X` points the game at the local PeerJS server.
 
 ## How to test
@@ -90,13 +94,14 @@ You need Node and Python 3. Playwright with Chromium must be installed. Claude c
 bash tests/run-all.sh
 ```
 
-This runs `npm install` in `tests/` the first time. It starts a static server on 127.0.0.1:8123 and a local PeerJS server on 127.0.0.1:9000, then runs:
+This checks the version stamp, and runs `npm install` in `tests/` the first time. It takes about 2 minutes and exits with an error if anything fails. To run only some tests: `bash tests/run-all.sh comptest nettest`. GitHub also runs it on every push (`.github/workflows/test.yml`). It starts a static server on 127.0.0.1:8123 and a local PeerJS server on 127.0.0.1:9000, then runs:
 
-| Test | Checks | Result at handover |
+| Test | Checks | Result |
 |---|---|---|
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
-| `comptest.js` | The in-world computer, driven by pressing keys with the hands | 15/15 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking and finger curls | 5/5 |
+| `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
+| `comptest.js` | The in-world computer, driven by pressing keys with the hands | 18/18 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start | 9/9 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -107,7 +112,7 @@ Test notes:
 
 ## Workflow rules
 
-1. **Before every commit, run `python3 tools/stamp.py`.** It writes the same `?v=<yymmdd.HHMM>` onto every relative import and into `CONFIG.version`. Without it, the Quest browser keeps serving old cached modules, and the computer screen shows a stale version number. The version on the screen is how the owner checks they have the latest build.
+1. **Before every commit, run `python3 tools/stamp.py`.** It writes the same `?v=<yymmdd.HHMM>` onto every relative import and into `CONFIG.version`. The version ends in a fingerprint of the code, so the tests fail if you forget. Without it, the Quest browser keeps serving old cached modules, and the computer screen shows a stale version number. The version on the screen is how the owner checks they have the latest build.
 2. Run `bash tests/run-all.sh` and see everything pass before you push.
 3. Commit straight to `main` and push. This is what the owner has wanted so far. GitHub Pages redeploys automatically.
 4. The owner tests on a Meta Quest headset with friends. They aren't a programmer. Explain things in plain words and tell them the live link when a change is up.
@@ -120,22 +125,16 @@ Test notes:
 - **Removed features:** the ender pearl and the portal gun were added and later removed at the owner's request. Don't bring them back.
 - **Room cap:** 10 players.
 
-## Known weaknesses and ideas: start here
+## Known weaknesses and ideas
 
-These are not verified bugs, except where noted. They're the places most likely to have problems.
-
-1. **Connections across strict NATs and mobile data.** No TURN server is configured in `peerOptions()`, so PeerJS uses its default ICE config. Players on some networks may fail to connect or to hear voice. Check what PeerJS 1.5.4's defaults actually are, and consider adding a TURN server.
-2. **Reliance on the public PeerJS server.** It is a single point of failure, with no fallback and no health message beyond "Can't reach the matchmaking server".
-3. **Never profiled on a real Quest.** All testing used software rendering. Check draw calls, shadow use, pixel ratio and foveation, and the per-frame allocations in `main.js`, `avatar.js` and `remote.js`. Target a steady 72/90 Hz.
-4. **No trust model.** Clients can send any pose or name. Names are limited to 16 characters and drawn on canvases, not as HTML. Consider validating the numbers in `d` (finite, sane ranges) on both host and receivers.
-5. **Bandwidth.** State is JSON at 20 Hz. Binary packing or quantization would cut host upload a lot.
-6. **The room-full race.** The cap is checked when a connection opens, so two people joining at the same instant can't exceed it. During host migration, though, the new host gets reconnecting clients in any order. Verify this.
-7. **Voice.** There's no per-player volume or mute and no push-to-talk. Check echo cancellation and the mic permission flow on Quest.
-8. **Workflow.**
-   - There's no CI. A GitHub Actions workflow running `tests/run-all.sh` on each push would catch regressions. It would need Playwright installed in CI.
-   - `stamp.py` is manual and easy to forget. Consider a pre-commit hook or a CI check that fails when the version is stale.
-9. **Code health.** `main.js` (370 lines) mixes UI, input and the game loop, so splitting input polling into its own module would help. Also look for dead code left over from the removed pearl and portal features.
-10. **Game content.** It's still only a baseplate. A tag game mode is the obvious next feature, but ask the owner first.
+1. **Never profiled on a real Quest.** All testing uses software rendering. Standing at the computer went from 555 draw calls to 40, and each other player costs about 17 plus shadows. If it's still slow with many players, look at shadows first.
+2. **Not verified on a real headset:** that taking it off reports the XR session as `hidden` (which triggers `stepDown`), echo cancellation, and the mic permission prompt inside VR.
+3. **Strict networks and mobile data.** PeerJS 1.5.4 already falls back to its own free TURN servers (`eu-0`/`us-0.turn.peerjs.com`), but there's no guarantee they're up. If friends can't connect ("Couldn't connect to the host"), set up a TURN account and pass it as `config.iceServers` in `peerOptions()`.
+4. **The public PeerJS server** is still needed to join a room. There's no fallback if it's down.
+5. **Bandwidth.** Binary packing of `d` would roughly halve the host's upload again.
+6. **Trust.** A modified client could still copy another player's uid and stand in for them.
+7. **Voice.** There's no per-player volume or mute, and no push-to-talk.
+8. **Game content.** It's still only a baseplate. A tag game mode is the obvious next feature, but ask the owner first.
 
 ## Hard rules
 

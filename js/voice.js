@@ -4,6 +4,10 @@
 //
 // You always send an audio track: your mic when it's on and unmuted, silence otherwise. That way
 // players without a mic still hear everyone, and muting/unmuting never needs to reconnect.
+//
+// Browsers only allow sound after a click. A player who hasn't clicked yet can't answer calls,
+// and PeerJS doesn't tell the caller, so unanswered calls are hung up and placed again.
+const ANSWER_TIMEOUT = 5000;
 
 const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 
@@ -59,11 +63,17 @@ export class Voice {
   }
 
   // Turn the mic on (asks for permission). Must be called from a click.
-  async enableMic() {
-    if (this.micTrack) return;
+  enableMic() {
+    if (this.micTrack) return Promise.resolve();
+    return (this._enabling ??= this._startMic().finally(() => { this._enabling = null; }));
+  }
+
+  async _startMic() {
     try {
       this.micStream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
-      this.micTrack = this.micStream.getAudioTracks()[0];
+      const track = this.micTrack = this.micStream.getAudioTracks()[0];
+      // Unplugged, or permission taken away: go back to "mic off" instead of pretending it's on.
+      track.onended = () => { if (this.micTrack === track) { this.micTrack = null; this._refreshTracks(); this.onMicChange?.(); } };
       this.error = null;
       this.muted = false;
       this._refreshTracks();
@@ -85,7 +95,7 @@ export class Voice {
     this.enabled = on;
     if (this.master) this.master.gain.value = on ? 1 : 0;
     this._refreshTracks();
-    if (on && !this.micTrack && !this.error) await this.enableMic();
+    if (on && !this.micTrack) await this.enableMic();
   }
 
   // Called whenever the network layer creates a new PeerJS peer.
@@ -104,7 +114,7 @@ export class Voice {
   _setupCall(call) {
     const prev = this.calls.get(call.peer);
     if (prev && prev.call !== call) this._close(call.peer);
-    const entry = { call, el: null, source: null, panner: null, analyser: null, data: null };
+    const entry = { call, el: null, source: null, panner: null, analyser: null, data: null, since: performance.now() };
     this.calls.set(call.peer, entry);
     call.on('stream', (stream) => this._play(entry, stream));
     const end = () => { if (this.calls.get(call.peer) === entry) this._close(call.peer); };
@@ -155,7 +165,11 @@ export class Voice {
     if (!peer || !peer.open || !this.getAudio()) return;
     const wanted = new Set();
     for (const p of this.getPlayers().values()) if (p.peerId) wanted.add(p.peerId);
-    for (const id of [...this.calls.keys()]) if (!wanted.has(id)) this._close(id);
+    for (const id of [...this.calls.keys()]) {
+      const e = this.calls.get(id);
+      const unanswered = !e.source && performance.now() - e.since > ANSWER_TIMEOUT;
+      if (!wanted.has(id) || unanswered) this._close(id);
+    }
     for (const id of wanted) {
       // Only one side of each pair places the call.
       if (this.calls.has(id) || !(peer.id < id)) continue;

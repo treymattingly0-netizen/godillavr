@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261221.2154';
+import { Avatar } from './avatar.js?v=261221.2317.5eec';
+import { MAX_PLAYERS, validPose } from './net.js?v=261221.2317.5eec';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -9,7 +10,7 @@ import { Avatar } from './avatar.js?v=261221.2154';
 //      leftCurl(3), rightCurl(3)]                                                // 25-30
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching
 // (Older 17-number packets are still accepted.)
-const LEN = 31, OLD_LEN = 17;
+const LEN = 31;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -45,12 +46,15 @@ class RemotePlayer {
     };
     this.lastSeen = performance.now();
     this.fresh = true;
+    this.seq = -Infinity;
     this._euler = new THREE.Euler();
   }
 
   receive(msg) {
     const d = msg.d;
-    if (!Array.isArray(d) || (d.length !== LEN && d.length !== OLD_LEN) || !d.every(Number.isFinite)) return;
+    if (!validPose(d)) return;
+    // The channel is unordered: ignore an update that arrives after a newer one.
+    if (Number.isFinite(msg.q)) { if (msg.q <= this.seq) return; this.seq = msg.q; }
     this.lastSeen = performance.now();
     const t = this.target;
     t.headPos.fromArray(d, 0);
@@ -98,7 +102,7 @@ class RemotePlayer {
       s.hands[i].quat?.slerp(t.handQuats[i], k);
     }
     s.headYaw = this._euler.setFromQuaternion(s.headQuat, 'YXZ').y;
-    this.avatar.update(s, { showHead: true, dt });
+    this.avatar.update(s, true, dt);
   }
 }
 
@@ -112,6 +116,7 @@ export class RemotePlayers {
   receive(peerId, msg) {
     const key = typeof msg.u === 'string' && /^[a-z0-9]{1,16}$/.test(msg.u) ? msg.u : peerId;
     let p = this.players.get(key);
+    if (!p && (this.players.size >= MAX_PLAYERS * 2 || !validPose(msg.d))) return;
     if (!p) { p = new RemotePlayer(this.scene, msg); this.players.set(key, p); }
     p.peerId = peerId;
     p.receive(msg);

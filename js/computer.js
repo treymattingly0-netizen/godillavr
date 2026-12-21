@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261221.2154';
-import { MAX_PLAYERS } from './net.js?v=261221.2154';
+import { CONFIG } from './config.js?v=261221.2317.5eec';
+import { MAX_PLAYERS } from './net.js?v=261221.2317.5eec';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -29,25 +29,72 @@ function keyLayout() {
   return keys;
 }
 
-function labelTexture(text, accent) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = accent ? '#3a6ea5' : '#2a2a2e';
-  g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#fff';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `bold ${text.length > 2 ? 17 : 34}px system-ui, sans-serif`;
-  g.fillText(text, 32, 34, 60);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+// The whole keyboard is one mesh (one draw call instead of six per key), with every key's label
+// in one texture. Each key has two tiles there: normal, and lit up while pressed.
+const TILE = 64, COLS = 16, ROWS = 8;
+class KeyboardMesh {
+  constructor(keys, ox, oz) {
+    const c = document.createElement('canvas');
+    c.width = COLS * TILE; c.height = ROWS * TILE;
+    const g = c.getContext('2d');
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    keys.forEach((k, i) => {
+      const accent = k.label.length > 1;
+      for (let lit = 0; lit < 2; lit++) {
+        const n = i * 2 + lit, x = (n % COLS) * TILE, y = Math.floor(n / COLS) * TILE;
+        g.fillStyle = accent ? '#3a6ea5' : '#2a2a2e';
+        g.fillRect(x, y, TILE, TILE);
+        g.fillStyle = '#fff';
+        g.font = `bold ${k.label.length > 2 ? 17 : 34}px system-ui, sans-serif`;
+        g.fillText(k.label, x + 32, y + 34, 60);
+        if (lit) { g.fillStyle = 'rgba(130,220,130,0.4)'; g.fillRect(x, y, TILE, TILE); }
+      }
+    });
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+
+    const box = this.box = new THREE.BoxGeometry(KEY, 0.02, KEY);
+    const V = this.V = box.attributes.position.count, N = keys.length;
+    const pos = new Float32Array(N * V * 3), nor = new Float32Array(N * V * 3), index = [];
+    keys.forEach((k, i) => {
+      for (let v = 0; v < V; v++) {
+        const o = (i * V + v) * 3;
+        pos[o] = box.attributes.position.getX(v) + ox + k.x;
+        pos[o + 2] = box.attributes.position.getZ(v) + oz + k.z;
+      }
+      nor.set(box.attributes.normal.array, i * V * 3);
+      for (const j of box.index.array) index.push(i * V + j);
+    });
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    this.geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(N * V * 2), 2));
+    this.geo.setIndex(index);
+    for (let i = 0; i < N; i++) this.setDown(i, false);
+    this.geo.computeBoundingSphere();
+    this.mesh = new THREE.Mesh(this.geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
+  }
+
+  setDown(i, down) {
+    const { position, uv } = this.geo.attributes, V = this.V, src = this.box.attributes;
+    const n = i * 2 + (down ? 1 : 0), col = n % COLS, row = Math.floor(n / COLS);
+    const y = DESK_TOP + (down ? -0.005 : 0.01);
+    for (let v = 0; v < V; v++) {
+      // Vertices 8-11 are the top face: the label. The sides are a plain corner of the tile.
+      const top = v >= 8 && v < 12;
+      const u = top ? src.uv.getX(v) : 0.06, w = top ? src.uv.getY(v) : 0.94;
+      uv.setXY(i * V + v, (col + u) / COLS, 1 - (row + 1 - w) / ROWS);
+      position.setY(i * V + v, src.position.getY(v) + y);
+    }
+    position.needsUpdate = uv.needsUpdate = true;
+  }
 }
 
 export class Computer {
   // origin: [x, z] of the keyboard center on the ground.
   // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode},
-  //        joinRoom(code), setName(name), setColor(hex), setVoice(on), setTurnMode(mode), onKey(handIndex) }
+  //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setTurnMode(mode), onKey(handIndex) }
   constructor(scene, world, origin, api) {
     this.api = api;
     this.page = 0;
@@ -90,24 +137,23 @@ export class Computer {
     scene.add(screen);
 
     // Keys: visual only; a hand pressing down on one triggers it.
-    this.keys = keyLayout().map((k) => {
-      const accent = k.label.length > 1;
-      const geo = new THREE.BoxGeometry(KEY, 0.02, KEY);
-      const side = new THREE.MeshStandardMaterial({ color: accent ? 0x2c5482 : 0x202024, roughness: 0.5 });
-      const top = new THREE.MeshStandardMaterial({ map: labelTexture(k.label, accent), roughness: 0.5, emissive: 0x000000 });
-      const mesh = new THREE.Mesh(geo, [side, side, top, side, side, side]);
-      mesh.position.set(ox + k.x, DESK_TOP + 0.01, oz + k.z);
-      mesh.castShadow = true;
-      scene.add(mesh);
-      return { ...k, mesh, top, wx: ox + k.x, wz: oz + k.z, pressedT: 0 };
-    });
+    this.keys = keyLayout().map((k) => ({ ...k, wx: ox + k.x, wz: oz + k.z, pressedT: -1, down: false }));
+    this.keyboard = new KeyboardMesh(this.keys, ox, oz);
+    scene.add(this.keyboard.mesh);
+    this._infoT = 0;
+    this._messageT = 0;
   }
 
   // Which key a hand at `p` is over (by footprint), or null.
   _keyUnder(p) {
     const half = KEY / 2 + CONFIG.handRadius * 0.3;
-    for (const k of this.keys) if (Math.abs(p.x - k.wx) < half && Math.abs(p.z - k.wz) < half) return k;
-    return null;
+    let best = null, bestD = Infinity;
+    for (const k of this.keys) {
+      const dx = Math.abs(p.x - k.wx), dz = Math.abs(p.z - k.wz);
+      // Between two keys, the closer one wins.
+      if (dx < half && dz < half && dx * dx + dz * dz < bestD) { best = k; bestD = dx * dx + dz * dz; }
+    }
+    return best;
   }
 
   update(dt, player) {
@@ -130,12 +176,17 @@ export class Computer {
         }
       }
     }
-    for (const k of this.keys) {
-      const down = now - k.pressedT < 0.15;
-      k.mesh.position.y = DESK_TOP + (down ? -0.005 : 0.01);
-      k.top.emissive.setHex(down ? 0x335533 : 0x000000);
+    for (let i = 0; i < this.keys.length; i++) {
+      const k = this.keys[i], down = now - k.pressedT < 0.15;
+      if (down !== k.down) { k.down = down; this.keyboard.setDown(i, down); }
     }
 
+    // Look for changes 10 times a second (that's plenty, and it isn't free), or after a key press.
+    this._infoT -= dt;
+    if (this._infoT > 0 && !this.dirty) return;
+    this._infoT = 0.1;
+    if (this.message && this.message !== this._shown) { this._shown = this.message; this._messageT = now; }
+    if (this.message && now - this._messageT > 4) { this.message = this._shown = ''; this.dirty = true; }
     const info = this.api.getInfo();
     const key = JSON.stringify(info);
     if (key !== this._statusKey) { this._statusKey = key; this.dirty = true; }
@@ -149,8 +200,8 @@ export class Computer {
     if (PAGES[this.page] === 'ROOM') this.roomBuf = '';
     if (PAGES[this.page] === 'NAME') this.nameBuf = info.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX_TEXT);
     if (PAGES[this.page] === 'COLOR') {
-      const c = new THREE.Color(info.color);
-      this.rgb = [c.r, c.g, c.b].map((v) => Math.round(v * 9));
+      // From the hex digits: THREE.Color would give linear light values, not what was picked.
+      this.rgb = [1, 3, 5].map((i) => Math.round((parseInt(info.color.slice(i, i + 2), 16) / 255) * 9) || 0);
     }
   }
 
@@ -179,7 +230,9 @@ export class Computer {
     } else if (page === 'SETTINGS') {
       const info = this.api.getInfo();
       if (label === 'OPT 1') this.api.setVoice(!info.voiceOn);
-      else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
+      else if (label === 'OPT 3') {
+        if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first (OPT 1)';
+      } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     }
   }
 
@@ -245,18 +298,19 @@ export class Computer {
       g.fillStyle = info.color; g.beginPath(); g.roundRect(x + 610, 190, 90, 150, 14); g.fill();
     } else if (page === 'SETTINGS') {
       line('SETTINGS', 115, 34, '#ffd166', true);
-      line(`OPT 1   Voice chat: ${info.voiceOn ? 'ON' : 'OFF'}`, 180, 32, '#ffffff', true);
-      line(info.voiceOn ? `Your mic: ${info.mic}` : 'You won\'t hear others or be heard', 220, 24, '#9fb3c8');
-      line(`OPT 2   Turning: ${info.turnMode.toUpperCase()}`, 290, 32, '#ffffff', true);
-      line('Snap / smooth use the right stick', 330, 24, '#9fb3c8');
-      line('Click a thumbstick in to mute your mic', 380, 24, '#9fb3c8');
+      line(`OPT 1   Voice chat: ${info.voiceOn ? 'ON' : 'OFF'}`, 172, 32, '#ffffff', true);
+      line(info.voiceOn ? 'Hear others, and be heard' : 'You won\'t hear others or be heard', 210, 24, '#9fb3c8');
+      line(`OPT 2   Turning: ${info.turnMode.toUpperCase()}`, 260, 32, '#ffffff', true);
+      line('Snap / smooth use the right stick', 298, 24, '#9fb3c8');
+      line(`OPT 3   Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 348, 32, '#ffffff', true);
+      line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Clicking a thumbstick in also mutes / unmutes', 386, 24, '#9fb3c8');
     }
-    if (this.message) line(this.message, 420, 28, '#7dff9a', true);
+    if (this.message) line(this.message, 440, 28, '#7dff9a', true);
 
     // Status bar
     g.fillStyle = '#1c2a3b'; g.fillRect(0, H - 92, W, 92);
     g.fillStyle = '#ffd166'; g.font = 'bold 24px system-ui, sans-serif';
-    g.fillText(`ROOM ${info.room.toUpperCase()}`, 24, H - 66);
+    g.fillText(`ROOM ${info.room.toUpperCase()}`, 24, H - 66, 220);
     g.fillStyle = '#dbe6f3'; g.font = '22px system-ui, sans-serif';
     g.fillText(info.status, 260, H - 66, W - 290);
     g.fillText(`Players (${info.names.length}/${MAX_PLAYERS}): ${info.names.join(', ')}`, 24, H - 28, W - 160);
