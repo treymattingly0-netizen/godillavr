@@ -1,0 +1,7 @@
+{
+  "name": "godillavr-tests",
+  "private": true,
+  "description": "Headless browser tests for Godilla VR. Playwright + Chromium must be available (npm i playwright && npx playwright install chromium on a normal machine).",
+  "scripts": { "test": "bash run-all.sh" },
+  "devDependencies": { "iwer": "2.9.2", "peer": "^1.0.2" }
+}
