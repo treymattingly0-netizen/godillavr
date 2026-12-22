@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0557.242f';
-import { MAX_PLAYERS } from './net.js?v=261222.0557.242f';
+import { CONFIG } from './config.js?v=261222.0609.945a';
+import { MAX_PLAYERS } from './net.js?v=261222.0609.945a';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -25,7 +25,8 @@ function keyLayout() {
   const fx = 0.5, fx2 = 0.62;
   keys.push({ label: '▲', x: fx, z: -0.15 }, { label: '▼', x: fx, z: -0.05 },
     { label: 'ENTER', x: fx, z: 0.05 }, { label: 'DEL', x: fx, z: 0.15 },
-    { label: 'OPT 1', x: fx2, z: -0.15 }, { label: 'OPT 2', x: fx2, z: -0.05 }, { label: 'OPT 3', x: fx2, z: 0.05 });
+    { label: 'OPT 1', x: fx2, z: -0.15 }, { label: 'OPT 2', x: fx2, z: -0.05 }, { label: 'OPT 3', x: fx2, z: 0.05 },
+    { label: 'OPT 4', x: fx2, z: 0.15 });
   return keys;
 }
 
@@ -93,8 +94,8 @@ class KeyboardMesh {
 
 export class Computer {
   // origin: [x, z] of the keyboard center on the ground.
-  // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode, purpleDays},
-  //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setTurnMode(mode), onKey(handIndex) }
+  // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode, purpleDays, powersOn},
+  //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setPowers(on), setTurnMode(mode), onKey(handIndex) }
   constructor(scene, world, origin, api) {
     this.api = api;
     this.page = 0;
@@ -230,7 +231,9 @@ export class Computer {
     } else if (page === 'SETTINGS') {
       const info = this.api.getInfo();
       if (label === 'OPT 1') this.api.setVoice(!info.voiceOn);
-      else if (label === 'OPT 3') {
+      else if (label === 'OPT 4') {
+        if (info.purpleDays) this.api.setPowers(!info.powersOn); else this.message = 'The powers event is over';
+      } else if (label === 'OPT 3') {
         if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first (OPT 1)';
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     }
@@ -278,7 +281,7 @@ export class Computer {
       line('ENTER  join    DEL  erase', 350, 26, '#9fb3c8');
       if (info.purpleDays && !this.message) {
         line(`BLUE, RED + HOLLOW PURPLE: ${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left!`, 408, 28, '#c77dff', true);
-        line('Hold a trigger, then punch: left BLUE pulls, right RED blasts. Both together: PURPLE!', 446, 24, '#c77dff');
+        line(info.powersOn ? 'Hold a grip to charge, press the trigger to fire. More in SETTINGS.' : 'Off for you: switch them on in SETTINGS with OPT 4', 446, 24, '#c77dff');
       }
     } else if (page === 'NAME') {
       line('YOUR NAME', 115, 34, '#ffd166', true);
@@ -302,14 +305,18 @@ export class Computer {
       g.fillStyle = info.color; g.beginPath(); g.roundRect(x + 610, 190, 90, 150, 14); g.fill();
     } else if (page === 'SETTINGS') {
       line('SETTINGS', 115, 34, '#ffd166', true);
-      line(`OPT 1   Voice chat: ${info.voiceOn ? 'ON' : 'OFF'}`, 172, 32, '#ffffff', true);
-      line(info.voiceOn ? 'Hear others, and be heard' : 'You won\'t hear others or be heard', 210, 24, '#9fb3c8');
-      line(`OPT 2   Turning: ${info.turnMode.toUpperCase()}`, 260, 32, '#ffffff', true);
-      line('Snap / smooth use the right stick', 298, 24, '#9fb3c8');
-      line(`OPT 3   Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 348, 32, '#ffffff', true);
-      line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Clicking a thumbstick in also mutes / unmutes', 386, 24, '#9fb3c8');
+      const opt = (n, text, y) => line(`OPT ${n}   ${text}`, y, 29, '#ffffff', true);
+      opt(1, `Voice chat: ${info.voiceOn ? 'ON' : 'OFF'}`, 160);
+      line(info.voiceOn ? 'Hear others, and be heard' : 'You won\'t hear others or be heard', 193, 22, '#9fb3c8');
+      opt(2, `Turning: ${info.turnMode.toUpperCase()}`, 235);
+      line('Snap / smooth use the right stick', 268, 22, '#9fb3c8');
+      opt(3, `Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 310);
+      line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Clicking a thumbstick in also mutes / unmutes', 343, 22, '#9fb3c8');
+      opt(4, `Powers: ${!info.purpleDays ? 'EVENT OVER' : info.powersOn ? 'ON' : 'OFF'}`, 385);
+      line('Hold grip to charge, trigger to fire. Left BLUE, right RED.', 418, 22, '#c77dff');
+      if (!this.message) line('PURPLE: charge both, hands together, press both triggers', 448, 22, '#c77dff');
     }
-    if (this.message) line(this.message, 440, 28, '#7dff9a', true);
+    if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 
     // Status bar
     g.fillStyle = '#1c2a3b'; g.fillRect(0, H - 92, W, 92);

@@ -12,7 +12,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=purple');
     await p.fill('#name', name); await p.press('#name', 'Enter');
-    await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; }); // (also works once the event is over)
+    await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; window.__game.purple.enabled = true; }); // (also works once the event is over)
     return p;
   };
   const until = (p, f, ms = 25000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);

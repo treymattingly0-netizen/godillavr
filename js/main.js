@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0557.242f';
-import { World } from './world.js?v=261222.0557.242f';
-import { Player } from './player.js?v=261222.0557.242f';
-import { Avatar } from './avatar.js?v=261222.0557.242f';
-import { DesktopSim } from './desktop.js?v=261222.0557.242f';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.0557.242f';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.0557.242f';
-import { Voice } from './voice.js?v=261222.0557.242f';
-import { Computer } from './computer.js?v=261222.0557.242f';
-import { HollowPurple } from './purple.js?v=261222.0557.242f';
-import { tickFx } from './orbfx.js?v=261222.0557.242f';
-import { XRInput } from './xrinput.js?v=261222.0557.242f';
-import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261222.0557.242f';
+import { CONFIG } from './config.js?v=261222.0609.945a';
+import { World } from './world.js?v=261222.0609.945a';
+import { Player } from './player.js?v=261222.0609.945a';
+import { Avatar } from './avatar.js?v=261222.0609.945a';
+import { DesktopSim } from './desktop.js?v=261222.0609.945a';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.0609.945a';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.0609.945a';
+import { Voice } from './voice.js?v=261222.0609.945a';
+import { Computer } from './computer.js?v=261222.0609.945a';
+import { HollowPurple } from './purple.js?v=261222.0609.945a';
+import { tickFx } from './orbfx.js?v=261222.0609.945a';
+import { XRInput } from './xrinput.js?v=261222.0609.945a';
+import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261222.0609.945a';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -168,12 +168,14 @@ const computer = new Computer(scene, world, [0, -3], {
     voiceOn: voice.enabled,
     turnMode: settings.turnMode,
     purpleDays: purple.daysLeft,
+    powersOn: purple.enabled,
   }),
   joinRoom: (code) => { ui.room.value = code; joinRoom(); },
   setName: (name) => { ui.name.value = name; store.set('name', name); },
   setColor: (hex) => { ui.color.value = hex; avatar.setColor(hex); store.set('color', hex); },
   setVoice: async (on) => { unlockAudio(); store.set('vc', on ? '1' : '0'); await voice.setEnabled(on); updateMicUi(); },
   toggleMic,
+  setPowers: (on) => { purple.enabled = on; store.set('powers', on ? '1' : '0'); },
   setTurnMode: (mode) => { settings.turnMode = mode; store.set('turn', mode); },
   onKey: (hand) => {
     keyClick();
@@ -195,6 +197,7 @@ const purple = new HollowPurple(scene, world, player, remotes, {
   send: (k, o, v) => net.sendShot(k, o, v),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 });
+purple.enabled = store.get('powers', '0') === '1'; // off until you switch it on
 net.onShot = (k, o, v, id) => purple.receive(k, o, v, id);
 document.getElementById('purple').hidden = !purple.active;
 

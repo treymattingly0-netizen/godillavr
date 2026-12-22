@@ -41,27 +41,32 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.evaluate(() => { __xr.controllers.left.position.set(-0.2, 0.9, -0.35); __xr.controllers.right.position.set(0.2, 0.9, -0.35); });
   await p.waitForTimeout(600);
   await p.screenshot({ path: S + 'out/vr_smoke.png' });
-  // Hollow Purple with real controllers: hold triggers, hands together, push.
+  // The powers with real controllers: grip charges, trigger fires.
   const hands = (x, z) => p.evaluate(([x, z]) => { __xr.controllers.left.position.set(-x, 1.1, z); __xr.controllers.right.position.set(x, 1.1, z); }, [x, z]);
-  await p.evaluate(() => { __game.purple.until = Date.now() + 1e6; for (const c of ['left', 'right']) { __xr.controllers[c].updateButtonValue('trigger', 1); __xr.controllers[c].updateButtonValue('squeeze', 0); } });
-  await hands(0.3, -0.25);
+  const set = async (what, l, r) => { await p.evaluate(([w, l, r]) => { __xr.controllers.left.updateButtonValue(w, l); __xr.controllers.right.updateButtonValue(w, r); }, [what, l, r]); await p.waitForTimeout(400); };
   const until = (f) => p.waitForFunction(f, null, { timeout: 20000 }).then(() => true, () => false);
-  const charged = await until(() => __game.purple.charge.every((c) => c === 1));
-  await p.waitForTimeout(500);
-  check('triggers charge both orbs, which wait until the hands meet', charged && await p.evaluate(() => __game.purple.merged === 0));
-  await hands(0.08, -0.25);
+  const fired = () => p.evaluate(() => __game.purple.cooldown.map((c) => c > 0).join());
+  await p.evaluate(() => { __game.purple.until = Date.now() + 1e6; });
+  await set('trigger', 0, 0); await hands(0.3, -0.25);
+  await set('squeeze', 1, 1); await p.waitForTimeout(1500);
+  check('powers are off until switched on', await p.evaluate(() => !__game.purple.enabled && __game.purple.charge.join() === '0,0'));
+  await p.evaluate(() => { __game.purple.enabled = true; });
+  const full = () => until(() => __game.purple.charge.every((c) => c === 1));
+  check('grips charge both orbs', await full());
+  await hands(0.3, -0.6); await p.waitForTimeout(400);
+  check('nothing fires without a trigger', await fired() === 'false,false,false');
+  await set('trigger', 0, 1);
+  check('the right trigger fires only Red', await fired() === 'false,true,false', await fired());
+  await set('trigger', 1, 0);
+  check('the left trigger fires only Blue', await fired() === 'true,true,false', await fired());
+  await set('trigger', 0, 0);
+  await p.evaluate(() => { __game.purple.cooldown = [0, 0, 0]; }); await full();
+  await hands(0.08, -0.4);
   check('hands together merge them', await until(() => __game.purple.merged === 1));
-  await p.waitForTimeout(500);
-  check('it does not fire by itself', await p.evaluate(() => __game.purple.merged === 1 && !__game.purple.shots.length));
-  await hands(0.08, -0.6);
-  check('pushing forward fires', await until(() => __game.purple.shots.length === 1));
-  // One hand: punch with the right for Red
-  await p.evaluate(() => { __game.purple.cooldown = [0, 0, 0]; __xr.controllers.left.updateButtonValue('trigger', 0); });
-  await hands(0.3, -0.25);
-  await until(() => __game.purple.charge[1] === 1 && __game.purple.charge[0] === 0); await p.waitForTimeout(700);
-  const early = await p.evaluate(() => __game.purple.cooldown[1]);
-  await p.evaluate(() => __xr.controllers.right.position.set(0.3, 1.1, -0.65));
-  check('punching one hand fires just that orb', early === 0 && await until(() => __game.purple.cooldown[1] > 0 && __game.purple.cooldown[0] === 0));
+  await set('trigger', 1, 0);
+  check('one trigger does not fire Purple', await fired() === 'false,false,false' && await p.evaluate(() => __game.purple.merged === 1));
+  await set('trigger', 1, 1);
+  check('both triggers fire Purple', await p.evaluate(() => __game.purple.cooldown[2] > 0 && __game.purple.shots.some((s) => s.kind === 2)));
 
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});

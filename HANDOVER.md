@@ -38,7 +38,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Room: type a code and press Enter.
   - Color: OPT 1, 2 and 3 pick the R, G or B channel.
   - Name.
-  - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute.
+  - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute, OPT 4 powers on/off.
   - The status bar shows the room, connection status, players (n/10) and the build version.
 - **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
@@ -103,8 +103,8 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts, Purple throws, cooldown, end date | 15/15 |
-| `comptest.js` | The in-world computer, driven by pressing keys with the hands | 18/18 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers with controllers | 14/14 |
+| `comptest.js` | The in-world computer, driven by pressing keys with the hands | 19/19 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers with controllers | 17/17 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -127,7 +127,7 @@ Test notes:
 - **Avatar:** the owner's own block model (they sent a picture): faceted barrel body, floating head, thick two-part arms, blocky jointed hands, with the fur, face and chest textures painted on. It's built in code from `barrel()` in `avatar.js`. No spikes. Don't copy Gorilla Tag's actual art or assets.
 - **Removed features:** the ender pearl and the portal gun were added and later removed at the owner's request. Don't bring them back.
 - **Room cap:** 10 players.
-- **Blue, Red and Hollow Purple are limited-time powers.** They end by themselves at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring them back, set a later date. Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple throws whoever it touches. None of them affect the shooter.
+- **Blue, Red and Hollow Purple are limited-time powers.** They end by themselves at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring them back, set a later date. Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple throws whoever it touches. None of them affect the shooter. Grip charges, trigger fires, both triggers at once fire Purple. Using them is switched on per player (OPT 4 on the SETTINGS page) and is off by default; players with it off can still be hit.
 
 ## Known weaknesses and ideas
 

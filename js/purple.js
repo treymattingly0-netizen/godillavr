@@ -1,15 +1,17 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0557.242f';
-import { orbSound, OrbHum } from './sfx.js?v=261222.0557.242f';
-import { Orb, Burst, BLUE, RED, PURPLE } from './orbfx.js?v=261222.0557.242f';
+import { CONFIG } from './config.js?v=261222.0609.945a';
+import { orbSound, OrbHum } from './sfx.js?v=261222.0609.945a';
+import { Orb, Burst, BLUE, RED, PURPLE } from './orbfx.js?v=261222.0609.945a';
 
 // Limited-time powers (they switch themselves off at CONFIG.purple.until):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
 //   Red (right hand)    explodes on the first thing it meets and blasts everyone away
 //   Hollow Purple       both merged: goes through everything and throws whoever it touches
 //
-// Hold a trigger to charge an orb on that hand, then punch it forward to fire. With both charged,
-// bring your hands together to merge them, and push. None of them affect the player who fires.
+// Hold a grip to charge an orb on that hand, then press that hand's trigger to fire. With both
+// charged, bring your hands together to merge them, and press both triggers at the same time.
+// None of them affect the player who fires. You can only use them after switching them on (the
+// SETTINGS page of the computer); being hit by someone else's doesn't depend on that.
 //
 // Everyone sees the orbs on your hands (three bits in the pose flags, see ORB_*) and the shots
 // (one message each, see Net.sendShot). Every player then works out the same flight, and checks
@@ -18,22 +20,20 @@ import { Orb, Burst, BLUE, RED, PURPLE } from './orbfx.js?v=261222.0557.242f';
 export const ORB_LEFT = 16, ORB_RIGHT = 32, ORB_MERGED = 64;
 const SPEC = [CONFIG.purple.blue, CONFIG.purple.red, CONFIG.purple.purple];
 const SIZES = [0.17, 0.17, 0.32];
-// Running swings your hands forward too. Only a hand that has been off the ground this long can fire.
-const FREE_TIME = 0.5;
 
 export class HollowPurple {
   // api: { send(kind, origin, dir), pulse(hand, strength, ms) }
   constructor(scene, world, player, remotes, api) {
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
     this.until = Date.parse(CONFIG.purple.until);
+    this.enabled = false;  // switched on by the player?
     this.charge = [0, 0];
     this.merged = 0;       // 0 = not merged, up to 1 = ready to fire
     this.cooldown = [0, 0, 0];
     this.shots = [];       // { kind, orb, hum, origin, dir, start, dist, owner, hit, stopped }
     this.bursts = [];
     this.orbs = new Map(); // player (or 'me') -> { orbs, hums, level }
-    this._free = [0, 0]; this._push = [0, 0, 0];
-    this._last = [new THREE.Vector3(), new THREE.Vector3()];
+    this._trigger = [false, false]; // held down?
     this._mid = new THREE.Vector3(); this._look = new THREE.Vector3();
     this._pos = new THREE.Vector3(); this._ghost = new THREE.Vector3(); this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
     this._pulseT = 0;
@@ -56,18 +56,16 @@ export class HollowPurple {
     for (let k = 0; k < 3; k++) this.cooldown[k] = Math.max(0, this.cooldown[k] - dt);
     this._look.set(0, 0, -1).applyQuaternion(p.headQuat);
     const full = [this.charge[0] === 1, this.charge[1] === 1];
-    const wasMerged = this.merged, released = [false, false];
+    const wasMerged = this.merged, released = [false, false], pressed = [false, false];
     for (let i = 0; i < 2; i++) {
-      const h = hands[i], held = this.active && this.cooldown[i] === 0 && h.tracked && h.curl[0] > 0.8;
-      released[i] = full[i] && h.tracked && h.curl[0] <= 0.8;
+      const h = hands[i], held = this.enabled && this.active && this.cooldown[i] === 0 && h.tracked && h.curl[1] > 0.7;
+      released[i] = full[i] && h.tracked && h.curl[1] <= 0.7;
       this.charge[i] = held ? Math.min(1, this.charge[i] + dt / C.chargeTime) : 0;
       if (this.charge[i] === 1 && !full[i]) { orbSound('ready', i, this._handOrb(i)); this.api.pulse(i, 0.7, 60); }
-      // How fast this hand moves away from the head, the way you're looking.
-      this._free[i] = h.touching ? 0 : this._free[i] + dt;
-      const rel = this._v.subVectors(h.pos, p.headPos);
-      const speed = this._w.subVectors(rel, this._last[i]).dot(this._look) / Math.max(dt, 1e-3);
-      this._last[i].copy(rel);
-      this._push[i] = full[i] ? this._push[i] + (speed - this._push[i]) * 0.5 : 0;
+      // Down past 60%, up again below 40%: only a fresh press fires, never one that was held all along.
+      const down = h.curl[0] > (this._trigger[i] ? 0.4 : 0.6);
+      pressed[i] = down && !this._trigger[i];
+      this._trigger[i] = down;
     }
 
     const both = this.charge[0] === 1 && this.charge[1] === 1 && this.cooldown[PURPLE] === 0;
@@ -77,16 +75,15 @@ export class HollowPurple {
     else this.merged = 0;
     if (this.merged === 1 && wasMerged < 1) orbSound('ready', PURPLE, this._mid);
 
-    // On a computer there's no punching: letting go of the key fires.
-    if (desktop && this.active && (released[0] || released[1])) {
+    // On a computer there's no trigger: letting go of the key fires.
+    if (desktop && this.enabled && this.active && (released[0] || released[1])) {
       if (wasMerged === 1) this._fire(PURPLE);
       else if (wasMerged === 0) for (let i = 0; i < 2; i++) if (released[i]) this._fire(i);
     } else if (!desktop) {
-      const free = this._free.map((t) => t > FREE_TIME);
       if (wasMerged === 1 && this.merged === 1) {
-        if (free[0] && free[1] && (this._push[0] + this._push[1]) / 2 > C.pushSpeed) this._fire(PURPLE);
+        if (this._trigger[0] && this._trigger[1] && (pressed[0] || pressed[1])) this._fire(PURPLE);
       } else if (this.merged === 0 && wasMerged === 0) {
-        for (let i = 0; i < 2; i++) if (this.charge[i] === 1 && full[i] && free[i] && this._push[i] > C.pushSpeed) this._fire(i);
+        for (let i = 0; i < 2; i++) if (pressed[i] && full[i] && this.charge[i] === 1) this._fire(i);
       }
     }
 
@@ -106,7 +103,7 @@ export class HollowPurple {
     dir.normalize();
     this.cooldown[kind] = SPEC[kind].cooldown;
     for (let i = 0; i < 2; i++) if (kind === PURPLE || kind === i) {
-      this.charge[i] = 0; this._push[i] = 0;
+      this.charge[i] = 0;
       if (kind === PURPLE) this.cooldown[i] = Math.max(this.cooldown[i], 2);
       this.api.pulse(i, 1, kind === PURPLE ? 300 : 150);
     }

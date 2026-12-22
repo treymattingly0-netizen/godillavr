@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.0557.242f', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.0609.945a', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -37,10 +37,9 @@ export const CONFIG = {
   // Blue, Red and Hollow Purple (js/purple.js), limited-time powers.
   purple: {
     until: '2026-12-30T08:00:00Z', // they switch off then (set a later date to bring them back)
-    chargeTime: 0.7,        // seconds holding a trigger to fill a blue / red orb
+    chargeTime: 0.7,        // seconds holding a grip to fill a blue / red orb
     mergeDistance: 0.28,    // bring your hands this close to merge them
     mergeTime: 0.8,         // seconds until the purple orb is ready
-    pushSpeed: 1.3,         // push your hands forward this fast to fire
     // speed m/s, radius of the ball, cooldown and flight time in seconds
     blue: { speed: 9, radius: 0.45, cooldown: 5, fly: 1.0, hold: 2.2, reach: 7, pull: 7 },  // stops after `fly`, pulls for `hold`
     red: { speed: 22, radius: 0.32, cooldown: 5, fly: 1.6, reach: 5, push: 10, up: 6 },     // explodes on the first thing it meets

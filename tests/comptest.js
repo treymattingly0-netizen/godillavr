@@ -84,14 +84,18 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const mic = []; for (let i = 0; i < 3; i++) { await tap('OPT 3'); mic.push(await p.evaluate(() => window.__game.voice.micState)); }
   check('OPT 3 turns the mic on, then mutes and unmutes', mic.join() === 'on,muted,on', mic.join());
   await p.evaluate(() => { window.__game.voice.enabled = false; });
+  const powers = [await p.evaluate(() => { window.__game.purple.until = Date.now() + 1e7; return window.__game.purple.enabled; })];
+  await tap('OPT 4'); powers.push(await p.evaluate(() => window.__game.purple.enabled));
+  check('powers start off, and OPT 4 switches them on', powers.join() === 'false,true', powers.join());
+  await p.waitForTimeout(500);
   await saveScreen(__dirname + '/out/comp_settings.png');
   await tap('▼');
   check('▼ wraps back to ROOM', (await st()).page === 0);
 
   // Persistence
   await p.reload(); await p.waitForTimeout(1500);
-  const saved = await p.evaluate(() => [document.getElementById('name').value, document.getElementById('color').value, window.__game.voice.enabled, window.__game.settings.turnMode]);
-  check('name, color, voice and turn settings are remembered', saved[0] === 'KONG7' && saved[1] === '#ff0055' && saved[2] === !vc0 && saved[3] === 'snap', JSON.stringify(saved));
+  const saved = await p.evaluate(() => [document.getElementById('name').value, document.getElementById('color').value, window.__game.voice.enabled, window.__game.settings.turnMode, window.__game.purple.enabled]);
+  check('name, color, voice, turn and powers settings are remembered', saved[0] === 'KONG7' && saved[1] === '#ff0055' && saved[2] === !vc0 && saved[3] === 'snap' && saved[4] === true, JSON.stringify(saved));
 
   // Smooth turn keeps physics consistent
   const turnOk = await p.evaluate(() => { const g = window.__game; const v = g.player.headPos.clone(); for (let i = 0; i < 90; i++) g.player.turn(0.02); return g.player.headPos.distanceTo(v) < 0.001 && Number.isFinite(g.rig.position.x); });

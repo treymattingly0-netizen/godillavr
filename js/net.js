@@ -17,7 +17,7 @@
 //   either way       { t:'p', k, o:[x,y,z], v:[x,y,z], id? }   someone fired (k: 0 blue, 1 red, 2 purple);
 //                    the host passes it on and fills in who
 
-import { CONFIG } from './config.js?v=261222.0557.242f';
+import { CONFIG } from './config.js?v=261222.0609.945a';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
