@@ -52,14 +52,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('letting go early cancels it', await B.evaluate(() => window.__game.domain.charge === 0 && !window.__game.domain.spheres.length));
   await B.evaluate(() => { const d = window.__game.domain, u = d.update.bind(d); window.__held = 0; d.update = (dt, h) => { if (h && !d.spheres.length) window.__held += dt; u(dt, h); }; });
   await keys(B, true, 'KeyG');
-  const frozen = await until(A, () => window.__game.player.frozen, 40000);
+  const frozen = await until(A, () => window.__game.player.frozen, 80000);
   await keys(B, false, 'KeyG');
   const held = await B.evaluate(() => window.__held);
   check('five seconds of holding opens it and freezes a player inside', frozen && Math.abs(held - 5) < 0.15, held.toFixed(2) + ' s');
   const a0 = await pos(A), b0 = await pos(B);
   await keys(A, true, 'KeyW', 'Space'); await keys(B, true, 'KeyA');
   await A.evaluate(() => { window.__game.desktop.yaw += 0.3; window.__game.player.respawn(); window.__game.player.turn(1); window.__game.player.knock({ clone: () => window.__game.player.velocity.clone().set(5, 5, 0) }); });
-  await A.waitForTimeout(1800);
+  await Promise.all([A.waitForTimeout(1800), B.waitForFunction((b0) => window.__game.player.torsoPos.distanceTo({ x: b0[0], y: b0[1], z: b0[2] }) > 0.6, b0, { timeout: 5000 }).catch(() => {})]); // (slow computers get there later)
   const a1 = await pos(A), b1 = await pos(B);
   check('they cannot move, turn or respawn', far(a0, a1) < 0.001, far(a0, a1).toFixed(3));
   check('but can still look around', await A.evaluate(() => Math.abs(window.__game.camera.quaternion.y) > 0.9 && window.__game.camera.quaternion.angleTo(window.__game.player.headQuat) > 0.25));

@@ -88,7 +88,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const a = (v) => p.evaluate((v) => __xr.controllers.right.updateButtonValue('a-button', v), v);
   await p.evaluate(() => { __game.purple.cooldown = [0, 0, 0]; });
   await a(1); await p.waitForTimeout(500);
-  check('A alone does not start the domain, and curls the thumb in', await p.evaluate(() => {
+  check('A alone does not start the domain, and curls the thumb in', await until(() => {
     const g = __game, [base, , , , yaw] = g.avatar.handMeshes[1].userData.joints[2];
     return g.domain.charge === 0 && g.player.hands[1].curl[2] === 1 && Math.sign(yaw) !== Math.sign(base.rotation.y);
   }));
