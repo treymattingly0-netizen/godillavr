@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0501.a8fc';
-import { MAX_PLAYERS } from './net.js?v=261222.0501.a8fc';
+import { CONFIG } from './config.js?v=261222.0557.242f';
+import { MAX_PLAYERS } from './net.js?v=261222.0557.242f';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -277,8 +277,8 @@ export class Computer {
       field(this.roomBuf, 280);
       line('ENTER  join    DEL  erase', 350, 26, '#9fb3c8');
       if (info.purpleDays && !this.message) {
-        line(`HOLLOW PURPLE: ${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left!`, 408, 28, '#c77dff', true);
-        line('Hold both triggers, hands together, then push forward', 446, 24, '#c77dff');
+        line(`BLUE, RED + HOLLOW PURPLE: ${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left!`, 408, 28, '#c77dff', true);
+        line('Hold a trigger, then punch: left BLUE pulls, right RED blasts. Both together: PURPLE!', 446, 24, '#c77dff');
       }
     } else if (page === 'NAME') {
       line('YOUR NAME', 115, 34, '#ffd166', true);

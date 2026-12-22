@@ -1,4 +1,5 @@
-// Hollow Purple: seen by everyone, throws whoever it hits, and only works until its end date.
+// Blue pulls, Red blasts, Hollow Purple throws whoever it hits. Everyone sees them, and they only
+// work until their end date.
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (d ? '  — ' + d : '')); };
@@ -42,18 +43,47 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('everyone sees the shot (relayed by the host)', await C.evaluate(() => window.__seen === 1) && await A.evaluate(() => window.__seen === 1));
   check('the shooter and bystanders are not hit', await B.evaluate(() => window.__knocks === 0 && window.__seen === 0) && await C.evaluate(() => window.__knocks === 0));
   await press(B, true); await B.waitForTimeout(800);
-  check('there is a cooldown', await B.evaluate(() => window.__game.purple.cooldown > 0 && window.__game.purple.merged === 0));
-  await B.evaluate(() => { for (let i = 0; i < 5; i++) window.__game.net.sendShot([20, 0.5, 20], [0, 0, -1]); }); // cheating
+  check('there is a cooldown', await B.evaluate(() => window.__game.purple.cooldown[2] > 0 && window.__game.purple.merged === 0));
+  await B.evaluate(() => { for (let i = 0; i < 5; i++) window.__game.net.sendShot(2, [20, 0.5, 20], [0, 0, -1]); }); // cheating
   await C.waitForTimeout(700);
   check('the host blocks rapid fire', await C.evaluate(() => window.__seen <= 2), String(await C.evaluate(() => window.__seen)));
   await press(B, false);
+
+  // Blue: dragged in. Ann stands off to the side of where it stops.
+  const key = (p, k, on) => p.evaluate(([k, on]) => window.__game.desktop.keys[on ? 'add' : 'delete'](k), [k, on]);
+  const pos = (p) => p.evaluate(() => { const v = window.__game.player.torsoPos; return [v.x, v.z]; });
+  const shoot = async (p, k, i) => { await key(p, k, true); const ok = await p.waitForFunction((i) => window.__game.purple.charge[i] === 1, i, { timeout: 25000 }).then(() => true, () => false); await key(p, k, false); return ok; };
+  await B.waitForTimeout(500); // (letting go of F above may have fired both: let those finish)
+  for (const p of [A, B, C]) await until(p, () => !window.__game.purple.shots.length);
+  await B.evaluate(() => { window.__game.purple.cooldown = [0, 0, 0]; });
+  await place(A, 24, 10); await place(C, 60, 60); await place(B, 20, 20); await A.waitForTimeout(1500);
+  const b0 = await pos(B), a0 = await pos(A);
+  const fired = await shoot(B, 'KeyZ', 0);
+  const blue = await A.waitForFunction(() => { const s = window.__game.purple.shots.find((s) => s.kind === 0); return s && s.stopped && window.__game.player.torsoPos.distanceTo(s.orb.group.position) < 0.9; }, null, { timeout: 15000 }).then(() => true, () => false);
+  const a9 = await pos(A), stop = await A.evaluate(() => { const s = window.__game.purple.shots[0]; return s ? [s.orb.group.position.x, s.orb.group.position.z] : [20, 11]; });
+  check('Blue drags a nearby player into it', fired && blue && Math.hypot(a0[0] - stop[0], a0[1] - stop[1]) > 3 && Math.hypot(a9[0] - stop[0], a9[1] - stop[1]) < 1.2, `from ${a0.map((v) => v.toFixed(1))} to ${(await pos(A)).map((v) => v.toFixed(1))}`);
+  check('Blue ends and lets go', await until(A, () => !window.__game.purple.shots.length && window.__game.player.knockT <= 0));
+  // Red: hits Ann directly, and the blast also catches Cal beside her.
+  await A.evaluate(() => { window.__knocks = 0; }); await C.evaluate(() => { window.__knocks = 0; });
+  await place(A, 20, 15); await place(C, 22.5, 15); await place(B, 20, 20); await A.waitForTimeout(1500);
+  const a1 = await pos(A), c1 = await pos(C);
+  await shoot(B, 'KeyX', 1);
+  check('Red explodes on a player and blasts everyone near', await until(A, () => window.__knocks === 1) && await until(C, () => window.__knocks === 1));
+  await A.waitForTimeout(2500);
+  const a2 = await pos(A), c2 = await pos(C);
+  check('away from the explosion', a1[1] - a2[1] > 2 && c2[0] - c1[0] > 1.5, `Ann back ${(a1[1] - a2[1]).toFixed(1)} m, Cal sideways ${(c2[0] - c1[0]).toFixed(1)} m`);
+  const b1 = await pos(B);
+  check('the shooter stays put', Math.hypot(b1[0] - b0[0], b1[1] - b0[1]) < 0.5);
+  // ... and on a block (the grey wall at z -10)
+  await B.evaluate(() => { const g = window.__game, V = g.player.headPos.clone(); g.purple.shots.length || g.purple._launch(1, V.clone().set(-6, 1, -5), V.clone().set(0, 0, -1), 'me'); window.__at = null; const e = g.purple._explode.bind(g.purple); g.purple._explode = (s, S) => { window.__at = s.origin.z - s.dist; e(s, S); }; });
+  check('Red explodes on walls', await until(B, () => window.__at !== null && window.__at > -9.6 && window.__at < -8.5), String(await B.evaluate(() => window.__at)));
   // The event ends
-  await C.evaluate(() => { const g = window.__game; g.purple.cooldown = 0; g.purple.until = Date.now() - 1; g.desktop.keys.add('KeyF'); });
+  await C.evaluate(() => { const g = window.__game; g.purple.cooldown = [0, 0, 0]; g.purple.until = Date.now() - 1; g.desktop.keys.add('KeyF'); });
   await C.waitForTimeout(2500);
   check('after the end date it no longer works', await C.evaluate(() => { const g = window.__game; return g.purple.charge.join() === '0,0' && !g.player.orbFlags && g.computer.api.getInfo().purpleDays === 0; }));
   require('fs').writeFileSync(__dirname + '/out/purple_computer.png', Buffer.from((await A.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
   // A look at it in flight
-  await A.evaluate(() => { const g = window.__game; g.rig.position.set(10, 0, 20); g.desktop.yaw = 0; g.player.velocity.set(0, 0, 0); g.purple._launch(g.player.headPos.clone().add({ x: 0, y: 0, z: -2 }), g.player.velocity.clone().set(0, 0, -1), true); g.purple.shots.at(-1).start += 300; });
+  await A.evaluate(() => { const g = window.__game; g.rig.position.set(10, 0, 20); g.desktop.yaw = 0; g.player.velocity.set(0, 0, 0); g.purple._launch(2, g.player.headPos.clone().add({ x: 0, y: 0, z: -2 }), g.player.velocity.clone().set(0, 0, -1), 'me'); g.purple.shots.at(-1).start += 300; });
   await A.waitForTimeout(500);
   await A.screenshot({ path: __dirname + '/out/purple_shot.png' });
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));

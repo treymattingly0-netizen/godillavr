@@ -55,6 +55,13 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('it does not fire by itself', await p.evaluate(() => __game.purple.merged === 1 && !__game.purple.shots.length));
   await hands(0.08, -0.6);
   check('pushing forward fires', await until(() => __game.purple.shots.length === 1));
+  // One hand: punch with the right for Red
+  await p.evaluate(() => { __game.purple.cooldown = [0, 0, 0]; __xr.controllers.left.updateButtonValue('trigger', 0); });
+  await hands(0.3, -0.25);
+  await until(() => __game.purple.charge[1] === 1 && __game.purple.charge[0] === 0); await p.waitForTimeout(700);
+  const early = await p.evaluate(() => __game.purple.cooldown[1]);
+  await p.evaluate(() => __xr.controllers.right.position.set(0.3, 1.1, -0.65));
+  check('punching one hand fires just that orb', early === 0 && await until(() => __game.purple.cooldown[1] > 0 && __game.purple.cooldown[0] === 0));
 
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0501.a8fc';
+import { CONFIG } from './config.js?v=261222.0557.242f';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -101,6 +101,13 @@ export class Player {
     this.resetHands();
     this.velocity.copy(velocity);
     this.knockT = 0.35;
+  }
+
+  // Drag the player along at this velocity for one frame (call it every frame).
+  drag(velocity) {
+    this.resetHands();
+    this.velocity.copy(velocity);
+    this.knockT = Math.max(this.knockT, 0.1);
   }
 
   // Turn the player around their head (snap or smooth turning). Like GorillaLocomotion's Turn,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0501.a8fc';
+import { CONFIG } from './config.js?v=261222.0557.242f';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -21,6 +21,93 @@ function noiseTex(lo, hi, cell) {
 }
 const FUR_TEX = noiseTex(0.78, 1, 8);
 const BELLY_TEX = noiseTex(0.7, 1, 6);
+
+// The face and chest are painted on patches that lie on the front of the head and body.
+// Outside the painted shape they're cut away, so the fur shows.
+function paintTex(w, h, paint) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  // Filled polygon from fractions of the canvas.
+  paint((color, pts) => {
+    g.fillStyle = color; g.beginPath();
+    for (const [x, y] of pts) g.lineTo(x * w, y * h);
+    g.fill();
+  }, g);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const mirror = (pts) => pts.map(([x, y]) => [1 - x, y]);
+const FACE_TEX = paintTex(256, 416, (poly) => {
+  poly('#b9b4b0', [[0.2, 0.2], [0.5, 0.25], [0.8, 0.2], [0.97, 0.38], [0.94, 0.72], [0.74, 0.92], [0.26, 0.92], [0.06, 0.72], [0.03, 0.38]]);
+  poly('#8e8783', [[0.3, 0.56], [0.7, 0.56], [0.86, 0.68], [0.76, 0.86], [0.24, 0.86], [0.14, 0.68]]); // muzzle
+  poly('#141414', [[0.27, 0.77], [0.73, 0.77], [0.7, 0.795], [0.3, 0.795]]);                            // mouth
+  for (const f of [(p) => p, mirror]) {
+    poly('#f4f1ea', f([[0.14, 0.4], [0.24, 0.345], [0.38, 0.36], [0.42, 0.43], [0.34, 0.49], [0.2, 0.485]])); // eye
+    poly('#141414', f([[0.27, 0.375], [0.36, 0.375], [0.38, 0.43], [0.33, 0.475], [0.26, 0.46], [0.24, 0.415]])); // pupil
+    poly('#ffffff', f([[0.29, 0.39], [0.32, 0.39], [0.32, 0.41], [0.29, 0.41]]));
+    poly('#5c5653', f([[0.08, 0.35], [0.22, 0.285], [0.45, 0.335], [0.45, 0.375], [0.23, 0.335], [0.1, 0.385]])); // brow
+    poly('#141414', f([[0.38, 0.62], [0.46, 0.63], [0.45, 0.67], [0.38, 0.66]]));                               // nostril
+  }
+});
+const CHEST_TEX = paintTex(256, 320, (poly, g) => {
+  poly('#fff', [[0.22, 0.12], [0.78, 0.12], [0.95, 0.34], [0.92, 0.7], [0.72, 0.92], [0.28, 0.92], [0.08, 0.7], [0.05, 0.34]]);
+  g.globalCompositeOperation = 'source-atop'; // the same mottled belly as before, inside that shape
+  g.imageSmoothingEnabled = false;
+  g.drawImage(BELLY_TEX.image, 0, 0, 160, 200, 0, 0, 256, 320);
+});
+
+// A faceted barrel: rings [y, half width, half depth] joined by flat panels. `profile` is the
+// outline seen from above, facing -Z. UVs are in metres, so the fur has the same grain everywhere.
+const BODY = [[0, -1], [0.66, -0.9], [1, -0.34], [1, 0.34], [0.66, 0.9], [0, 1], [-0.66, 0.9], [-1, 0.34], [-1, -0.34], [-0.66, -0.9]];
+const BLOCK = [[0.68, -1], [1, -0.6], [1, 0.6], [0.68, 1], [-0.68, 1], [-1, 0.6], [-1, -0.6], [-0.68, -1]];
+const FUR_REPEAT = 0.4;
+function barrel(rings, profile = BODY) {
+  const pos = [], uv = [], n = profile.length;
+  const at = ([y, hx, hz], k) => [profile[k % n][0] * hx, y, profile[k % n][1] * hz];
+  const mid = (rings[0][0] + rings.at(-1)[0]) / 2;
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
+  const tri = (a, b, c, ua, ub, uc) => {
+    N.crossVectors(B.fromArray(b).sub(A.fromArray(a)), C.fromArray(c).sub(A));
+    const out = N.x * (a[0] + b[0] + c[0]) + N.y * (a[1] + b[1] + c[1] - 3 * mid) + N.z * (a[2] + b[2] + c[2]) > 0;
+    pos.push(...a, ...(out ? b : c), ...(out ? c : b)); uv.push(...ua, ...(out ? ub : uc), ...(out ? uc : ub));
+  };
+  const widest = Math.max(...rings.map((r) => r[1]));
+  for (let r = 0; r + 1 < rings.length; r++) for (let k = 0; k < n; k++) {
+    const p = [at(rings[r], k), at(rings[r], k + 1), at(rings[r + 1], k + 1), at(rings[r + 1], k)];
+    const u = (i) => (i * widest * 0.66) / FUR_REPEAT, v = (y) => y / FUR_REPEAT;
+    const t = [[u(k), v(p[0][1])], [u(k + 1), v(p[1][1])], [u(k + 1), v(p[2][1])], [u(k), v(p[3][1])]];
+    tri(p[0], p[1], p[2], t[0], t[1], t[2]); tri(p[0], p[2], p[3], t[0], t[2], t[3]);
+  }
+  for (const ring of [rings[0], rings.at(-1)]) for (let k = 0; k < n; k++) {
+    const a = at(ring, k), b = at(ring, k + 1), c = [0, ring[0], 0], t = (p) => [p[0] / FUR_REPEAT, p[2] / FUR_REPEAT];
+    tri(a, b, c, t(a), t(b), t(c));
+  }
+  return finish(pos, uv);
+}
+
+// The two front panels of a barrel, a hair in front of it, for a painted patch.
+function frontPatch(rings) {
+  const pos = [], uv = [], lift = 0.0025;
+  const w = 0.66 * Math.max(...rings.map((r) => r[1])), y0 = Math.min(...rings.map((r) => r[0])), y1 = Math.max(...rings.map((r) => r[0]));
+  const at = ([y, hx, hz], side) => side ? [side * 0.66 * hx, y, -0.9 * hz - lift] : [0, y, -hz - lift];
+  for (let r = 0; r + 1 < rings.length; r++) for (const [l, m] of [[-1, 0], [0, 1]]) {
+    const p = [at(rings[r], l), at(rings[r], m), at(rings[r + 1], m), at(rings[r + 1], l)];
+    if (rings[r + 1][0] > rings[r][0]) p.reverse();
+    for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); uv.push(0.5 - p[i][0] / (2 * w), (p[i][1] - y0) / (y1 - y0)); }
+  }
+  return finish(pos, uv);
+}
+
+function finish(pos, uv) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals(); // (no shared vertices, so every panel is flat)
+  return g;
+}
 
 // Merge every mesh under `group` into one geometry per material (fewer draw calls:
 // a Godilla is ~15 draw calls instead of ~45). Returns [[material, geometry], ...].
@@ -74,36 +161,30 @@ const HAND_GEO = [null, null]; // left, right
 // Modelled palm-down: palm faces -Y, fingers point -Z, `inner` is the thumb side.
 const UPPER_ARM = 0.3, FOREARM = 0.3; // metres; the arm stretches past this, like GT arms
 const FINGERS = (inner) => [
-  // [x, z, width, [segment lengths], yaw, [max curl base, max curl tip]]
-  [inner * 0.026, -0.04, 0.024, [0.042, 0.034], 0, [1.3, 1.5]],             // index
-  [-inner * 0.017, -0.04, 0.046, [0.044, 0.036], 0, [1.4, 1.6]],            // middle (wide)
-  [inner * 0.048, -0.01, 0.026, [0.034, 0.03], -inner * 0.35, [0.9, 1.1]],  // thumb
+  // [x, z, width, height, [segment lengths], yaw, [max curl base, max curl tip]]
+  [inner * 0.025, -0.042, 0.034, 0.03, [0.052, 0.042], 0, [1.3, 1.5]],            // index
+  [-inner * 0.018, -0.042, 0.046, 0.03, [0.054, 0.044], 0, [1.4, 1.6]],           // middle (wide)
+  [inner * 0.046, 0.006, 0.032, 0.03, [0.042, 0.036], -inner * 0.75, [0.8, 1.0]], // thumb
 ];
+// A chunky block with cut corners, narrower at both ends, from z = 0 to z = -len.
+const block = (w, h, len) => barrel([[0, w * 0.42, h * 0.42], [len * 0.2, w / 2, h / 2], [len * 0.75, w / 2, h / 2], [len, w * 0.38, h * 0.38]], BLOCK).rotateX(-Math.PI / 2);
 function buildHand(side, material) {
   const inner = -side;
   const root = new THREE.Bone();
   const bones = [root];
-  // Rounded palm pad with a knuckle ridge.
   const parts = [
-    [new THREE.SphereGeometry(1, 16, 10).scale(0.047, 0.019, 0.046).translate(0, -0.026, 0.002), root],
-    [new THREE.CapsuleGeometry(0.014, 0.06, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.9, 1).translate(-side * 0.004, -0.028, -0.036), root],
+    [barrel([[-0.05, 0.03, 0.017], [-0.022, 0.044, 0.02], [0.025, 0.046, 0.019], [0.046, 0.04, 0.016]], BLOCK).rotateX(-Math.PI / 2).translate(0, -0.026, 0), root],
   ];
   const joints = [];
-  for (const [x, z, w, [la, lb], yaw, [ma, mb]] of FINGERS(inner)) {
+  for (const [x, z, w, h, [la, lb], yaw, [ma, mb]] of FINGERS(inner)) {
     const base = new THREE.Bone();
-    base.position.set(x, -0.03, z);
+    base.position.set(x, -0.028, z);
     base.rotation.y = yaw;
     const tip = new THREE.Bone();
     tip.position.set(0, 0, -la);
     root.add(base); base.add(tip);
     bones.push(base, tip);
-    // Round, tapering segments: a knuckle ball, then a finger that ends in a rounded point.
-    const r = 0.012, sx = w / (2 * r);
-    parts.push([new THREE.SphereGeometry(r, 10, 8).scale(sx, 1, 1), base]);
-    parts.push([new THREE.CylinderGeometry(r * 0.9, r, la, 10).rotateX(-Math.PI / 2).translate(0, 0, -la / 2).scale(sx, 1, 1), base]);
-    parts.push([new THREE.SphereGeometry(r * 0.9, 10, 8).scale(sx, 1, 1), tip]);
-    parts.push([new THREE.CylinderGeometry(r * 0.25, r * 0.9, lb, 10).rotateX(-Math.PI / 2).translate(0, 0, -lb / 2).scale(sx * 0.95, 1, 1), tip]);
-    parts.push([new THREE.SphereGeometry(r * 0.27, 8, 6).translate(0, 0, -lb).scale(sx * 0.95, 1, 1), tip]);
+    parts.push([block(w, h, la + 0.004), base], [block(w * 0.94, h * 0.94, lb), tip]);
     joints.push([base, tip, ma, mb]);
   }
   root.updateMatrixWorld(true);
@@ -124,7 +205,7 @@ function buildHand(side, material) {
 function bakeHand(parts, bones) {
   const pos = [], nor = [], uv = [], si = [], sw = [];
   for (const [geo, bone] of parts) {
-    const gg = geo.toNonIndexed().applyMatrix4(bone.matrixWorld);
+    const gg = geo.clone().applyMatrix4(bone.matrixWorld);
     const bi = bones.indexOf(bone);
     pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); uv.push(...gg.attributes.uv.array);
     for (let v = 0; v < gg.attributes.position.count; v++) { si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0); }
@@ -139,13 +220,16 @@ function bakeHand(parts, bones) {
   return geo;
 }
 
-// Arms: unit length along +Z, scaled to fit.
-const limb = (r0, r1) => shared(new THREE.CylinderGeometry(r1, r0, 1, 8, 1).translate(0, 0.5, 0).rotateX(Math.PI / 2));
-const UPPER_GEO = limb(0.05, 0.042), FORE_GEO = limb(0.044, 0.034);
-const ELBOW_GEO = shared(new THREE.IcosahedronGeometry(0.044, 1));
+// Arms: two barrels, unit length along +Z, scaled to fit.
+const arm = (r0, r1, r2) => shared(barrel([[0, r0, r0], [0.1, (r0 + r1) / 2 + 0.004, (r0 + r1) / 2 + 0.004], [0.14, r1, r1], [0.17, r1, r1], [0.3, r2, r2]])
+  .rotateX(Math.PI / 2).scale(1, 1, 1 / 0.3));
+const UPPER_GEO = arm(0.056, 0.074, 0.056), FORE_GEO = arm(0.056, 0.074, 0.05);
 
-// The Godilla: a chunky low-poly gorilla with a grey chest, face and hands.
-// It is driven by the physics
+const TORSO = [[-0.21, 0.108, 0.1], [-0.19, 0.122, 0.112], [-0.03, 0.172, 0.158], [0.03, 0.172, 0.158], [0.16, 0.138, 0.128], [0.195, 0.115, 0.105]];
+const HEAD = [[-0.125, 0.074, 0.076], [-0.115, 0.082, 0.085], [-0.03, 0.11, 0.112], [0.045, 0.11, 0.112], [0.112, 0.086, 0.09], [0.125, 0.07, 0.074]];
+
+// The Godilla: a blocky low-poly gorilla (the owner's own model design): barrel body, floating
+// head, thick two-part arms and chunky jointed hands. It is driven by the physics
 // state: head, torso, two stretchy arms and two hands. Hands are drawn where
 // the hand colliders are (not where the controllers are).
 export class Avatar {
@@ -157,61 +241,24 @@ export class Avatar {
     const flat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...o });
     this.fur = flat(furColor, { map: FUR_TEX });
     const mats = {
-      fur: this.fur, belly: flat(0xc9c6c2, { map: BELLY_TEX }),
-      face: flat(0xb9b4b0), muzzle: flat(0x8e8783),
-      dark: flat(0x141414, { roughness: 0.3 }), white: flat(0xf4f1ea, { roughness: 0.4 }),
+      fur: this.fur,
+      chest: flat(0xc9c6c2, { map: CHEST_TEX, alphaTest: 0.5 }),
+      face: flat(0xffffff, { map: FACE_TEX, alphaTest: 0.5 }),
     };
-    const fur = 'fur', belly = 'belly', face = 'face', muzzle = 'muzzle', dark = 'dark', white = 'white';
-    this.handMats = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0x55504d, roughness: 0.75, emissive: 0x000000 }));
+    this.handMats = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0x55504d, roughness: 0.75, emissive: 0x000000, flatShading: true }));
     this.setColor(furColor);
 
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
-    const add = (parent, geo, mat, pos, scl = [1, 1, 1], rot = [0, 0, 0]) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.copy(pos); m.scale.set(...scl); m.rotation.set(...rot);
-      parent.add(m);
-    };
-
-    // Model parts are built facing +Z, then turned to face -Z (where the player looks).
     // Torso: the collider sphere sits at the centre.
-    this.torso = prefab('torso', mats, (torso) => {
-      const body = new THREE.Group();
-      body.rotation.y = Math.PI;
-      body.scale.setScalar(CONFIG.torsoRadius / 0.23);
-      torso.add(body);
-      add(body, ico(0.23), fur, V(0, 0, 0), [1.15, 1, 0.85]);
-      add(body, ico(0.2), fur, V(0, 0.13, -0.05), [1.25, 0.75, 0.85]);   // shoulder hump
-      add(body, ico(0.16), belly, V(0, 0, 0.16), [1, 1.15, 0.35]);   // chest
-      for (const s of [-1, 1]) {
-        add(torso, ico(0.058, 0), fur, V(s * CONFIG.shoulderWidth, CONFIG.torsoRadius - CONFIG.shoulderDrop, 0));
-      }
-    });
+    this.torso = prefab('torso', mats, (g) => g.add(new THREE.Mesh(barrel(TORSO), 'fur'), new THREE.Mesh(frontPatch(TORSO), 'chest')));
     this.root.add(this.torso);
 
     // Head (hidden in first person so it doesn't block the view).
-    this.head = prefab('head', mats, (head) => {
-      const hd = new THREE.Group();
-      hd.rotation.y = Math.PI;
-      hd.scale.setScalar(CONFIG.headRadius / 0.135);
-      head.add(hd);
-      add(hd, ico(0.135), fur, V(0, 0, 0), [1, 1.08, 1]);
-      add(hd, ico(0.1), face, V(0, -0.005, 0.08), [1.12, 1.02, 0.7]);
-      add(hd, ico(0.062), muzzle, V(0, -0.05, 0.115), [1.3, 0.78, 0.85]);
-      for (const s of [-1, 1]) {
-        add(hd, ico(0.012, 0), dark, V(s * 0.016, -0.04, 0.165));                 // nostril
-        add(hd, ico(0.03), white, V(s * 0.043, 0.025, 0.118), [1, 1.05, 0.7]);    // eye
-        add(hd, ico(0.017), dark, V(s * 0.043, 0.024, 0.137), [1, 1, 0.6]);       // pupil
-        add(hd, new THREE.BoxGeometry(0.075, 0.024, 0.045), fur, V(s * 0.04, 0.066, 0.125), [1, 1, 1], [0.25, 0, -s * 0.22]); // brow
-        add(hd, ico(0.032, 0), face, V(s * 0.135, 0, 0), [0.5, 1, 0.9]);          // ear
-      }
-      add(hd, new THREE.BoxGeometry(0.06, 0.008, 0.01), dark, V(0, -0.085, 0.13), [1, 1, 1], [0.2, 0, 0]); // mouth
-    });
+    this.head = prefab('head', mats, (g) => g.add(new THREE.Mesh(barrel(HEAD), 'fur'), new THREE.Mesh(frontPatch(HEAD), 'face')));
     this.root.add(this.head);
 
     // Arms: upper arm and forearm meeting at an elbow.
     const part = (geo) => { const m = new THREE.Mesh(geo, this.fur); m.castShadow = true; this.root.add(m); return m; };
-    this.arms = [0, 1].map(() => ({ upper: part(UPPER_GEO), fore: part(FORE_GEO), elbow: part(ELBOW_GEO) }));
+    this.arms = [0, 1].map(() => ({ upper: part(UPPER_GEO), fore: part(FORE_GEO) }));
 
     // Hands: a palm with three jointed fingers (index, a wide middle finger, thumb) that
     // curl with the controller's trigger, grip and thumb rest. Built in controller-grip
@@ -224,9 +271,6 @@ export class Avatar {
       g.add(h);
       const { mesh, joints } = buildHand(side, this.handMats[i]);
       h.add(mesh);
-      h.add(prefab('cuff', mats, (cuff) => {  // furry back of the hand / wrist
-        add(cuff, new THREE.SphereGeometry(1, 12, 8), fur, V(0, -0.014, 0.045), [0.045, 0.024, 0.032]);
-      }));
       g.userData.joints = joints;
       this.root.add(g);
       return g;
@@ -358,7 +402,7 @@ export class Avatar {
       const side = i === 0 ? -1 : 1;
       const visible = hand.tracked;
       const arm = this.arms[i];
-      arm.upper.visible = arm.fore.visible = arm.elbow.visible = this.handMeshes[i].visible = visible;
+      arm.upper.visible = arm.fore.visible = this.handMeshes[i].visible = visible;
       if (!visible) continue;
 
       this.handMeshes[i].position.copy(hand.pos);
@@ -381,7 +425,6 @@ export class Avatar {
       const elbow = this._elbowAt(this._shoulder, wrist, side);
       this._place(arm.upper, this._shoulder, elbow);
       this._place(arm.fore, elbow, wrist);
-      arm.elbow.position.copy(elbow);
     }
 
     if (!this.debug?.visible) return;

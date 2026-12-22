@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0501.a8fc';
-import { World } from './world.js?v=261222.0501.a8fc';
-import { Player } from './player.js?v=261222.0501.a8fc';
-import { Avatar } from './avatar.js?v=261222.0501.a8fc';
-import { DesktopSim } from './desktop.js?v=261222.0501.a8fc';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.0501.a8fc';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.0501.a8fc';
-import { Voice } from './voice.js?v=261222.0501.a8fc';
-import { Computer } from './computer.js?v=261222.0501.a8fc';
-import { HollowPurple } from './purple.js?v=261222.0501.a8fc';
-import { XRInput } from './xrinput.js?v=261222.0501.a8fc';
-import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261222.0501.a8fc';
+import { CONFIG } from './config.js?v=261222.0557.242f';
+import { World } from './world.js?v=261222.0557.242f';
+import { Player } from './player.js?v=261222.0557.242f';
+import { Avatar } from './avatar.js?v=261222.0557.242f';
+import { DesktopSim } from './desktop.js?v=261222.0557.242f';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.0557.242f';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.0557.242f';
+import { Voice } from './voice.js?v=261222.0557.242f';
+import { Computer } from './computer.js?v=261222.0557.242f';
+import { HollowPurple } from './purple.js?v=261222.0557.242f';
+import { tickFx } from './orbfx.js?v=261222.0557.242f';
+import { XRInput } from './xrinput.js?v=261222.0557.242f';
+import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261222.0557.242f';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -189,12 +190,12 @@ const xrInput = new XRInput(renderer, rig, {
   respawn: () => player.respawn(),
 }, settings);
 
-// ---------- Hollow Purple (limited time) ----------
-const purple = new HollowPurple(scene, player, remotes, {
-  send: (o, v) => net.sendShot(o, v),
+// ---------- Blue, Red and Hollow Purple (limited time) ----------
+const purple = new HollowPurple(scene, world, player, remotes, {
+  send: (k, o, v) => net.sendShot(k, o, v),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 });
-net.onShot = (o, v) => purple.receive(o, v);
+net.onShot = (k, o, v, id) => purple.receive(k, o, v, id);
 document.getElementById('purple').hidden = !purple.active;
 
 // ---------- Sound + haptics on hand contact ----------
@@ -277,6 +278,7 @@ renderer.setAnimationLoop((time, frame) => {
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
   avatar.update(player, !firstPerson, dt);
   remotes.update(dt);
+  tickFx(renderer);
   purple.update(dt, { desktop: !renderer.xr.isPresenting });
   voice.update(player.headPos, player.headQuat);
   computer.update(dt, player);

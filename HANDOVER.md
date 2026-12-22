@@ -28,7 +28,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 - It's a WebXR VR game for the **Meta Quest Browser** with Gorilla Tag-style arm locomotion. You have no legs and move by pushing the ground and walls with your hands. A round torso is the part that rests on the ground.
 - The game also runs in a desktop browser for testing. `js/desktop.js` provides mouse and keyboard controls for the hands.
 - **The world:** a green grid baseplate with grippy brown blocks and slippery grey "ice" blocks. Only the grey surfaces are slippery.
-- **The avatar:** an original low-poly "Godilla" gorilla with fur and belly textures. It has a skinned hand per side, each with three jointed fingers (index, middle, thumb), and two-bone IK arms with elbows.
+- **The avatar:** the owner's blocky low-poly gorilla model with fur, face and belly textures. It has a skinned hand per side, each with three jointed fingers (index, middle, thumb), and two-bone IK arms with elbows.
 - **Finger controls:**
   - Index follows the trigger.
   - Middle follows the grip.
@@ -59,7 +59,8 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/voice.js` | Voice chat: a full mesh of PeerJS media calls with positional audio. |
 | `js/computer.js` | The in-world computer: a canvas texture screen and a physical keyboard. The keyboard is one mesh with one label texture (`KeyboardMesh`); separate keys cost 500+ draw calls. |
 | `js/xrinput.js` | Headset and controllers: poses, finger curls, turning, buttons, haptics. |
-| `js/purple.js` | Hollow Purple: charging, merging, firing, hits, drawing. Its settings are in `CONFIG.purple`. Hits are decided by the player who gets hit; the host checks shots and limits their rate. |
+| `js/purple.js` | Blue, Red and Hollow Purple: charging, merging, firing and what they do. Settings are in `CONFIG.purple`. Every player simulates the same flight and applies only its effect on themselves; the host checks shots and limits their rate. |
+| `js/orbfx.js` | How the orbs, trails and explosions look (shaders). |
 | `js/sfx.js` | The shared AudioContext and the game sounds. |
 | `js/desktop.js` | Desktop (non-VR) controls. |
 | `js/main.js` | Wires everything together: renderer, XR session, UI panel and the game loop. Exposes `window.__game` for tests and debugging. |
@@ -101,9 +102,9 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 |---|---|---|
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
-| `purpletest.js` | Hollow Purple: seen by all, throws who it hits, cooldown, end date | 9/9 |
+| `purpletest.js` | The powers: Blue pulls, Red blasts, Purple throws, cooldown, end date | 15/15 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 18/18 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, Hollow Purple with controllers | 13/13 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers with controllers | 14/14 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -123,14 +124,14 @@ Test notes:
 
 - **Movement:** keep the GorillaLocomotion port as it is ("the movement is perfect"). Hands have basic collision and don't stick or grab walls. Only the grey surfaces are slippery.
 - **Body:** the player model is small and sits pushed back, so you can see the ground below you.
-- **Avatar:** the original "Godilla" low-poly gorilla, with no spikes. Hands are rounded with slightly pointy fingers, and arms have elbows. Don't copy Gorilla Tag's actual art or assets.
+- **Avatar:** the owner's own block model (they sent a picture): faceted barrel body, floating head, thick two-part arms, blocky jointed hands, with the fur, face and chest textures painted on. It's built in code from `barrel()` in `avatar.js`. No spikes. Don't copy Gorilla Tag's actual art or assets.
 - **Removed features:** the ender pearl and the portal gun were added and later removed at the owner's request. Don't bring them back.
 - **Room cap:** 10 players.
-- **Hollow Purple is a limited-time power.** It ends by itself at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring it back, set a later date. It throws whoever it hits, and doesn't change how the shooter moves.
+- **Blue, Red and Hollow Purple are limited-time powers.** They end by themselves at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring them back, set a later date. Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple throws whoever it touches. None of them affect the shooter.
 
 ## Known weaknesses and ideas
 
-1. **Never profiled on a real Quest.** All testing uses software rendering. Standing at the computer went from 555 draw calls to 40, and each other player costs about 17 plus shadows. If it's still slow with many players, look at shadows first.
+1. **Never profiled on a real Quest.** All testing uses software rendering. Standing at the computer went from 555 draw calls to 40, and each other player costs about 11 plus shadows. If it's still slow with many players, look at shadows first.
 2. **Not verified on a real headset:** that taking it off reports the XR session as `hidden` (which triggers `stepDown`), echo cancellation, and the mic permission prompt inside VR.
 3. **Strict networks and mobile data.** PeerJS 1.5.4 already falls back to its own free TURN servers (`eu-0`/`us-0.turn.peerjs.com`), but there's no guarantee they're up. If friends can't connect ("Couldn't connect to the host"), set up a TURN account and pass it as `config.iceServers` in `peerOptions()`.
 4. **The public PeerJS server** is still needed to join a room. There's no fallback if it's down.
