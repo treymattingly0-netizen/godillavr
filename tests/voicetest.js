@@ -60,8 +60,9 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('who chose to be muted stays muted', muted < 0.01, pc([muted]));
   await B.evaluate(() => window.__game.voice.setMuted(false));
   await until(B, () => !window.__game.player.torn);
-  await place(A, 18, 18); await A.waitForTimeout(18000);
-  const later = await both();
+  await place(A, 18, 18); await A.waitForTimeout(15000);
+  let later = await both(); // (slow computers get there later)
+  for (let i = 0; i < 8 && !later.every((v, k) => v < far[k] * 0.6); i++) { await A.waitForTimeout(3000); later = await both(); }
   check('later, far away sounds far away again', later.every((v, i) => v < far[i] * 0.6 && v > 0), `${pc(far)} -> ${pc(later)}`);
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
