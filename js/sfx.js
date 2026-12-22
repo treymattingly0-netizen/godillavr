@@ -133,6 +133,23 @@ export function orbSound(what, kind, pos) {
   if (ctx) SOUNDS[what][kind](placed(pos));
 }
 
+// Wet sounds (js/gore.js). what: 'hit' | 'burst' | 'slap'
+const GORE = {
+  hit: (o) => { squelch(o, 5, 0.6); tone(o, 'sine', 130, 45, 0.18, 0.9); air(o, 'lowpass', 2200, 200, 0.22, 0.9); },
+  burst: (o) => {
+    tone(o, 'sine', 105, 30, 0.35, 1); air(o, 'lowpass', 3500, 150, 0.45, 1); squelch(o, 14, 0.8);
+    for (let i = 0; i < 5; i++) { const t = 0.02 + Math.random() * 0.16; air(o, 'bandpass', 2600, 1100, 0.025, 0.9, 0.001, 3, t); tone(o, 'square', 420, 160, 0.03, 0.25, 0.001, t); } // bones
+  },
+  slap: (o) => { squelch(o, 2, 0.4); air(o, 'lowpass', 1400, 250, 0.08, 0.6, 0.002); },
+};
+// Bubbling: short resonant sweeps at random moments.
+function squelch(o, n, vol) {
+  for (let i = 0; i < n; i++) { const f = 250 + Math.random() * 700; air(o, 'bandpass', f, f * (0.5 + Math.random() * 1.6), 0.05 + Math.random() * 0.12, vol, 0.012, 7, Math.random() * n * 0.035); }
+}
+export function goreSound(what, pos) {
+  if (ctx) GORE[what](placed(pos));
+}
+
 // The steady sound of an orb. level(0-1, position) every frame; 0 stops it.
 export class OrbHum {
   constructor(kind) { this.kind = kind; this.n = null; }

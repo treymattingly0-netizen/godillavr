@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { SURFACES } from './world.js?v=261222.0722.83f5';
-import { CONFIG } from './config.js?v=261222.0722.83f5';
+import { Wounds, wrapUvs } from './gore.js?v=261222.0756.7c20';
+import { SURFACES } from './world.js?v=261222.0756.7c20';
+import { CONFIG } from './config.js?v=261222.0756.7c20';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -157,6 +158,7 @@ function prefab(name, mats, build) {
   return group;
 }
 // Which parts of the hand light up when it touches something: not the palm, mostly the fingertips.
+const BLOOD = new THREE.Color(0x5e0508);
 const FINGER_GLOW = new THREE.DataTexture(new Uint8Array([0, 110, 255, 255].flatMap((v) => [v, v, v, 255])), 4, 1);
 FINGER_GLOW.needsUpdate = true;
 const HAND_GEO = [null, null]; // left, right
@@ -234,6 +236,8 @@ const UPPER_GEO = arm(0.056, 0.074, 0.056), FORE_GEO = arm(0.056, 0.074, 0.05);
 const TORSO = [[-0.21, 0.108, 0.1], [-0.19, 0.122, 0.112], [-0.03, 0.172, 0.158], [0.03, 0.172, 0.158], [0.16, 0.138, 0.128], [0.195, 0.115, 0.105]];
 const HEAD = [[-0.125, 0.074, 0.076], [-0.115, 0.082, 0.085], [-0.03, 0.11, 0.112], [0.045, 0.11, 0.112], [0.112, 0.086, 0.09], [0.125, 0.07, 0.074]];
 
+let SHELLS = null; // body shapes with UVs for wounds, made once
+
 // The Godilla: a blocky low-poly gorilla (the owner's own model design): barrel body, floating
 // head, thick two-part arms and chunky jointed hands. It is driven by the physics
 // state: head, torso, two stretchy arms and two hands. Hands are drawn where
@@ -283,6 +287,8 @@ export class Avatar {
       return g;
     });
     this._curl = [[0, 0, 0], [0, 0, 0]];
+    this.wounds = null; // made when first hurt
+    this._hurt = 0;
 
     // Debug: wireframe of the actual collision spheres (your own avatar only).
     this.debug = null;
@@ -314,6 +320,20 @@ export class Avatar {
 
   setColor(hex) {
     this.fur.color.set(hex);
+  }
+
+  // 0 fine - 3 torn open (see gore.js)
+  setWounds(level) {
+    if (level === this._hurt) return;
+    this._hurt = level;
+    SHELLS ??= { torso: shared(wrapUvs(barrel(TORSO))), head: shared(wrapUvs(barrel(HEAD))), upper: shared(wrapUvs(UPPER_GEO.clone().rotateX(-Math.PI / 2)).rotateX(Math.PI / 2)), fore: shared(wrapUvs(FORE_GEO.clone().rotateX(-Math.PI / 2)).rotateX(Math.PI / 2)) };
+    this.wounds ??= new Wounds([
+      [this.torso, SHELLS.torso, 'wound', [1.03, 1.012, 1.045]], [this.head, SHELLS.head, 'stains', [1.02, 1.01, 1.04]],
+      ...this.arms.flatMap((a) => [[a.upper, SHELLS.upper, 'stains', [1.03, 1.03, 1]], [a.fore, SHELLS.fore, 'stains', [1.03, 1.03, 1]]]),
+    ]);
+    this.wounds.set(level);
+    // Red, wet hands
+    for (const m of this.handMats) { m.color.setHex(0x55504d).lerp(BLOOD, [0, 0.35, 0.65, 0.85][level]); m.roughness = level ? 0.35 : 0.75; }
   }
 
   setName(name) {
@@ -361,6 +381,7 @@ export class Avatar {
   }
 
   dispose() {
+    this.wounds?.dispose();
     this.scene.remove(this.root);
     if (this.debug) this.scene.remove(this.debug);
     this._freeTags();

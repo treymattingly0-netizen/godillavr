@@ -37,7 +37,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const z0 = await A.evaluate(() => window.__game.player.headPos.z);
   await press(B, false);
   check('it hits the player in front', await until(A, () => window.__knocks === 1));
+  const gore = (p, name) => p.evaluate((name) => { const g = window.__game, a = name ? [...g.remotes.players.values()].find((r) => r.avatar._name === name).avatar : g.avatar; return [a._hurt, a.wounds?.shells.every((s) => s.visible) ?? false, g.gore.splats.next, g.gore.kinds.reduce((n, k) => n + k.lumps.filter((l) => l.alive).length, 0)]; }, name);
   await A.waitForTimeout(2500);
+  const mine = await gore(A), seen = await gore(C, 'Ann'), clean = await gore(C);
+  check('the player hit is badly wounded, with blood and lumps everywhere', mine[0] === 3 && mine[1] && mine[2] > 20 && mine[3] > 10, mine.join());
+  check('everyone else sees it too, and only on them', seen[0] === 3 && seen[1] && seen[2] > 20 && seen[3] > 10 && clean[0] === 0, seen.join());
+  await A.screenshot({ path: __dirname + '/out/gore.png' });
+  await A.evaluate(() => { window.__game.gore.healT = 0; });
+  check('wounds heal step by step', await until(A, () => window.__game.avatar._hurt === 2) && await until(C, () => [...window.__game.remotes.players.values()].some((r) => r.avatar._hurt === 2)));
   const [top, z1] = await A.evaluate(() => [window.__top, window.__game.player.headPos.z]);
   check('and sends them flying', top > 1 && z0 - z1 > 3, `up ${top.toFixed(1)} m, back ${(z0 - z1).toFixed(1)} m`);
   check('everyone sees the shot (relayed by the host)', await C.evaluate(() => window.__seen === 1) && await A.evaluate(() => window.__seen === 1));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0722.83f5';
-import { orbSound, OrbHum } from './sfx.js?v=261222.0722.83f5';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0722.83f5';
+import { CONFIG } from './config.js?v=261222.0756.7c20';
+import { orbSound, OrbHum } from './sfx.js?v=261222.0756.7c20';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0756.7c20';
 
 // Limited-time powers (they switch themselves off at CONFIG.purple.until):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
@@ -23,7 +23,7 @@ const SPEC = [CONFIG.purple.blue, CONFIG.purple.red, CONFIG.purple.purple];
 const SIZES = [0.08, 0.08, 0.16, 0.12]; // on the finger, metres across: purple is twice the others
 
 export class HollowPurple {
-  // api: { send(kind, origin, dir), pulse(hand, strength, ms) }
+  // api: { hurt(heavy, dir), send(kind, origin, dir), pulse(hand, strength, ms) }
   constructor(scene, world, player, avatar, remotes, api) {
     this.avatar = avatar;
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
@@ -167,6 +167,7 @@ export class HollowPurple {
         if (s.owner !== 'me' && !s.hit && this._passes(s, from, to, this.player.torsoPos)) {
           s.hit = true;
           this._throw(s.dir, S.push, S.up);
+          this.api.hurt(true, s.dir);
           orbSound('hit', PURPLE, this.player.torsoPos); this._burst(PURPLE, this.player.torsoPos, 1.6, 0.5);
         }
         size *= Math.min(1, (S.fly - t) * 4);
@@ -222,6 +223,7 @@ export class HollowPurple {
     if (d > S.reach) return;
     if (Math.hypot(away.x, away.z) < 0.3) away.copy(s.dir); // right on top of it: the way it was flying
     const k = 1 - 0.6 * (d / S.reach);
+    this.api.hurt(d < 1.2, away);
     this._throw(away, S.push * k, S.up * k);
   }
 

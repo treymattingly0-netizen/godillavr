@@ -1,18 +1,19 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0722.83f5';
-import { World } from './world.js?v=261222.0722.83f5';
-import { Player } from './player.js?v=261222.0722.83f5';
-import { Avatar } from './avatar.js?v=261222.0722.83f5';
-import { DesktopSim } from './desktop.js?v=261222.0722.83f5';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.0722.83f5';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.0722.83f5';
-import { Voice } from './voice.js?v=261222.0722.83f5';
-import { Computer } from './computer.js?v=261222.0722.83f5';
-import { HollowPurple } from './purple.js?v=261222.0722.83f5';
-import { Domain } from './domain.js?v=261222.0722.83f5';
-import { tickFx } from './orbfx.js?v=261222.0722.83f5';
-import { XRInput } from './xrinput.js?v=261222.0722.83f5';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.0722.83f5';
+import { CONFIG } from './config.js?v=261222.0756.7c20';
+import { World } from './world.js?v=261222.0756.7c20';
+import { Player } from './player.js?v=261222.0756.7c20';
+import { Avatar } from './avatar.js?v=261222.0756.7c20';
+import { DesktopSim } from './desktop.js?v=261222.0756.7c20';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.0756.7c20';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.0756.7c20';
+import { Voice } from './voice.js?v=261222.0756.7c20';
+import { Computer } from './computer.js?v=261222.0756.7c20';
+import { HollowPurple } from './purple.js?v=261222.0756.7c20';
+import { Domain } from './domain.js?v=261222.0756.7c20';
+import { Gore } from './gore.js?v=261222.0756.7c20';
+import { tickFx } from './orbfx.js?v=261222.0756.7c20';
+import { XRInput } from './xrinput.js?v=261222.0756.7c20';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.0756.7c20';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -183,6 +184,8 @@ const computer = new Computer(scene, world, [0, -3], {
     xrInput.pulse(hand, 0.3, 15);
   },
 });
+// The button: a fresh body too.
+function respawn() { if (!player.frozen) { player.respawn(); gore.clean(); } }
 const desktop = new DesktopSim(renderer.domElement);
 
 // ---------- XR controllers ----------
@@ -190,11 +193,13 @@ const xrInput = new XRInput(renderer, rig, {
   turn: (radians) => player.turn(radians),
   toggleDebug: () => { avatar.debug.visible = !avatar.debug.visible; },
   toggleMute: () => { voice.toggleMute(); updateMicUi(); },
-  respawn: () => player.respawn(),
+  respawn: () => respawn(),
 }, settings);
 
 // ---------- Blue, Red and Hollow Purple (limited time) ----------
+const gore = new Gore(scene, world, player, avatar, remotes);
 const purple = new HollowPurple(scene, world, player, avatar, remotes, {
+  hurt: (heavy, dir) => gore.hit(heavy, dir),
   send: (k, o, v) => net.sendShot(k, o, v),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 });
@@ -243,6 +248,7 @@ vrButton.addEventListener('click', async () => {
     });
     await renderer.xr.setSession(session);
     vrButton.textContent = 'Exit VR';
+    gore.warmUp();
     player.resetHands();
   } catch (e) {
     console.warn('Could not enter VR:', e);
@@ -259,7 +265,7 @@ addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'KeyC') avatar.debug.visible = !avatar.debug.visible;
-  if (e.code === 'KeyR') player.respawn();
+  if (e.code === 'KeyR') respawn();
 });
 
 // ---------- HUD ----------
@@ -292,6 +298,7 @@ renderer.setAnimationLoop((time, frame) => {
   tickFx(renderer);
   purple.update(dt, { desktop: !renderer.xr.isPresenting });
   // You hear from where you really look, also while your body is frozen.
+  gore.update(dt);
   voice.update(ear.copy(input.head).applyMatrix4(rig.matrixWorld), earQuat.copy(input.headQuat).premultiply(rig.quaternion));
   computer.update(dt, player);
 
@@ -333,4 +340,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, domain, avatar, xrInput, camera, renderer };
+window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, domain, gore, avatar, xrInput, camera, renderer };

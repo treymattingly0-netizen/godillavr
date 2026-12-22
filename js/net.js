@@ -18,7 +18,7 @@
 //                    3 domain expansion);
 //                    the host passes it on and fills in who
 
-import { CONFIG } from './config.js?v=261222.0722.83f5';
+import { CONFIG } from './config.js?v=261222.0756.7c20';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;

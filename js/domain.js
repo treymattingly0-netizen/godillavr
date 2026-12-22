@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0722.83f5';
-import { orbSound } from './sfx.js?v=261222.0722.83f5';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0722.83f5';
+import { CONFIG } from './config.js?v=261222.0756.7c20';
+import { orbSound } from './sfx.js?v=261222.0756.7c20';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0756.7c20';
 
 // Domain expansion: Infinite Void. Hold A + grip on the right hand for five seconds and a black
 // sphere swallows everything around you. Inside there is only space and a black hole, and
