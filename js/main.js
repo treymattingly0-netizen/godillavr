@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { World } from './world.js?v=261222.2206.0e49';
-import { Player } from './player.js?v=261222.2206.0e49';
-import { Avatar } from './avatar.js?v=261222.2206.0e49';
-import { DesktopSim } from './desktop.js?v=261222.2206.0e49';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.2206.0e49';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.2206.0e49';
-import { Voice } from './voice.js?v=261222.2206.0e49';
-import { Computer } from './computer.js?v=261222.2206.0e49';
-import { HollowPurple } from './purple.js?v=261222.2206.0e49';
-import { King } from './king.js?v=261222.2206.0e49';
-import { Saiyan } from './saiyan.js?v=261222.2206.0e49';
-import { OneHit } from './hero.js?v=261222.2206.0e49';
-import { ShrineView } from './shrine.js?v=261222.2206.0e49';
-import { Domain } from './domain.js?v=261222.2206.0e49';
-import { Gore } from './gore.js?v=261222.2206.0e49';
-import { Herd, Spawner } from './npc.js?v=261222.2206.0e49';
-import { tickFx } from './orbfx.js?v=261222.2206.0e49';
-import { XRInput } from './xrinput.js?v=261222.2206.0e49';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { World } from './world.js?v=261222.2307.a8b3';
+import { Player } from './player.js?v=261222.2307.a8b3';
+import { Avatar } from './avatar.js?v=261222.2307.a8b3';
+import { DesktopSim } from './desktop.js?v=261222.2307.a8b3';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.2307.a8b3';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.2307.a8b3';
+import { Voice } from './voice.js?v=261222.2307.a8b3';
+import { Computer } from './computer.js?v=261222.2307.a8b3';
+import { HollowPurple } from './purple.js?v=261222.2307.a8b3';
+import { King } from './king.js?v=261222.2307.a8b3';
+import { Saiyan } from './saiyan.js?v=261222.2307.a8b3';
+import { OneHit } from './hero.js?v=261222.2307.a8b3';
+import { ShrineView } from './shrine.js?v=261222.2307.a8b3';
+import { Domain } from './domain.js?v=261222.2307.a8b3';
+import { Gore } from './gore.js?v=261222.2307.a8b3';
+import { Herd, Spawner } from './npc.js?v=261222.2307.a8b3';
+import { tickFx } from './orbfx.js?v=261222.2307.a8b3';
+import { XRInput } from './xrinput.js?v=261222.2307.a8b3';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2307.a8b3';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -243,6 +243,7 @@ const saiyan = new Saiyan(scene, world, player, remotes, purple, hero.ruin, hero
 let tornT = 0; // seconds until you're back in one piece
 const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
 const domain = new Domain(scene, player, remotes, purple, king, powerApi);
+domain.decides = () => herd.mine; domain.puffs = hero.puffs;
 herd.onDomain = (npc) => domain.castFor(npc);
 { // Prepare how all of that looks now, so it doesn't stutter the first time (see Gore.warmUp).
   const shrine = new ShrineView(scene, new THREE.Vector3(), new THREE.Vector3(0, 0, -1), avatar.fur.color);
@@ -253,7 +254,8 @@ herd.onDomain = (npc) => domain.castFor(npc);
   king.warm = hero.warm = hero.ruin.warm = 20;
 }
 net.onShot = (k, o, v, id, tilt) => {
-  if (k === 3 || k === 6) domain.receive(k, o, v, id, tilt);
+  if (k === 12) domain.verdict(o, tilt === 1);
+  else if (k === 3 || k === 6) domain.receive(k, o, v, id, tilt);
   else if (k === 7) hero.receive(o, v, id, tilt);
   else if (k > 7) saiyan.receive(k, o, v, id, tilt);
   else if (k > 3) king.receive(k, o, v, id, tilt);
@@ -314,6 +316,7 @@ let thirdPerson = false;
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
+  if (e.code === 'KeyG' && !e.repeat) domain.shaking.tap();
   if (e.code === 'KeyH' && !e.repeat) saiyan.toggleFlight();
   if (e.code === 'KeyN' && !e.repeat) { if (e.shiftKey) herd.clear(); else herd.add(); }
 });
@@ -342,7 +345,7 @@ renderer.setAnimationLoop((time, frame) => {
   }
 
   const [dl, dr] = xrInput.domainHands; // A + grip, and for the King X + grip too
-  domain.update(dt, renderer.xr.isPresenting ? dr && (purple.chosen || dl) : desktop.keys.has('KeyG'));
+  domain.update(dt, renderer.xr.isPresenting ? dr && (purple.chosen || dl) : desktop.keys.has('KeyG'), input, !renderer.xr.isPresenting);
   if (player.torn && (tornT -= dt) <= 0) respawn();
   const vr = renderer.xr.isPresenting;
   holdToRespawn(vr ? xrInput.respawnHeld : desktop.keys.has('KeyR'));
@@ -358,7 +361,7 @@ renderer.setAnimationLoop((time, frame) => {
   const eye = ear.copy(input.head).applyMatrix4(rig.matrixWorld);
   gore.update(dt, firstPerson ? eye : null);
   hero.update(dt, input, { desktop: !vr });
-  saiyan.update(dt, input, { desktop: !vr, port: desktop.keys.has('KeyT') });
+  saiyan.update(dt, input, { desktop: !vr, port: desktop.keys.has('KeyT'), kame: vr ? xrInput.thumbs[0] && xrInput.thumbs[1] : desktop.keys.has('KeyF') });
   spawner.update(dt, player);
   // You hear from where you really look, also while your body is frozen.
   voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion), player.torn);

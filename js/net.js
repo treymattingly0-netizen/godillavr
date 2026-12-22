@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -61,6 +61,7 @@ export function validPose(d) {
 const SHOT_GAP = [...['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purple[k]), ...['slash', 'barrage', 'domain'].map((k) => CONFIG.king[k])].map((c) => c.cooldown * 750);
 SHOT_GAP[4] /= 2.2; // (one from each hand)
 for (const [k, m] of [[8, 'kame'], [9, 'port'], [10, 'punch']]) SHOT_GAP[k] = CONFIG.saiyan[m].cooldown * 750; // (js/saiyan.js)
+SHOT_GAP[11] = CONFIG.saiyan.kame.every * 500; SHOT_GAP[12] = 0; // the beam sweeping on; who won a domain clash (only the host says that)
 SHOT_GAP[7] = CONFIG.hero.punch.between * 500; // punches also have to be paid for, see punchOk
 
 // A punch takes 2.5, 5 or 7.5 seconds of holding a fist, and people have two: everyone saves up two
@@ -198,6 +199,7 @@ export class Net {
           // No faster than the game itself allows (with some slack for bad timing).
           if (!p.state || !validShot(msg, p.state.d) || now - ((p.lastShot ??= SHOT_GAP.map(() => -1e9))[msg.k]) < SHOT_GAP[msg.k]) return;
           if (msg.k === 7 && !punchOk(p, msg.r, now)) return;
+          if (msg.k === 12 || (msg.k === 11 && now - p.lastShot[8] > (CONFIG.saiyan.kame.time + 1) * 1000)) return;
           p.lastShot[msg.k] = now;
           if (msg.k === 3 || msg.k === 6) msg.r = 0; // (only the host speaks for the NPCs)
           this._shoot(msg.k, msg.o, msg.v, conn.peer, msg.r);

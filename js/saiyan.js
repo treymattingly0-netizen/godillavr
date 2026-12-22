@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { kiSound } from './sfx.js?v=261222.2206.0e49';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261222.2206.0e49';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261222.2206.0e49';
-import { PunchSwing } from './swing.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { kiSound } from './sfx.js?v=261222.2307.a8b3';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261222.2307.a8b3';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261222.2307.a8b3';
+import { PunchSwing } from './swing.js?v=261222.2307.a8b3';
 
 // The fourth fighter, Super Saiyan Gorilla:
-//   Kamehameha  hold both triggers with your hands close together: a ball of energy grows between
-//               them, then a beam bursts out to where you look. It follows your hands and your eyes.
+//   Kamehameha  hold A and X with your hands close together: a ball of energy grows between them, then
+//               a beam bursts out to where you look, for as long as you hold on and keep your hands
+//               together. It follows your eyes and burns a trail; aimed down it lifts you up.
 //   Teleport    hold a hand to the side of your head: a mark shows the spot you look at. Grip, and you're there.
 //   Punch       a fist (grip + trigger) and a real punch: sends whoever it hits flying very far
 //   Flight      tap A twice; again to stop. The left stick flies you where you look. (A first version.)
@@ -15,16 +16,19 @@ import { PunchSwing } from './swing.js?v=261222.2206.0e49';
 // Like the other fighters' moves each is one message (see SHOT_GAP in net.js), every device works
 // out the same, and applies it only to the gorillas it moves itself.
 
-export const KAME = 8, PORT = 9, FAR = 10; // message kinds
-const CHARGING = 1 << 19;                  // pose flag: the ball between the hands
+export const KAME = 8, PORT = 9, FAR = 10, SWEEP = 11; // message kinds
+const CHARGING = 1 << 19;                  // pose flag: the ball between the hands, or the beam
 const G = CONFIG.saiyan, V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, -1), R = Math.random;
 
 const BEAM_VS = `
 varying vec3 vN, vV; varying float vZ, vA;
 uniform float len;
 void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vN = normalize(normalMatrix * vec3(position.xy, 0.0)); vV = normalize(-mv.xyz);
+  // Thin where it leaves the hands, so it doesn't block your own view.
+  vec4 mv = modelViewMatrix * vec4(position.xy * mix(0.22, 1.0, smoothstep(0.0, 4.0, -position.z * len)), position.z, 1.0);
+  // Seen as if from the side, or looking along your own beam it would fade away.
+  vec3 along = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz), eye = -mv.xyz;
+  vN = normalize((modelViewMatrix * vec4(position.xy, 0.0, 0.0)).xyz); vV = normalize(eye - along * dot(eye, along));
   vZ = -position.z * len; vA = atan(position.y, position.x) / 6.2832;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -36,10 +40,13 @@ void main() {
   float n = texture2D(map, vec2(vA * 2.0 + time * 0.3, vZ * 0.09 - time * 2.6)).r, m = texture2D(map, vec2(vA * 3.0 - time * 0.5, vZ * 0.21 - time * 4.1)).r;
   float ends = smoothstep(0.0, 0.5, vZ) * smoothstep(0.0, 0.4, len - vZ);
   vec3 c; float a;
-  if (soft > 0.5) { a = f * f * (0.25 + 0.5 * n) * 0.8 * ends; c = vec3(0.1, 0.5, 1.0); }
+  if (soft > 1.5) { // two threads of light winding around it, and rings racing along
+    float w = abs(fract(vA * 2.0 + vZ * 0.55 - time * 5.0) - 0.5), ring = smoothstep(0.07, 0.0, abs(fract(vZ * 0.22 - time * 4.0) - 0.5));
+    a = (smoothstep(0.13, 0.03, w) + ring * 0.8) * ends; c = mix(vec3(0.1, 0.45, 1.0), vec3(0.85, 1.0, 1.0), smoothstep(0.09, 0.02, w) + ring);
+  } else if (soft > 0.5) { a = f * f * (0.45 + 0.6 * n) * 0.75 * ends; c = mix(vec3(0.0, 0.16, 0.95), vec3(0.1, 0.55, 1.0), f); } // (dark enough to stand out against the sky)
   else {
     float k = f + (n - 0.5) * 0.7 + (m - 0.5) * 0.4;
-    c = mix(vec3(0.03, 0.3, 1.0), vec3(0.3, 0.8, 1.0), smoothstep(0.1, 0.45, k)); c = mix(c, vec3(0.93, 1.0, 1.0), smoothstep(0.45, 0.8, k));
+    c = mix(vec3(0.03, 0.3, 1.0), vec3(0.3, 0.8, 1.0), smoothstep(0.2, 0.5, k)); c = mix(c, vec3(0.93, 1.0, 1.0), smoothstep(0.55, 0.85, k));
     a = smoothstep(0.02, 0.35, f + (m - 0.5) * 0.3);
   }
   gl_FragColor = vec4(c, a * alpha);
@@ -51,13 +58,13 @@ let TUBE = null;
 class Beam {
   constructor(scene) {
     this.scene = scene; this.group = new THREE.Group(); this.len = { value: 1 }; this.alpha = { value: 1 };
-    TUBE ??= new THREE.CylinderGeometry(1, 1, 1, 28, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+    TUBE ??= new THREE.CylinderGeometry(1, 1, 1, 28, 40, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
     const { noise, time } = sharedFx();
-    this.parts = [0, 1].map((soft) => new THREE.Mesh(TUBE, new THREE.ShaderMaterial({
+    this.parts = [0, 1, 2].map((soft) => new THREE.Mesh(TUBE, new THREE.ShaderMaterial({
       uniforms: { map: { value: noise }, time, alpha: this.alpha, len: this.len, soft: { value: soft } }, vertexShader: BEAM_VS, fragmentShader: BEAM_FS,
-      transparent: true, depthWrite: false, blending: soft ? THREE.AdditiveBlending : THREE.NormalBlending,
+      transparent: true, depthWrite: false, side: soft > 1 ? THREE.DoubleSide : THREE.FrontSide,
     })));
-    this.parts.forEach((m, i) => { m.renderOrder = 4 + i; m.frustumCulled = false; });
+    this.parts.forEach((m, i) => { m.renderOrder = [5, 4, 6][i]; m.frustumCulled = false; });
     this.group.add(...this.parts); scene.add(this.group);
   }
 
@@ -65,7 +72,7 @@ class Beam {
     this.group.position.copy(from); this.group.quaternion.setFromUnitVectors(AHEAD, dir);
     this.len.value = len; this.alpha.value = alpha;
     const w = radius * (1 + 0.06 * Math.sin(performance.now() / 23));
-    this.parts[0].scale.set(w, w, len); this.parts[1].scale.set(w * 1.9, w * 1.9, len);
+    this.parts[0].scale.set(w, w, len); this.parts[1].scale.set(w * 2.3, w * 2.3, len); this.parts[2].scale.set(w * 1.75, w * 1.75, len);
   }
 
   dispose() { this.scene.remove(this.group); for (const m of this.parts) m.material.dispose(); }
@@ -116,11 +123,11 @@ export class Saiyan {
   // One of everything, for the graphics chip to prepare (see Gore.warmUp).
   samples() { const orb = new Orb(this.scene, KI), mark = new Mark(this.scene); orb.group.visible = mark.group.visible = true; return [mark.group, new Beam(this.scene).group, orb.group, new Burst(this.scene, KI, V(), 1, 1e6).group]; }
 
-  // input: where the hands are in the play space. port: a key that stands for the hand at your head
-  update(dt, input, { desktop = false, port = false } = {}) {
+  // input: where the hands are in the play space. port: a key that stands for the hand at your head; kame: A and X are held
+  update(dt, input, { desktop = false, port = false, kame = false } = {}) {
     for (const k in this.cooldown) this.cooldown[k] = Math.max(0, this.cooldown[k] - dt);
     if ((this._pulseT -= dt) <= 0) this._pulseT = 0.08;
-    this._kame(dt);
+    this._kame(dt, kame);
     this._teleport(dt, input, desktop, port);
     this._punches(dt, input, desktop);
     this._drawBalls(dt);
@@ -130,10 +137,11 @@ export class Saiyan {
   }
 
   // ---------- Kamehameha ----------
-  _kame(dt) {
-    const p = this.player, [L, r] = p.hands, down = this.on && !p.helpless && L.tracked && r.tracked && L.curl[0] > 0.6 && r.curl[0] > 0.6;
+  _kame(dt, held) {
+    const p = this.player, [L, r] = p.hands, down = held && this.on && !p.helpless && L.tracked && r.tracked, apart = down && L.view.distanceTo(r.view), beam = this.beams.find((b) => b.owner === 'me');
+    if (beam) this._hold(beam, down && apart < G.kame.apart, dt);
     if (!down) this._spent = false; // let go before the next one
-    const near = down && L.view.distanceTo(r.view) < (this.charge > 0 ? 0.45 : G.kame.together);
+    const near = down && apart < (this.charge > 0 ? G.kame.apart : G.kame.together);
     this.charge = near && !this._spent && this.cooldown.kame === 0 ? Math.min(1, this.charge + dt / G.kame.charge) : 0;
     if (this.charge > 0 && this._pulseT === 0.08) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.15 + 0.75 * this.charge, 60);
     if (this.charge === 1) {
@@ -143,7 +151,23 @@ export class Saiyan {
       this.api.send(KAME, o.toArray(), dir.toArray(), 0);
       for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 900);
     }
-    if (this.charge > 0) p.orbFlags |= CHARGING;
+    if (this.charge > 0 || this.beams.some((b) => b.owner === 'me' && !b.over)) p.orbFlags |= CHARGING;
+  }
+
+  // Your beam while it lasts
+  _hold(b, on, dt) {
+    const K = G.kame, p = this.player;
+    if (b.over) return;
+    if (!on) { b.over = true; b.time = Math.min(b.time, b.t + 0.2); return; }
+    if ((b.next -= dt) <= 0) { // it burns a trail where you sweep it
+      b.next = K.every;
+      this._burn(b.o, b.dir, false); this.api.send(SWEEP, b.o.toArray(), b.dir.toArray(), 0);
+    }
+    if (this._pulseT === 0.08) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.55, 60);
+    if (b.dir.y < -0.5) { // aimed down it lifts you
+      const v = this.flying ? this._fly : p.velocity;
+      v.addScaledVector(b.dir, -K.recoil * dt); v.y = Math.min(v.y, 8);
+    }
   }
 
   _between(state, out) { const [a, b] = state.hands; return out.addVectors(a.view || a.pos, b.view || b.pos).multiplyScalar(0.5); }
@@ -159,18 +183,21 @@ export class Saiyan {
     kiSound('beam', o);
     this.bursts.push(new Burst(this.scene, KI, o, 1.3, 0.4));
     this.shocks.push(new Shock(this.scene, o.clone(), dir, 6, 0.4, 0xa8e6ff));
-    // It bores through every block on its first line, and blows a hole where that meets the ground.
-    // (That line is in the message, so the damage is the same for everyone. Later it only follows.)
+    this._burn(o, dir, true);
+    this.beams.push({ owner, start: performance.now(), t: 0, time: G.kame.time, next: G.kame.every, quiet: 0, over: false, o: o.clone(), dir: dir.clone(), len: 0, view: new Beam(this.scene), ball: new Orb(this.scene, KI), tip: new Orb(this.scene, KI), inside: new Map(), dust: 0 });
+  }
+
+  // It bores through every block on this line, and blows a hole where that meets the ground.
+  // (The line comes in a message, so the damage is the same for everyone.)
+  _burn(o, dir, first) {
     const at = this._d;
-    for (const b of [...this.world.boxes]) if (b.breakable) for (let d = 0.2; d < G.kame.reach; d += 0.2) if (this.world.distanceTo(at.copy(o).addScaledVector(dir, d), b, null) < G.kame.radius * 0.5) { this.ruin.carver.drill(b, at, dir, G.kame.radius * 1.15); break; }
+    for (const b of [...this.world.boxes]) if (b.breakable) for (let d = 0.2; d < G.kame.reach; d += 0.2) if (this.world.distanceTo(at.copy(o).addScaledVector(dir, d), b, null) < G.kame.radius * 0.5) { this.ruin.carver.drill(b, at, dir, 0.4); break; }
     const len = this._reach(o, dir), end = V().copy(o).addScaledVector(dir, len);
     if (len < G.kame.reach && end.y < 0.4) {
-      this.ruin.dig([{ x: end.x, z: end.z, r: 2.1, depth: 0.85 }]);
-      for (let i = 0; i < 22; i++) this.ruin.rock(at.set(end.x + (R() - 0.5) * 2, 0.2, end.z + (R() - 0.5) * 2), V().set((R() - 0.5) * 7 + dir.x * 3, 3 + R() * 6, (R() - 0.5) * 7 + dir.z * 3), 0.08 + R() * 0.28);
-      kiSound('hit', end); this.shocks.push(new Shock(this.scene, end, null, 5, 0.5, 0xa8e6ff));
+      this.ruin.dig([{ x: end.x, z: end.z, r: first ? 1.7 : 1.1, depth: first ? 0.65 : 0.42 }]);
+      for (let i = 0; i < (first ? 20 : 5); i++) this.ruin.rock(at.set(end.x + (R() - 0.5) * 2, 0.2, end.z + (R() - 0.5) * 2), V().set((R() - 0.5) * 7 + dir.x * 3, 3 + R() * 6, (R() - 0.5) * 7 + dir.z * 3), 0.08 + R() * 0.28);
+      if (first) { kiSound('hit', end); this.shocks.push(new Shock(this.scene, end, null, 4, 0.5, 0xa8e6ff)); }
     }
-    const tip = new Orb(this.scene, KI), ball = new Orb(this.scene, KI);
-    this.beams.push({ owner, start: performance.now(), t: 0, o: o.clone(), dir: dir.clone(), len: 0, view: new Beam(this.scene), ball, tip, inside: new Map(), dust: 0 });
   }
 
   _moveBeams(dt) {
@@ -179,16 +206,18 @@ export class Saiyan {
       const b = this.beams[i], t = (now - b.start) / 1000, step = Math.min(0.4, t - b.t), s = b.owner === 'me' ? this.player : b.owner?.state;
       b.t = t;
       const gone = s && (s.torn || s.orbFlags & 8192 || (b.owner !== 'me' && !this.remotes.has(b.owner)));
-      if (t > K.time || gone) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); this.beams.splice(i, 1); continue; }
+      // Someone else let go: their flag says so.
+      if (s && b.owner !== 'me' && !b.over) { b.quiet = s.orbFlags & CHARGING ? 0 : b.quiet + dt; if (b.quiet > 0.2 && t > 0.5) { b.over = true; b.time = Math.min(b.time, t + 0.2); } }
+      if (t > b.time || gone) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); this.beams.splice(i, 1); continue; }
       if (s) { // it stays at the hands, and swings heavily after the eyes
         this._between(s, b.o);
-        b.dir.lerp(this._q.copy(AHEAD).applyQuaternion(s.headQuat), 1 - Math.exp(-3 * dt)).normalize();
+        b.dir.lerp(this._q.copy(AHEAD).applyQuaternion(s.headQuat), 1 - Math.exp(-5 * dt)).normalize();
       }
       b.len = Math.min(t * K.speed + 0.3, this._reach(b.o, b.dir));
-      const swell = Math.min(1, t * 8) * Math.min(1, (K.time - t) * 4), end = this._d.copy(b.o).addScaledVector(b.dir, b.len);
+      const swell = Math.min(1, t * 8) * Math.min(1, Math.max(0, b.time - t) * 6), end = this._d.copy(b.o).addScaledVector(b.dir, b.len);
       b.view.show(b.o, b.dir, b.len, K.radius * swell, swell);
-      b.ball.show(b.o, (b.owner === 'me' ? 0.17 : 0.42) * swell); b.tip.show(end, 1.5 * swell); // (a small ball for you, or it would hide the beam)
-      for (b.dust += dt * 26; b.dust >= 1; b.dust--) {
+      b.ball.show(b.o, (b.owner === 'me' ? 0.08 : 0.22) * swell); b.tip.show(end, 0.55 * swell); // (a small ball for you, or it would hide the beam)
+      for (b.dust += dt * 22; b.dust >= 1; b.dust--) {
         if (b.len < K.reach - 1 && b.len >= this._reach(b.o, b.dir) - 0.01) this.puffs.add(DUST, end.x, end.y + 0.1, end.z, (R() - 0.5) * 6 - b.dir.x * 3, 1 + R() * 3, (R() - 0.5) * 6 - b.dir.z * 3, 0.7 + R() * 0.7, 0.8 + R() * 0.7, 2.5);
         this.puffs.add(AIR, b.o.x + (R() - 0.5) * 0.9, b.o.y + (R() - 0.5) * 0.9, b.o.z + (R() - 0.5) * 0.9, b.dir.x * 22, b.dir.y * 22, b.dir.z * 22, 0.5, 0.35, 1);
       }
@@ -211,16 +240,19 @@ export class Saiyan {
     }
   }
 
+  _stateOf(b) { return b.owner === 'me' ? this.player : b.owner?.state; }
+
   // The ball between everyone's hands
   _drawBalls(dt) {
     for (const who of [this.remotes.locals[0], ...this.remotes.players.values()]) {
-      const on = !who.state.torn && !(who.state.orbFlags & 8192) && who.state.orbFlags & CHARGING;
+      const on = !this.beams.some((b) => this._stateOf(b) === who.state) && !who.state.torn && !(who.state.orbFlags & 8192) && who.state.orbFlags & CHARGING;
       let b = this.balls.get(who);
       if (!b) { if (!on) continue; this.balls.set(who, b = { orb: new Orb(this.scene, KI), size: 0 }); kiSound('charge', this._between(who.state, this._p)); }
       b.size = on ? Math.min(1, b.size + dt / G.kame.charge) : 0;
       if (!on) { b.orb.dispose(); this.balls.delete(who); continue; }
       const at = this._between(who.state, this._p);
-      b.orb.show(at, 0.05 + 0.2 * b.size);
+      b.orb.show(at, 0.03 + 0.1 * b.size);
+      if (R() < dt * 14) { const a = R() * 6.28, t = who.state.torsoPos; this.puffs.add(DUST, t.x + Math.cos(a) * 0.9, t.y - 0.15, t.z + Math.sin(a) * 0.9, Math.cos(a) * 1.5, 0.8 + R(), Math.sin(a) * 1.5, 0.35, 0.8, 2); } // the ground trembles
       if (R() < dt * 30) { const a = R() * 6.28, u = R() * 2 - 1, q = Math.sqrt(1 - u * u) * 0.9, x = Math.cos(a) * q, z = Math.sin(a) * q; this.puffs.add(AIR, at.x + x, at.y + u * 0.9, at.z + z, -x * 3.2, -u * 2.9, -z * 3.2, 0.12, 0.28, 0); } // drawn in
     }
     for (const [who, b] of this.balls) if (!who.me && !this.remotes.has(who)) { b.orb.dispose(); this.balls.delete(who); }
@@ -335,7 +367,7 @@ export class Saiyan {
   // Someone else's move (the network layer has checked the numbers).
   receive(kind, o, v, peerId, r) {
     const owner = this.remotes.byPeer(peerId), from = V().fromArray(o), dir = V().fromArray(v).normalize();
-    if (kind === KAME) { if (this.beams.length < 6) this._fire(from, dir, owner); } else if (kind === FAR) this._land(from, dir, owner); else if (r > 0 && r <= G.port.reach + 10) this._flash(from, dir, r);
+    if (kind === KAME) { if (this.beams.length < 6) this._fire(from, dir, owner); } else if (kind === SWEEP) this._burn(from, dir, false); else if (kind === FAR) this._land(from, dir, owner); else if (r > 0 && r <= G.port.reach + 10) this._flash(from, dir, r);
   }
 
   // ---------- Flight (a first version; the owner wants to work on how it feels later) ----------

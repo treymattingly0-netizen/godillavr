@@ -79,7 +79,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); });
   await place(A, 11, 1.8, Math.PI); await place(B, 11, 3.5); await A.waitForTimeout(1200);
   await hit(7.6, 3);
-  check('stage 3 kills in one punch', await until(A, () => window.__game.player.torn) && await until(B, () => window.__game.gore.torn.bodies.length === 1));
+  check('stage 3 kills in one punch', await until(A, () => window.__game.player.torn) && await until(B, () => window.__game.gore.torn.bodies.filter((b) => !b.part).length === 1));
   const crater = await B.evaluate(() => { const w = window.__game.world, V = window.__game.player.headPos.constructor, n = new V(), q = w.pits[0]; return { r: q.r, floor: w.signedDistance(new V(q.x, 0, q.z), n), up: n.y, pillar: w.boxes.some((x) => x.max.y > 5 && x.breakable), away: w.boxes.length }; });
   check('it leaves a real, deep crater', crater.r > 3 && crater.floor > 1 && crater.up > 0.9, JSON.stringify(crater));
   await B.screenshot({ path: __dirname + '/out/crater.png' });

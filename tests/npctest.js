@@ -83,7 +83,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await until(A, () => !window.__game.herd.list[0].player.frozen);
   await still(); await A.waitForTimeout(500);
   await shoot(B, 2);
-  check('Purple tears one apart, for everyone', await until(A, () => window.__game.herd.list[0]?.player.torn && window.__game.gore.torn.bodies.length === 1) && await until(C, () => window.__game.gore.torn.bodies.length === 1));
+  check('Purple tears one apart, for everyone', await until(A, () => window.__game.herd.list[0]?.player.torn && window.__game.gore.torn.bodies.filter((b) => !b.part).length === 1) && await until(C, () => window.__game.gore.torn.bodies.filter((b) => !b.part).length === 1));
   check('and then it is gone', await until(A, () => window.__game.herd.list.length === 0 && window.__game.herd.count === 0) && await until(C, () => window.__game.remotes.npcs.size === 0));
 
   // Attacked, one in twenty answers with a domain expansion.

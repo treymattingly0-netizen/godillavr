@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { orbSound, OrbHum } from './sfx.js?v=261222.2206.0e49';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { orbSound, OrbHum } from './sfx.js?v=261222.2307.a8b3';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.2307.a8b3';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):

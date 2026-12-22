@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { SHRINE } from './king.js?v=261222.2206.0e49';
-import { ShrineView } from './shrine.js?v=261222.2206.0e49';
-import { orbSound, slashSound } from './sfx.js?v=261222.2206.0e49';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { SHRINE } from './king.js?v=261222.2307.a8b3';
+import { ShrineView } from './shrine.js?v=261222.2307.a8b3';
+import { orbSound, slashSound, clashSound } from './sfx.js?v=261222.2307.a8b3';
+import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261222.2307.a8b3';
+import { Shock } from './fistfx.js?v=261222.2307.a8b3';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2307.a8b3';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -15,11 +17,14 @@ import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2206.0e49';
 // sphere swallows everything around you. Inside there is only space and a black hole, and
 // everyone in it but you is frozen until it breaks.
 //
+// Two domains that overlap clash (js/clash.js). Someone caught in a domain can still open their own,
+// faster than usual: that's the way out.
+//
 // They're sent like a shot (kind 3 or 6: where, and which way the caster looks). Every player then runs
 // the same sphere and freezes only themselves (and the host the NPCs). The void belongs to the first fighter's powers: same switch
 // and same end date (none now) as js/purple.js.
 
-const C = CONFIG.purple.domain, KD = CONFIG.king.domain;
+const C = CONFIG.purple.domain, KD = CONFIG.king.domain, VERDICT = 12;
 const npcNumber = (id) => +id.slice(3) + 1; // 'npc12' -> 13 (0 means: a player's)
 const BREAK = 0.8; // seconds the sphere takes to fall apart
 
@@ -28,10 +33,11 @@ const SKY_VS = `
 varying vec3 vW;
 void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const SKY_FS = `
-uniform sampler2D map; uniform float time, flash, gone, floorDisc;
+uniform sampler2D map; uniform float time, flash, gone, floorDisc; uniform vec4 cut;
 uniform vec3 hole, side, over, centre;
 varying vec3 vW;
 void main() {
+  if (dot(vW, cut.xyz) > cut.w) discard; // (the other side belongs to someone else, see clash.js)
   vec3 d = normalize(vW - cameraPosition);
   vec3 c0 = vW - centre;
   // Falling apart in patches at the end.
@@ -81,7 +87,7 @@ void main() {
 }`;
 // Lights drifting around you, at every depth.
 const DRIFT_VS = `
-attribute vec4 seed; uniform float time, viewH; varying float vA;
+attribute vec4 seed; uniform float time, viewH; uniform vec4 cut; varying float vA;
 void main() {
   float r = pow(seed.x, 0.5) * 0.96, a = seed.y * 6.2832 + time * (0.02 + 0.03 * seed.w);
   float y = seed.z * sqrt(1.0 - r * r) * 0.95;
@@ -89,6 +95,7 @@ void main() {
   vA = (0.5 + 0.5 * sin(time * (1.0 + seed.w * 2.0) + seed.y * 40.0)) * smoothstep(0.3, 1.0, -mv.z);
   gl_PointSize = clamp((0.02 + 0.05 * seed.w * seed.w) * viewH * projectionMatrix[1][1] * 0.5 / max(0.1, -mv.z), 1.5, 40.0);
   gl_Position = projectionMatrix * mv;
+  if (dot((modelMatrix * vec4(cos(a) * r, y, sin(a) * r, 1.0)).xyz, cut.xyz) > cut.w) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 const DRIFT_FS = `
 varying float vA;
@@ -117,8 +124,9 @@ class VoidSphere {
     if (hole.lengthSq() < 1e-4) hole.set(0, 0, -1);
     hole.normalize().setY(0.42).normalize();
     const side = new THREE.Vector3().crossVectors(hole, new THREE.Vector3(0, 1, 0)).normalize();
+    this.cut = { value: new THREE.Vector4(0, 0, 0, 1) };
     const u = this.u = {
-      map: { value: fx.noise }, time: fx.time, viewH: fx.viewH, flash: { value: 1 }, gone: { value: 0 }, centre: { value: centre },
+      cut: this.cut, map: { value: fx.noise }, time: fx.time, viewH: fx.viewH, flash: { value: 1 }, gone: { value: 0 }, centre: { value: centre },
       hole: { value: hole }, side: { value: side }, over: { value: new THREE.Vector3().crossVectors(side, hole) }, floorDisc: { value: 0 },
     };
     const sky = (o) => new THREE.ShaderMaterial({ uniforms: { ...u, ...o }, vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.DoubleSide });
@@ -155,18 +163,23 @@ export class Domain {
     this.charge = 0;    // 0-1 while holding
     this.cooldown = 0;
     this.spheres = [];  // { kind, owner, view, centre, start, radius, ending, next }
+    this.clashes = [];
+    this.shaking = new Shaking();
+    this.shocks = [];
+    this.decides = () => true; // is this the device that says who won a clash? (main.js)
+    this.puffs = null;
     this.marks = [];    // light streaming into the heads of frozen players
     this._pulseT = 0;
     this._look = new THREE.Vector3();
   }
 
   // Call before the player moves, so a frozen player doesn't.
-  update(dt, holding) {
+  update(dt, holding, input = null, desktop = true) {
     const p = this.player, P = this.powers, K = this.king, king = K.on;
     this.cooldown = Math.max(0, this.cooldown - dt);
     // A finished purple orb sits on the right hand: that comes first.
-    const can = holding && (king || P.on) && this.cooldown === 0 && !p.helpless && P.merged === 0;
-    this.charge = can ? this.charge + dt / (king ? KD : C).hold : 0;
+    const can = holding && (king || P.on) && this.cooldown === 0 && !p.torn && P.merged === 0;
+    this.charge = can ? this.charge + dt / (this.trapped ? CONFIG.clash.trapped : (king ? KD : C).hold) : 0;
     if (this.charge > 0 && (this._pulseT -= dt) <= 0) {
       this._pulseT = 0.1;
       for (let i = king ? 0 : 1; i < 2; i++) this.api.pulse(i, 0.1 + 0.8 * this.charge * this.charge, 60);
@@ -174,8 +187,13 @@ export class Domain {
     if (this.charge >= 1) this._cast();
     P.voidCharge = king ? 0 : this.charge; K.domainCharge = king ? this.charge : 0; K.domainHeld = holding && king;
     P.domainHeld = holding && P.merged === 0; // (also just after opening it, or Red would start charging)
+    if (input) this.shaking.update(dt, input, desktop);
+    this._clash(dt);
     this._run();
   }
+
+  // Are you inside someone else's?
+  get trapped() { return this.spheres.some((s) => s.owner !== 'me' && !s.ending && !s.clash && this.player.torsoPos.distanceTo(s.centre) < s.radius); }
 
   _cast() {
     const p = this.player, kind = this.king.on ? SHRINE : VOID;
@@ -208,21 +226,92 @@ export class Domain {
     centre.y = Math.min(Math.max(centre.y, 0.3), C.radius * 0.7);
     const color = owner === 'me' ? this.remotes.locals[0].avatar.fur.color : owner?.avatar.fur.color ?? new THREE.Color(0x3b2f2a);
     const view = kind === SHRINE ? new ShrineView(this.scene, centre, dir, color) : new VoidSphere(this.scene, centre, dir);
-    this.spheres.push({ kind, owner, centre, view, start: performance.now(), radius: 0, ending: false, next: 0, cuts: 0 });
+    const now = performance.now();
+    this.spheres.push({ kind, shrine: kind === SHRINE, owner, centre, dir, view, full: (kind === SHRINE ? KD : C).radius, clash: null, born: now, start: now, radius: 0, ending: false, next: 0, cuts: 0 });
     if (kind === SHRINE) slashSound('shrine', centre); else orbSound('fire', VOID, centre);
+  }
+
+  // ---------- Clashes ----------
+  _who(s) { return s.owner === 'me' ? this.remotes.locals[0] : s.owner; }
+  _alive(s) { const w = this._who(s); return !!w && !w.state.torn && !(w.state.orbFlags & 8192) && (s.owner === 'me' || w.npc && this.remotes.locals.includes(w) || this.remotes.has(w)); }
+  _meet(a, b) { return a !== b && !a.ending && !b.ending && a.owner !== b.owner && a.centre.distanceTo(b.centre) < (a.full + b.full) * 0.92; }
+
+  _clash(dt) {
+    const S = this.spheres, locals = this.remotes.locals;
+    for (const a of S) for (const b of S) if (!a.clash && !b.clash && this._meet(a, b)) {
+      const name = (s) => (s.owner === 'me' ? 'YOU' : this._who(s)?.avatar._name ?? '???');
+      this.clashes.push(a.clash = b.clash = new Clash(this.scene, a, b, [name(a), name(b)], this.puffs));
+      for (const s of [a, b]) if (s.owner?.npc) s.skill = 0.3 + Math.random() * 0.35;
+      if (a.owner === 'me' || b.owner === 'me') { this.shaking.level = 0; for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 600); }
+    }
+    for (const w of locals) w.state.clashFlags = 0;
+    for (const c of [...this.clashes]) {
+      const pair = [c.a, c.b];
+      for (const s of pair) { // those this device moves say how hard they push
+        const w = this._who(s);
+        if (!w || !locals.includes(w)) continue;
+        const e = s.owner === 'me' ? this.shaking.level : s.skill + 0.2 * Math.sin(c.t * 2.1 + s.skill * 40);
+        w.state.clashFlags = packEffort(e * (1 - CONFIG.clash.hurt * (w.state.gore?.wounds ?? 0)));
+      }
+      const mine = pair.some((s) => s.owner === 'me'), alive = pair.map((s) => this._alive(s));
+      c.update(dt, pair.map((s, i) => (alive[i] ? effortOf(this._who(s).state) : 0)), mine);
+      if (mine && c.t > CONFIG.clash.ready && (this._shakeT = (this._shakeT ?? 0) - dt) <= 0) { this._shakeT = 0.1; for (let i = 0; i < 2; i++) this.api.pulse(i, 0.15 + 0.7 * this.shaking.level, 70); }
+      const v = !alive[0] && !alive[1] ? 'tie' : !alive[0] ? 'b' : !alive[1] ? 'a' : c.verdict;
+      if (this.decides()) {
+        if (!v) continue;
+        const w = v === 'b' ? c.b : c.a;
+        this.api.send(VERDICT, w.centre.toArray(), [0, 1, 0], v === 'tie' ? 0 : 1);
+        this._settle(c, v === 'tie' ? null : w);
+      } else if (c.t > CONFIG.clash.ready + CONFIG.clash.time + 2) this._settle(c, v === 'tie' ? null : v === 'b' ? c.b : c.a); // (never heard from the host)
+    }
+    this.shocks = this.shocks.filter((s) => s.update());
+  }
+
+  // The host says who won. o: the middle of the winner's domain
+  verdict(o, won) {
+    const at = new THREE.Vector3().fromArray(o);
+    for (const c of this.clashes) for (const s of [c.a, c.b]) if (s.centre.distanceTo(at) < 0.5) { this._settle(c, won ? s : null); return; }
+  }
+
+  _settle(c, winner) {
+    const now = performance.now(), at = c.at.clone();
+    c.dispose(); this.clashes.splice(this.clashes.indexOf(c), 1);
+    this.lastClash = { winner: winner?.owner ?? null };
+    clashSound(winner ? 'win' : 'tie', at);
+    for (const [reach, sec] of [[12, 0.9], [7, 0.5]]) this.shocks.push(new Shock(this.scene, at.clone(), null, reach, sec, winner && !winner.shrine ? 0xa8ccff : winner ? 0xff8a70 : 0xffffff));
+    for (const s of [c.a, c.b]) {
+      s.clash = null;
+      if (s === winner) { s.start = now - (s.shrine ? KD : C).grow * 1000; continue; } // and now it lasts its full time
+      s.start = now - ((s.shrine ? KD : C).grow + (s.shrine ? KD : C).time) * 1000;
+      s.ending = true; // (at once, or they'd start all over again)
+      const w = this._who(s);
+      if (!winner || !w || !this.remotes.locals.includes(w) || w.state.torn) continue;
+      const dir = w.state.torsoPos.clone().sub(winner.centre).setY(0);
+      if (dir.lengthSq() < 0.01) dir.copy(winner.dir).setY(0);
+      this.api.hurt(w, { heavy: true, dir: dir.normalize(), by: winner });
+    }
+    if (!winner) for (const w of this.remotes.locals) { // both worlds burst
+      const d = w.state.torsoPos.clone().sub(at).setY(0), far = d.length();
+      if (w.state.torn || far > 9) continue;
+      if (far < 0.05) d.copy(c.n); else d.divideScalar(far);
+      w.state.knock(d.multiplyScalar(11).setY(6));
+    }
+    for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 700);
   }
 
   _run() {
     const now = performance.now(), locals = this.remotes.locals, frozen = new Set();
     const immune = new Set(); // your own void protects you from someone else's
     for (let i = this.spheres.length - 1; i >= 0; i--) {
-      const s = this.spheres[i], shrine = s.kind === SHRINE, Q = shrine ? KD : C, t = (now - s.start) / 1000, end = Q.grow + Q.time;
-      if (t >= end + BREAK || (!shrine && !this.powers.active)) { s.view.dispose(); this.spheres.splice(i, 1); continue; }
+      const s = this.spheres[i], shrine = s.kind === SHRINE, Q = shrine ? KD : C, end = Q.grow + Q.time;
+      if (s.clash) s.start = Math.max(s.start, now - Q.grow * 1000); // time stands still
+      const t = (now - s.start) / 1000;
+      if (t >= end + BREAK || (!shrine && !this.powers.active)) { if (s.clash) this._settle(s.clash, s.clash.a === s ? s.clash.b : s.clash.a); s.view.dispose(); this.spheres.splice(i, 1); continue; }
       if (t >= end && !s.ending) { s.ending = true; if (shrine) slashSound('end', s.centre); else orbSound('hit', VOID, s.centre); }
       const g = Math.min(1, t / Q.grow);
       s.radius = Math.max(0.01, Q.radius * g * g * (3 - 2 * g));
-      s.view.update(s.radius, t, Math.max(0, (t - end) / BREAK));
-      if (s.ending) continue;
+      s.view.update(s.radius, (now - s.born) / 1000, Math.max(0, (t - end) / BREAK));
+      if (s.ending || s.clash || this.spheres.some((o) => this._meet(s, o))) continue;
       immune.add(s.owner);
       if (shrine) {
         if (t > KD.grow && t >= s.next) {
@@ -252,7 +341,7 @@ export class Domain {
     let n = 0;
     if (this.spheres.length) for (const r of [...this.remotes.others(), ...this.remotes.locals]) {
       if (r.me || r.state.torn || r.state.orbFlags & 8192) continue;
-      const voids = this.spheres.filter((s) => s.kind === VOID && !s.ending);
+      const voids = this.spheres.filter((s) => s.kind === VOID && !s.ending && !s.clash);
       if (voids.some((s) => s.owner === r)) continue;
       if (!voids.some((s) => r.state.torsoPos.distanceTo(s.centre) < s.radius)) continue;
       const m = this.marks[n] ??= dustPoints(VOID);

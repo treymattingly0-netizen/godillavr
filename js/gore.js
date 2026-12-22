@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { goreSound } from './sfx.js?v=261222.2206.0e49';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.2206.0e49';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.2206.0e49';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.2206.0e49';
-import { TornBodies } from './ragdoll.js?v=261222.2206.0e49';
-import { Atoms } from './atoms.js?v=261222.2206.0e49';
-import { SHAPES } from './avatar.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { goreSound } from './sfx.js?v=261222.2307.a8b3';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.2307.a8b3';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.2307.a8b3';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.2307.a8b3';
+import { TornBodies } from './ragdoll.js?v=261222.2307.a8b3';
+import { Atoms } from './atoms.js?v=261222.2307.a8b3';
+import { SHAPES } from './avatar.js?v=261222.2307.a8b3';
 
 // What happens when someone is hit: Red wounds them, Purple tears them apart. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -19,10 +19,12 @@ import { SHAPES } from './avatar.js?v=261222.2206.0e49';
 const G = CONFIG.gore, LUMPS = 16; // most chunks of each kind (the oldest are reused)
 const R = Math.random, V = () => new THREE.Vector3();
 
-// Torn apart with one wound means cut to atoms: nothing left but dust.
+// Torn apart with one wound means cut to atoms: nothing left but dust. With two: cut in two, at the neck or the waist.
+// Bits 20-21 / 22-23 the left / right arm (1 off at the elbow, 2 at the shoulder), bit 24 cut at the waist
+// Losing an arm is only what you see: your hand still works, or you couldn't walk.
 // Bits 8-9 number of hits (mod 4), bit 10 the last one was heavy, bits 11-12 wounds, bit 13 torn apart
-const packGore = (g) => (g.hits & 3) << 8 | (g.heavy ? 1024 : 0) | g.wounds << 11 | (g.torn ? 8192 : 0);
-const readGore = (f) => ({ hits: (f >> 8) & 3, heavy: !!(f & 1024), wounds: (f >> 11) & 3, torn: !!(f & 8192), atoms: !!(f & 8192) && ((f >> 11) & 3) === 1 });
+const packGore = (g) => (g.hits & 3) << 8 | (g.heavy ? 1024 : 0) | g.wounds << 11 | (g.torn ? 8192 : 0) | g.arms[0] << 20 | g.arms[1] << 22 | (g.waist ? 1 << 24 : 0);
+const readGore = (f) => ({ hits: (f >> 8) & 3, heavy: !!(f & 1024), wounds: (f >> 11) & 3, torn: !!(f & 8192), atoms: !!(f & 8192) && ((f >> 11) & 3) === 1, cut: !!(f & 8192) && ((f >> 11) & 3) === 2, arms: [(f >> 20) & 3, (f >> 22) & 3], waist: !!(f & (1 << 24)) });
 
 export class Gore {
   // api: { wayAt(position) -> direction of an attack near there, or null }
@@ -39,7 +41,8 @@ export class Gore {
       scene.add(mesh);
       return { mesh, r, next: 0, lumps: Array.from({ length: LUMPS }, () => ({ alive: false, pos: V(), vel: V(), rot: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0), spin: 0, size: 1, born: 0, still: false, marks: 0 })) };
     });
-    this.seen = new Map(); // gorilla -> { hits, torn, touching, drip, ink }
+    this.luck = 1; // 0: arms never come off (for tests)
+    this.seen = new Map(); // gorilla -> { hits, torn, touching, drip, ink, arms, spurt }
     this._p = V(); this._q = V(); this._n = V(); this._d = V(); this._push = V();
     this._m = new THREE.Matrix4(); this._s = V(); this._dq = new THREE.Quaternion(); this._zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const white = new THREE.Color(1, 1, 1);
@@ -60,18 +63,31 @@ export class Gore {
   // chip prepares. Also call this when VR starts.
   warmUp() { this.warm = 20; }
 
-  _of(state) { return state.gore ??= { hits: 0, heavy: false, wounds: 0, torn: false, healT: 0 }; }
+  _of(state) { return state.gore ??= { hits: 0, heavy: false, wounds: 0, torn: false, healT: 0, arms: [0, 0], waist: false }; }
 
   // Something hit a gorilla this device moves. who: see `locals` in remote.js.
   // wounds: how many steps (of three) it adds
-  hit(who, { heavy = false, torn = false, atoms = false, wounds = 1, dir = null }) {
+  // cut: when it kills, 'head' or 'waist' for a clean cut there. limb: chance to take an arm off
+  hit(who, { heavy = false, torn = false, atoms = false, wounds = 1, dir = null, cut = null, limb = heavy ? G.limbHeavy : G.limb }) {
     if (!G.on) return;
     const g = this._of(who.state);
     if (g.torn) return;
     g.hits = (g.hits + 1) & 3; g.heavy = heavy; g.torn = torn;
-    g.wounds = atoms ? 1 : heavy || torn ? 3 : Math.min(3, g.wounds + wounds);
+    g.waist = cut === 'waist'; g.wounds = atoms ? 1 : torn && cut ? 2 : heavy || torn ? 3 : Math.min(3, g.wounds + wounds);
     g.healT = G.heal;
-    if (atoms) this._atomise(who, dir); else if (torn) this._rip(who, dir); else this._wound(who, heavy, dir);
+    if (!torn && R() < limb * this.luck) this._limb(who, g, dir);
+    if (atoms) this._atomise(who, dir); else if (torn && cut) this._cleave(who, g.waist, dir); else if (torn) this._rip(who, dir); else this._wound(who, heavy, dir);
+  }
+
+  // Which arm comes off: mostly the one on the side the blow came from. _show makes it fly.
+  _limb(who, g, dir) {
+    const s = who.state;
+    let i = R() < 0.5 ? 0 : 1;
+    if (dir && R() < 0.75) { const right = this._d.set(1, 0, 0).applyQuaternion(who.avatar.torso.quaternion); if (Math.abs(right.dot(dir)) > 0.25) i = right.dot(dir) < 0 ? 1 : 0; }
+    if (g.arms[i] === 2) i = 1 - i;
+    if (g.arms[i] === 2 || !s.hands[i].tracked) return;
+    g.arms[i] = g.arms[i] === 1 || R() < 0.35 ? 2 : 1;
+    g.wounds = Math.max(g.wounds, 1);
   }
 
   // The ground (or a block) here is gone: so are the marks on it, and loose lumps fall.
@@ -83,7 +99,7 @@ export class Gore {
   }
 
   // A fresh body
-  clean(state) { const g = this._of(state); g.wounds = 0; g.torn = false; }
+  clean(state) { const g = this._of(state); g.wounds = 0; g.torn = false; g.arms = [0, 0]; }
 
   update(dt, eye) {
     if (!G.on) return;
@@ -92,7 +108,7 @@ export class Gore {
     this.blood.update(this.warm > 0);
     for (const who of this.remotes.locals) {
       const g = this._of(who.state);
-      if (!g.torn && g.wounds > 0 && (g.healT -= dt) <= 0) { g.wounds--; g.healT = G.heal; }
+      if (!g.torn && g.wounds > 0 && (g.healT -= dt) <= 0) { g.wounds--; g.healT = G.heal; if (g.wounds < 2) g.arms = [0, 0]; } // (arms grow back)
       who.state.goreFlags = packGore(g);
       this._show(who, g, dt);
     }
@@ -100,7 +116,7 @@ export class Gore {
       const g = readGore(who.state.orbFlags || 0), was = this.seen.get(who);
       if (was && was.hits !== g.hits) {
         const at = who.state.torsoPos;
-        if (g.torn && !was.torn) { if (g.atoms) this._atomise(who, this.api.wayAt(at)); else this._rip(who, this.api.wayAt(at)); } else if (!g.torn) this._wound(who, g.heavy, null);
+        if (g.torn && !was.torn) { if (g.atoms) this._atomise(who, this.api.wayAt(at)); else if (g.cut) this._cleave(who, g.waist, this.api.wayAt(at)); else this._rip(who, this.api.wayAt(at)); } else if (!g.torn) this._wound(who, g.heavy, null);
       }
       if (was?.torn && !g.torn) who.snap(); // back in one piece, somewhere else
       this._show(who, g, dt);
@@ -116,10 +132,11 @@ export class Gore {
   _show(who, g, dt) {
     const { state, avatar } = who;
     let s = this.seen.get(who);
-    if (!s) this.seen.set(who, s = { touching: [false, false], drip: 0, ink: [0, 0] });
+    if (!s) this.seen.set(who, s = { touching: [false, false], drip: 0, ink: [0, 0], arms: [...g.arms], spurt: [9, 9] });
     s.hits = g.hits; s.torn = g.torn;
     avatar.setTorn(g.torn);
-    if (g.torn) { s.ink = [0, 0]; return; }
+    if (g.torn) { s.ink = [0, 0]; s.arms = [0, 0]; return; }
+    this._arms(who, g, s, dt);
     avatar.setWounds(g.wounds);
     if (g.wounds > 0 && (s.drip -= dt) <= 0) {
       s.drip = (0.4 + R() * 0.5) / g.wounds;
@@ -145,6 +162,45 @@ export class Gore {
       s.touching[i] = on;
       avatar.setBloodyHand(i, Math.max([0, 0.35, 0.65, 0.85][g.wounds], s.ink[i] / 9));
     }
+  }
+
+  _arms(who, g, s, dt) {
+    const { avatar } = who;
+    for (let i = 0; i < 2; i++) {
+      const was = s.arms[i], is = g.arms[i];
+      if (is > was) {
+        const at = who.state.hands[i].tracked && this.torn.shed(avatar, i, was, is, this.api.wayAt(who.state.torsoPos), !!who.me);
+        avatar.setArm(i, is); s.spurt[i] = 0;
+        goreSound('limb', who.state.torsoPos);
+        if (at) { this.blood.spray(at, this._d.set(0, 0, 0), { n: 45, speed: 3, up: 3.2, size: 0.02, mark: 0.4, threads: 10, mist: 6 }); this._lumps([0, 1, 3, 2, 2, 0, 0, 0, 0], at, this._d.set(0, 0, 0), false, avatar.fur.color); }
+      } else if (is < was) avatar.setArm(i, is);
+      s.arms[i] = is;
+      if (!is || (is === 1 && !who.state.hands[i].tracked)) continue;
+      // The stump pumps blood with every heartbeat, less and less.
+      const old = s.spurt[i], t = s.spurt[i] += dt, beat = t < 6 ? 0.42 : 1.1;
+      if (Math.floor(t / beat) === Math.floor(old / beat)) continue;
+      const at = avatar.stump(i, V(), this._n), k = Math.max(0.12, 1 - t / 7), way = this._n.clone().multiplyScalar(0.6 + 2.6 * k).add(this._d.set(0, 0.9 * k, 0));
+      this.blood.spray(at, way, { n: Math.ceil(12 * k), speed: 0.3 * k, up: 0.5 * k, size: 0.015, mark: 0.22, threads: Math.round(4 * k) });
+    }
+  }
+
+  // Everyone close by gets it on their hands.
+  _soak(at, reach) {
+    for (const [who, s] of this.seen) if (!s.torn && who.state.torsoPos.distanceTo(at) < reach) s.ink = [7, 7];
+  }
+
+  // Cut in two: the head flies off a body that slumps down, or the top half slides off the legs.
+  _cleave(who, waist, dir) {
+    const at = who.state.torsoPos, way = V();
+    if (dir) way.set(dir.x, 0, dir.z).normalize();
+    this.torn.cleave(who.avatar, waist, way, !!who.me);
+    who.avatar.setTorn(true);
+    goreSound('limb', at); goreSound('burst', at);
+    this.blood.spray(waist ? at : who.state.headPos, way.clone().multiplyScalar(2.5), { n: 130, speed: 3.6, up: 4.6, size: 0.022, mark: 0.5, threads: 22, mist: 14 });
+    this.blood.gouts(at, way, 7, 7, 0.6);
+    this.blood.pool(at, 1.6, 9);
+    this._soak(at, 1.7);
+    this._lumps(waist ? [2, 4, 5, 3, 1, 2, 3, 0, 1] : [1, 2, 4, 2, 1, 0, 3, 0, 0], at, way, false, who.avatar.fur.color);
   }
 
   // One of many quick cuts makes less of a mess than a single big hit.
@@ -175,9 +231,11 @@ export class Gore {
     if (dir) way.set(dir.x, 0, dir.z).normalize().multiplyScalar(heavy ? 5 : 3);
     goreSound(heavy ? 'burst' : 'hit', at);
     this.blood.spray(at, way, heavy ? { n: 120, speed: 5.5, up: 4.5, size: 0.022, mark: 0.5, threads: 14, mist: 12 } : { n: 55, speed: 4, up: 3.4, size: 0.018, mark: 0.36, threads: 6, mist: 6 });
+    if (dir) this.blood.gouts(at, way.clone().normalize(), heavy ? 8 : 4, heavy ? 9 : 6, heavy ? 0.7 : 0.45);
+    if (heavy) this._soak(at, 1.5);
     this.blood.pool(at, heavy ? 1.5 : 0.8, 7);
-    // slab with fur, meat, small meat, rag, bone, rib, vertebra
-    this._lumps(heavy ? [4, 5, 7, 4, 2, 3, 0] : [1, 2, 3, 1, 0, 0, 0], at, way, heavy, color);
+    // slab with fur, meat, small meat, rag, bone, rib, vertebra, whole bone, piece of spine
+    this._lumps(heavy ? [4, 5, 7, 4, 4, 4, 1, 0, 0] : [1, 2, 3, 1, 1, 0, 0, 0, 0], at, way, heavy, color);
   }
 
   _rip(who, dir) {
@@ -189,7 +247,9 @@ export class Gore {
     goreSound('rip', at);
     this.blood.spray(at, way, { n: 230, speed: 6.5, up: 5.5, size: 0.025, mark: 0.65, threads: 30, mist: 26 });
     this.blood.pool(at, 2.1, 8);
-    this._lumps([7, 8, 12, 7, 4, 6, 4], at, way, true, who.avatar.fur.color);
+    this.blood.gouts(at, way.clone().normalize(), 12, 11, 0.8);
+    this._soak(at, 2);
+    this._lumps([7, 8, 12, 7, 7, 9, 6, 3, 2], at, way, true, who.avatar.fur.color);
   }
 
   // A piece of a body landed.

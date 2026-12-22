@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.2206.0e49', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.2307.a8b3', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -75,6 +75,7 @@ export const CONFIG = {
     on: true,   // false removes all of it
     stay: 45,   // seconds until blood and lumps are gone
     heal: 12,   // seconds for a player to heal by one step (there are three)
+    limb: 0.3, limbHeavy: 0.75, // chance that a hit / a big hit takes an arm off (it grows back as you heal)
     dead: 3.5,  // seconds until someone torn apart is back in one piece
   },
 
@@ -82,11 +83,15 @@ export const CONFIG = {
   // The fourth fighter, Super Saiyan Gorilla (js/saiyan.js). Speeds in m/s, sizes in metres, times in seconds.
   saiyan: {
     // together: how close your hands must be; atoms: seconds in the beam until nothing is left; push: how fast it carries people off
-    kame: { together: 0.3, charge: 1.5, time: 2.6, speed: 45, reach: 45, radius: 0.42, push: 11, atoms: 1, cooldown: 8 },
+    // time: longest it lasts (letting go or moving your hands apart ends it); every: seconds between the holes it burns as you sweep it
+    kame: { together: 0.3, apart: 0.42, charge: 1.2, time: 4, speed: 55, reach: 45, radius: 0.22, push: 11, atoms: 1, cooldown: 7, every: 0.3, recoil: 24 },
     port: { reach: 40, wait: 0.2, cooldown: 0.8 }, // wait: how long you grip with your hand at your head
     punch: { reach: 1.1, wide: 0.45, push: 27, up: 10, cooldown: 0.8 },
     fly: { speed: 9, lift: 2.5 },
   },
+  // Two domains that overlap (js/clash.js). fast: hand speed (m/s) that counts as full strength; hurt: strength lost per wound;
+  // tie: closer than this and both shatter; trapped: seconds to hold your own domain when you're inside someone else's
+  clash: { ready: 1.2, time: 6, pull: 0.55, fast: 2.6, hurt: 0.1, tie: 0.06, trapped: 3 },
   respawnHold: 5, // seconds to hold B / Y (or R)
 
   npc: {

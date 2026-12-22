@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261222.2206.0e49';
-import { woundShapes } from './wounds.js?v=261222.2206.0e49';
-import { SHAPES } from './avatar.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261222.2307.a8b3';
+import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261222.2307.a8b3';
+import { SHAPES } from './avatar.js?v=261222.2307.a8b3';
+import { STREAK } from './blood.js?v=261222.2307.a8b3';
 
 // A gorilla torn to pieces: head with the spine hanging out, chest, belly and arms fly apart, held
 // together for a moment by gut and sinew that stretch and snap. Each piece is a stick with a ball
 // at both ends (simple to compute, and it tumbles and lies down like the real thing).
 
-const G = -9.8, MAX_BODIES = 2;
+const G = -9.8, MAX_BODIES = 2, MAX_PARTS = 6; // (parts: single arms)
 const R = Math.random, V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Vertex red says how clean the fur is: soaked near the torn ends ([y or z position, reach]).
@@ -33,12 +34,22 @@ function pieces() {
   const bone = (len, r, broken) => longBone(len, r, broken).rotateX(Math.PI / 2); // along +Z
   const pipe = make(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, -0.1, -0.03), V(0.012, -0.15, -0.035), V(0.002, -0.19, -0.02)]), 14, 0.0125, 9), (p) => lerp3([0.62, 0.42, 0.38], MUSCLE, step(0.3, 0.7, Math.sin(p.y * 700) * 0.5 + 0.5)));
   const arm = (dir) => facing(tornEnd(0.054, 0.054, { strips: 9 }), dir);
+  // Second set of UVs: where the holes with ribs and skull go (see openMaterial in wounds.js).
+  const holed = (g, rings) => { g.setAttribute('uv1', wrapUvs(g, rings[0][0], rings.at(-1)[0])); return g; }, body = (g) => holed(g, TORSO), skull = woundShapes(SHAPES).skull;
+  const clean = (g) => soak(g, () => 9);
   P = {
+    // For bodies cut in two: whole parts, and a torso without a head
+    trunk: { a: V(0, 0.08, 0), b: V(0, -0.1, 0), ra: 0.14, rb: 0.13, wounds: [V(0, 0.22, 0), V(0, 0.22, 0)], pull: 0.3, gush: 3,
+      fur: soak(barrel(TORSO), (p) => 0.2 - p.y + Math.hypot(p.x, p.z) * 0.3), chest: soak(frontPatch(TORSO), (p) => 0.2 - p.y),
+      flesh: merge([tornEnd(0.085, 0.08, { strips: 16, length: 0.08 }).translate(0, 0.19, 0), spine(3, 0.1).translate(0, 0.185, 0.015)]) },
+    headWhole: { a: V(0, 0.03, 0), b: V(0, -0.1, 0), ra: 0.1, rb: 0.08, wounds: [], pull: 1, fur: clean(barrel(HEAD)), face: clean(frontPatch(HEAD)) },
+    upperWhole: { a: V(0, 0, 0), b: V(0, 0, 0.3), ra: 0.055, rb: 0.055, wounds: [], pull: 1, fur: clean(limb(UPPER_GEO)) },
+    foreWhole: { a: V(0, 0, 0), b: V(0, 0, 0.37), ra: 0.055, rb: 0.042, wounds: [], pull: 1, fur: clean(limb(FORE_GEO)) },
     head: { a: V(0, 0.02, 0), b: V(0, -0.27, 0.03), ra: 0.1, rb: 0.022, wounds: [V(0, -0.14, 0)], pull: 1.15,
-      fur: soak(barrel(HEAD), (p) => p.y + 0.12), face: soak(frontPatch(HEAD), (p) => p.y + 0.1),
-      flesh: merge([facing(tornEnd(0.076, 0.078, { strips: 12, length: 0.06 }), down).translate(0, -0.12, 0), spine(8, 0.09).rotateX(Math.PI).translate(0, -0.105, 0.02), pipe]) },
+      open: holed(soak(barrel(HEAD), (p) => p.y + 0.12), HEAD), openFace: holed(soak(frontPatch(HEAD), (p) => p.y + 0.1), HEAD),
+      flesh: merge([skull.clone(), facing(tornEnd(0.076, 0.078, { strips: 12, length: 0.06 }), down).translate(0, -0.12, 0), spine(8, 0.09).rotateX(Math.PI).translate(0, -0.105, 0.02), pipe]) },
     chest: { a: V(0, 0.09, 0), b: V(0, -0.03, 0), ra: 0.14, rb: 0.12, wounds: [V(0, -0.03, 0), V(0.16, 0.07, 0), V(-0.16, 0.07, 0), V(0, 0.2, 0)], pull: 1,
-      fur: soak(barrel(chestRings), (p) => Math.min(p.y * 0.9, 0.19 - Math.abs(p.x), 0.21 - p.y + Math.hypot(p.x, p.z) * 0.6)), chest: soak(patch(chestRings), (p) => p.y),
+      openBody: soak(barrel(chestRings), (p) => Math.min(p.y * 0.9, 0.19 - Math.abs(p.x), 0.21 - p.y + Math.hypot(p.x, p.z) * 0.6)), openChest: soak(patch(chestRings), (p) => p.y),
       flesh: merge([facing(tornEnd(0.168, 0.154, { deep: 0.035, strips: 22, length: 0.09 }), down), arm(V(1, 0.15, 0).normalize()).translate(0.15, 0.075, 0), arm(V(-1, 0.15, 0).normalize()).translate(-0.15, 0.075, 0), tornEnd(0.07, 0.07, { strips: 9 }).translate(0, 0.192, 0),
         ribcage((y) => inner(y).map((v) => v * 0.98), { broken: true, y0: -0.095, spineFrom: -0.13, spineN: 13 }), lung(1).translate(0.05, -0.02, 0.01), lung(-1).translate(-0.05, -0.035, 0)]) },
     belly: { a: V(0, -0.15, 0), b: V(0, -0.07, 0), ra: 0.115, rb: 0.13, wounds: [V(0, 0, 0), V(0, 0, 0)], pull: 0.55,
@@ -50,7 +61,8 @@ function pieces() {
       fur: soak(limb(FORE_GEO), (p) => p.z * 1.1), flesh: merge([arm(V(0, 0, -1)).translate(0, 0, 0.008), bone(0.12, 0.0085, true).rotateX(Math.PI).translate(0.014, 0, 0.055), bone(0.1, 0.007, true).rotateX(Math.PI).translate(-0.016, 0.006, 0.055)]) },
     heart: { a: V(0, 0.02, 0), b: V(0, -0.02, 0), ra: 0.026, rb: 0.026, wounds: [V(0, 0.03, 0)], pull: 1.3, flesh: heart() },
   };
-  for (const p of Object.values(P)) p.flesh.userData.shared = true;
+  body(P.chest.openBody); body(P.chest.openChest);
+  for (const p of Object.values(P)) if (p.flesh) p.flesh.userData.shared = true;
   return P;
 }
 
@@ -127,11 +139,13 @@ class Rope {
   dispose() { this.scene.remove(this.mesh); this.geo.dispose(); }
 }
 
+const LAYERS = ['fur', 'face', 'chest', 'flesh', 'open', 'openFace', 'openBody', 'openChest'];
+
 class Piece {
   constructor(scene, def, mats, matrix) {
     this.def = def;
     this.obj = new THREE.Group();
-    for (const k of ['fur', 'face', 'chest', 'flesh']) if (def[k]) { const m = new THREE.Mesh(def[k], mats[k]); m.castShadow = k !== 'face' && k !== 'chest'; m.receiveShadow = true; this.obj.add(m); }
+    for (const k of LAYERS) if (def[k]) { const m = new THREE.Mesh(def[k], mats[k]); m.castShadow = !/face|chest/i.test(k); m.receiveShadow = true; this.obj.add(m); }
     matrix.decompose(this.obj.position, this.obj.quaternion, V());
     this.axis = def.b.clone().sub(def.a); this.len = this.axis.length(); this.axis.normalize();
     this.a = this.world(def.a, V()); this.b = this.world(def.b, V());
@@ -156,33 +170,29 @@ export class TornBodies {
     const M = fleshMat();
     this.mats = { flesh: M.flesh, face: soaked(new THREE.MeshStandardMaterial({ map: SHAPES.FACE_TEX, alphaTest: 0.5, roughness: 0.9, flatShading: true })), chest: soaked(new THREE.MeshStandardMaterial({ map: SHAPES.CHEST_TEX, color: 0xc9c6c2, alphaTest: 0.5, roughness: 0.9, flatShading: true })) };
     this.furBase = soaked(new THREE.MeshStandardMaterial({ map: SHAPES.FUR_TEX, roughness: 0.9, flatShading: true }));
+    // The same with holes in them, so you see the skull and the ribs
+    const holes = (map, which, o = {}) => soaked(openMaterial(new THREE.MeshStandardMaterial({ map, roughness: 0.9, flatShading: true, ...o }), which));
+    this.furBases = { open: holes(SHAPES.FUR_TEX, 'head'), openBody: holes(SHAPES.FUR_TEX, 'torso') };
+    this.mats.openFace = holes(SHAPES.FACE_TEX, 'head'); this.mats.openChest = holes(SHAPES.CHEST_TEX, 'torso', { color: 0xc9c6c2 });
     this.hand = new THREE.MeshStandardMaterial({ color: 0x401012, roughness: 0.35, envMap: M.envMap, envMapIntensity: 0.4, flatShading: true });
     this.tmp = { a: V(), b: V(), c: V(), n: V(), q: new THREE.Quaternion(), push: V() };
     // One of everything, for the graphics chip to prepare (see Gore.warmUp).
-    this.samples = Object.values(pieces()).flatMap((d) => ['fur', 'face', 'chest', 'flesh'].filter((k) => d[k]).map((k) => new THREE.Mesh(d[k], k === 'fur' ? this.furBase : this.mats[k])));
+    this.samples = Object.values(pieces()).flatMap((d) => LAYERS.filter((k) => d[k]).map((k) => new THREE.Mesh(d[k], k === 'fur' ? this.furBase : this.furBases[k] ?? this.mats[k])));
   }
 
   // avatar: whose body (still in its last pose). way: speed and direction of what tore it.
   rip(avatar, way, mine) {
-    while (this.bodies.length >= MAX_BODIES) this._remove(this.bodies.shift());
-    const D = pieces(), root = avatar.root;
-    root.updateMatrixWorld(true);
-    const fur = this.furBase.clone(); fur.color.copy(avatar.fur.color);
-    fur.onBeforeCompile = this.furBase.onBeforeCompile; fur.customProgramCacheKey = this.furBase.customProgramCacheKey;
-    const mats = { ...this.mats, fur }, body = { fur, born: this.blood.now, pieces: [], links: [], ropes: [], mine, pools: 0 };
-    const add = (name, obj) => { const p = new Piece(this.scene, D[name], mats, obj.matrixWorld); p.name = name; body.pieces.push(p); return p; };
+    const { body, add } = this._begin(avatar, mine, false);
     const centre = avatar.torso.getWorldPosition(V());
     // Arms that were never tracked have no place yet.
     for (const a of avatar.arms) for (const m of [a.upper, a.fore]) if (m.position.distanceTo(avatar.torso.position) > 1.6) { m.position.copy(avatar.torso.position); m.updateMatrixWorld(true); }
     const head = add('head', avatar.head), chest = add('chest', avatar.torso), belly = add('belly', avatar.torso), hrt = add('heart', avatar.torso);
     const arms = avatar.arms.map((arm, i) => {
-      const up = add('upper', arm.upper), fore = add('fore', arm.fore), hand = avatar.handMeshes[i].getObjectByProperty('isSkinnedMesh', true);
-      const h = new THREE.Mesh(hand.geometry, this.hand);
-      h.castShadow = true;
-      fore.obj.updateMatrixWorld(true);
-      h.applyMatrix4(fore.obj.matrixWorld.clone().invert().multiply(hand.matrixWorld));
-      if (h.position.length() > 0.42) h.position.setLength(0.34);
-      fore.obj.add(h);
+      if (avatar.gone[i] === 2) return [null, null];
+      const up = add('upper', arm.upper);
+      if (avatar.gone[i]) return [up, null];
+      const fore = add('fore', arm.fore);
+      this._hand(avatar, i, fore);
       if (R() < 0.45) body.links.push([up, fore]); // this arm stays in one piece
       return [up, fore];
     });
@@ -201,12 +211,77 @@ export class TornBodies {
     rope(hook(chest, -0.05, -0.04, 0.03), hook(belly, 0.05, 0, 0.02), { nodes: 12, length: 0.7, r: 0.0135, color: gutPaint });
     rope(hook(head, 0.02, -0.14, 0), hook(chest, 0.02, 0.2, 0), { nodes: 7, length: 0.3, r: 0.0055, color: red });
     rope(hook(hrt, 0, 0.05, 0), hook(chest, 0, -0.02, -0.03), { nodes: 6, length: 0.26, r: 0.005, color: red });
-    arms.forEach(([up, fore], i) => { rope(hook(up, 0.01, 0, -0.01), hook(chest, i ? 0.165 : -0.165, 0.07, 0), { nodes: 6, length: 0.28, r: 0.0055, color: red }); });
+    arms.forEach(([up], i) => { if (up) rope(hook(up, 0.01, 0, -0.01), hook(chest, i ? 0.165 : -0.165, 0.07, 0), { nodes: 6, length: 0.28, r: 0.0055, color: red }); });
     this.bodies.push(body);
     return body;
   }
 
-  _remove(b) { for (const p of b.pieces) p.dispose(this.scene); for (const r of b.ropes) r.dispose(); b.fur.dispose(); }
+  // A new body to put pieces in. part: only an arm
+  _begin(avatar, mine, part) {
+    const same = this.bodies.filter((b) => b.part === part);
+    if (same.length >= (part ? MAX_PARTS : MAX_BODIES)) { this._remove(same[0]); this.bodies.splice(this.bodies.indexOf(same[0]), 1); }
+    const D = pieces(), tint = (base) => { const m = base.clone(); m.color.copy(avatar.fur.color); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; return m; };
+    avatar.root.updateMatrixWorld(true);
+    const furs = part ? { fur: tint(this.furBase) } : { fur: tint(this.furBase), open: tint(this.furBases.open), openBody: tint(this.furBases.openBody) };
+    const body = { furs, born: this.blood.now, pieces: [], links: [], joints: [], ropes: [], mine, part };
+    const add = (name, obj) => { const p = new Piece(this.scene, D[name], { ...this.mats, ...furs }, obj.matrixWorld); p.name = name; body.pieces.push(p); return p; };
+    return { body, add };
+  }
+
+  // Put the hand on a loose forearm.
+  _hand(avatar, i, fore) {
+    const hand = avatar.handMeshes[i].getObjectByProperty('isSkinnedMesh', true), h = new THREE.Mesh(hand.geometry, this.hand);
+    h.castShadow = true;
+    fore.obj.updateMatrixWorld(true);
+    h.applyMatrix4(fore.obj.matrixWorld.clone().invert().multiply(hand.matrixWorld));
+    if (h.position.length() > 0.42) h.position.setLength(0.34);
+    fore.obj.add(h);
+  }
+
+  // Arm i comes off a living gorilla: from `was` to `is` (see Avatar.gone). dir: which way, or null. Returns where.
+  shed(avatar, i, was, is, dir, mine) {
+    const { body, add } = this._begin(avatar, mine, true), arm = avatar.arms[i], out = V(i ? 1 : -1, 0, 0).applyQuaternion(avatar.torso.quaternion);
+    const up = is === 2 ? add('upper', arm.upper) : null, fore = was === 0 ? add('fore', arm.fore) : null;
+    if (fore) this._hand(avatar, i, fore);
+    if (up && fore) body.links.push([up, fore]);
+    const v = out.multiplyScalar(1.4 + R()).add(V(R() - 0.5, 2.6 + R() * 1.6, R() - 0.5));
+    if (dir) v.x += dir.x * 2.4, v.z += dir.z * 2.4;
+    for (const p of body.pieces) { p.throwIt(v, v.clone().add(V((R() - 0.5) * 7, (R() - 0.5) * 5, (R() - 0.5) * 7))); p.twitch = 3 + R() * 2; }
+    this.bodies.push(body);
+    return (up ?? fore).a.clone();
+  }
+
+  // Cut in two at the neck or the waist; the rest stays together and goes limp.
+  cleave(avatar, waist, way, mine) {
+    const { body, add } = this._begin(avatar, mine, false), side = V(-way.z, 0, way.x);
+    for (const a of avatar.arms) for (const m of [a.upper, a.fore]) if (m.position.distanceTo(avatar.torso.position) > 1.6) { m.position.copy(avatar.torso.position); m.updateMatrixWorld(true); }
+    const top = add(waist ? 'chest' : 'trunk', avatar.torso), belly = waist && add('belly', avatar.torso), head = add(waist ? 'headWhole' : 'head', avatar.head);
+    if (waist) body.joints.push([top, V(0, 0.27, 0), head, 'b']);
+    avatar.arms.forEach((arm, i) => {
+      if (avatar.gone[i] === 2) return;
+      const up = add(avatar.gone[i] ? 'upper' : 'upperWhole', arm.upper);
+      body.joints.push([top, V(i ? 0.15 : -0.15, 0.11, 0), up, 'a']);
+      if (avatar.gone[i]) return;
+      const fore = add('foreWhole', arm.fore);
+      this._hand(avatar, i, fore); body.links.push([up, fore]);
+    });
+    for (const p of body.pieces) {
+      const v = way.clone().multiplyScalar(waist ? 2.6 : 0.7).setY(waist ? 1.8 : 0.4);
+      if (p === belly) v.multiplyScalar(0.12);
+      if (p === head && !waist) v.copy(way).multiplyScalar(2.2).addScaledVector(side, (R() - 0.5) * 2).setY(4.6 + R());
+      const spin = p === head && !waist ? V((R() - 0.5) * 6, 0, (R() - 0.5) * 6) : p === top ? way.clone().multiplyScalar(waist ? 1.5 : 0.8) : V(0, 0, 0);
+      p.throwIt(v.clone().add(spin), v);
+      p.roll *= p === head && !waist ? 1 : 0.08;
+      p.twitch = p === top ? 2.5 : 0;
+    }
+    if (waist) for (const [x, len, r] of [[0.03, 1.15, 0.0155], [-0.04, 0.75, 0.0135]]) {
+      const hook = (p, a, y, z) => ({ at: (o) => p.world(o.set(a, y, z), o), piece: p, seed: R() * 30 });
+      body.ropes.push(new Rope(this.scene, hook(top, x, -0.03, -0.02), hook(belly, -x, 0, -0.03), { nodes: 14, length: len, r, color: gutPaint }));
+    }
+    this.bodies.push(body);
+  }
+
+  _remove(b) { for (const p of b.pieces) p.dispose(this.scene); for (const r of b.ropes) r.dispose(); for (const m of Object.values(b.furs)) m.dispose(); }
   clear() { for (const b of this.bodies) this._remove(b); this.bodies = []; }
 
   update(dt, eye) {
@@ -221,6 +296,12 @@ export class TornBodies {
           const d = T.a.subVectors(f.a, u.b).multiplyScalar(0.5);
           if (d.lengthSq() > 1e-7) { u.b.add(d); f.a.sub(d); u.still = f.still = false; }
         }
+        for (const [p, at, c, end] of b.joints) { // a shoulder or a neck
+          const d = T.a.copy(at).sub(p.def.a).applyQuaternion(p.obj.quaternion).add(p.a).sub(c[end]);
+          if (d.lengthSq() < 1e-4) continue;
+          c[end].addScaledVector(d, 0.6); d.multiplyScalar(-0.2); p.a.add(d); p.b.add(d);
+          p.still = c.still = false;
+        }
         for (const r of b.ropes) {
           if (r.still && (!r.from || r.from.piece.still) && (!r.to || r.to.piece.still)) continue;
           r.step(h, this.world, T);
@@ -233,6 +314,7 @@ export class TornBodies {
         }
       }
       for (const p of b.pieces) {
+        if (p.twitch > age && age > 0.8 && R() < dt * 5) { const k = 0.004 + R() * 0.008; p.pa.y -= k * R(); p.pb.y -= k; p.pb.x += (R() - 0.5) * k; p.still = false; p.calm = 0; } // nerves
         if (!p.still || fade < 1) { this._pose(p, dt); p.obj.scale.setScalar(fade); }
         // Your own head flies off right where your eyes are.
         if (b.mine) p.obj.visible = !eye || p.obj.position.distanceTo(eye) > (p.name === 'head' ? 0.5 : 0.3);
@@ -258,6 +340,12 @@ export class TornBodies {
         const slide = T.b.copy(v).addScaledVector(n, -v.dot(n)).multiplyScalar(0.9);
         px.copy(x).sub(slide).addScaledVector(n, -Math.max(0, into - 1) * 0.16 * dt);
         p.roll *= 0.93;
+        // Sliding along, it leaves a smear.
+        if (p.def.wounds.length && (p.slid = (p.slid ?? 0) + slide.length()) > 0.16 && (p.smears = p.smears ?? 0) < 9) {
+          p.slid = 0; p.smears++;
+          const w = r * (1.3 + R() * 0.8);
+          this.blood.splat({ pos: T.c.copy(x).addScaledVector(n, -r), n, dir: slide, box: res.boxes[0], w, l: 0.34 + R() * 0.12, cell: STREAK, grow: 0.1 });
+        }
         if (into > 1.6 && p.hits < 5) { p.hits++; this.onSlap(T.c.copy(x).addScaledVector(n, -r), n, slide, res.boxes[0], into, r); }
       }
       speed += v.lengthSq() / (dt * dt);
@@ -280,9 +368,9 @@ export class TornBodies {
   // Torn ends gush, then drip.
   _bleed(p, age, dt, body) {
     if (age > 7) return;
-    const rate = (age < 1.2 ? 26 : age < 3 ? 7 : 1.5) * (p.def.ra > 0.09 ? 1.4 : 0.7);
+    const rate = (age < 1.2 ? 26 : age < 3 ? 7 : 1.5) * (p.def.ra > 0.09 ? 1.4 : 0.7) * (p.def.gush && age < 4 ? p.def.gush : 1);
     for (const w of p.def.wounds) if (R() < rate * dt / p.def.wounds.length) {
-      const at = p.world(w, V()), v = p.a.clone().sub(p.pa).multiplyScalar(0.35 / Math.max(dt, 0.004)), pump = age < 3 ? 1 + 0.8 * Math.sin(age * 12) : 0.3;
+      const at = p.world(w, V()), v = p.a.clone().sub(p.pa).multiplyScalar(0.35 / Math.max(dt, 0.004)), pump = (age < 3 ? 1 + 0.8 * Math.sin(age * 12) : 0.3) * (p.def.gush ? 2.2 : 1);
       v.add(at.clone().sub(p.obj.position).normalize().multiplyScalar(pump)).add(V((R() - 0.5) * 0.9, R() * 0.6, (R() - 0.5) * 0.9));
       this.blood.drop(at, v, 0.008 + R() ** 2 * 0.018, R() < 0.55 ? 0.08 + R() * 0.16 : 0, R() < 0.16 ? 2 : 0);
     }

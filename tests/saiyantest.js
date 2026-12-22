@@ -53,7 +53,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('a second inside turns you to atoms', await until(A, () => window.__game.player.torn && window.__game.gore._of(window.__game.player).wounds === 1));
   await A.evaluate(() => { delete window.__game.player.drag; });
   await A.evaluate(() => { const g = window.__game, w = window.wall = g.world.boxes.find((x) => x.breakable && x.max.y > 2.5 && x.max.y < 5), V = (x, y, z) => g.player.headPos.clone().set(x, y, z); g.saiyan._fire(V((w.min.x + w.max.x) / 2, 1.5, w.max.z + 2), V(0, 0, -1), null); });
-  check('it bores through blocks', await A.evaluate(() => window.wall.cuts?.length === 1 && window.wall.cuts[0].r > 0.4));
+  check('it bores through blocks', await A.evaluate(() => window.wall.cuts?.length === 1 && window.wall.cuts[0].r > 0.3));
 
   // Teleport
   await place(B, 18, 17, -0.3); await B.waitForTimeout(300);

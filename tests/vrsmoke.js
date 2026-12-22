@@ -135,10 +135,15 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await set('trigger', 0, 0); await set('squeeze', 0, 0);
   // Super Saiyan Gorilla: hands together + triggers, a hand at the head + grip, and A twice
   await p.evaluate(() => { const g = __game; g.computer.api.setFighter('saiyan'); g.rig.position.set(15, 0, 15); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); });
-  await hands(0.09, -0.35); await p.waitForTimeout(500); await set('trigger', 1, 1);
-  check('both triggers with hands together fire a Kamehameha', await until(() => __game.saiyan.beams.length === 1 && __game.saiyan.beams[0].len > 3));
+  await hands(0.09, -0.35); await p.waitForTimeout(500); await set('trigger', 1, 1); await p.waitForTimeout(700);
+  const byTrigger = await p.evaluate(() => __game.saiyan.charge > 0); await set('trigger', 0, 0);
+  const ax = (v) => p.evaluate((v) => { __xr.controllers.left.updateButtonValue('x-button', v); __xr.controllers.right.updateButtonValue('a-button', v); }, v);
+  await ax(1);
+  check('A and X with hands together fire a Kamehameha, triggers do not', await until(() => __game.saiyan.beams.length === 1 && __game.saiyan.beams[0].len > 3) && !byTrigger);
   await p.waitForTimeout(300); await p.screenshot({ path: S + 'out/vr_kame.png' });
-  await set('trigger', 0, 0); await until(() => !__game.saiyan.beams.length);
+  await hands(0.4, -0.35);
+  check('moving your hands apart ends it', await p.waitForFunction(() => __game.saiyan.beams.every((b) => b.over && b.time < 4), null, { timeout: 20000 }).then(() => true, () => false));
+  await ax(0); await until(() => !__game.saiyan.beams.length);
   const head = await p.evaluate(() => { const h = __xr.position, c = __xr.controllers.right; __xr.quaternion.set(-0.1, 0, 0, 0.995); c.position.set(h.x + 0.15, h.y, h.z + 0.02); return __game.player.torsoPos.toArray(); });
   const marked = await until(() => __game.saiyan.spot && __game.saiyan.mark.group.visible);
   const goal = marked && await p.evaluate(() => __game.saiyan.spot.toArray());

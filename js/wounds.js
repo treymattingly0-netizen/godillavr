@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, lerp3, musclePaint, DARK } from './flesh.js?v=261222.2206.0e49';
+import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261222.2307.a8b3';
 
 // How hurt a living gorilla looks: blood on the fur (1), deep gashes (2), and at 3 the chest and the
 // side of the head are really open: there's a hole in the model with ribs, a beating heart, lungs
@@ -80,6 +80,20 @@ export function woundShapes(shapes) {
   };
   for (const g of Object.values(S)) if (g.isBufferGeometry) g.userData.shared = true;
   return S;
+}
+
+// What's left where an arm came off. elbow: along +Z from the end of the upper arm; shoulder: [left, right], on the body
+let STUMPS = null;
+export function stumps() {
+  if (STUMPS) return STUMPS;
+  const turn = (g, d) => g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  const at = (x, y, z) => new THREE.Vector3(x, y, z);
+  STUMPS = {
+    elbow: merge([turn(tornEnd(0.056, 0.056, { strips: 14, length: 0.075 }), at(0, 0, 1)).translate(0, 0, 0.006), turn(longBone(0.15, 0.0135, true), at(0.06, 0.05, 1)).translate(0, 0, -0.035)]),
+    shoulder: [-1, 1].map((s) => merge([turn(tornEnd(0.064, 0.064, { strips: 14, length: 0.08 }), at(s, 0.15, 0)).translate(s * 0.158, 0.075, 0), turn(longBone(0.12, 0.015, true), at(s, -0.12, -0.25)).translate(s * 0.13, 0.08, 0), turn(longBone(0.075, 0.008, true), at(s, 0.4, 0.3)).translate(s * 0.14, 0.095, 0.02)])),
+  };
+  for (const g of [STUMPS.elbow, ...STUMPS.shoulder]) g.userData.shared = true;
+  return STUMPS;
 }
 
 // Give a fur / chest / face material a hole (the geometry's second UV set says where).

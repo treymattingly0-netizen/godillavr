@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261222.2206.0e49';
+import { sharedFx } from './orbfx.js?v=261222.2307.a8b3';
 
 // A gorilla cut so finely that only dust is left: thousands of grains, first in the shape of the
 // body, then drifting apart and fading.
@@ -44,7 +44,7 @@ export class Atoms {
     avatar.root.updateMatrixWorld(true);
     const fur = avatar.fur.color, R = Math.random, pos = new Float32Array(GRAINS * 3), col = new Float32Array(GRAINS * 3), v = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3();
     const hand = (i) => avatar.handMeshes[i].getObjectByProperty('isSkinnedMesh', true);
-    const parts = [[avatar.torso.children[0], 0.36], [avatar.head.children[0], 0.24], ...avatar.arms.flatMap((a) => [[a.upper, 0.075], [a.fore, 0.075]]), [hand(0), 0.05], [hand(1), 0.05]];
+    const parts = [[avatar.torso.children[0], 0.36], [avatar.head.children[0], 0.24], ...avatar.arms.flatMap((a, i) => [avatar.gone[i] < 2 && [a.upper, 0.075], !avatar.gone[i] && [a.fore, 0.075], !avatar.gone[i] && [hand(i), 0.05]]).filter(Boolean)];
     let o = 0;
     parts.forEach(([mesh, share], k) => {
       const P = mesh.geometry.attributes.position, tris = P.count / 3, end = k === parts.length - 1 ? GRAINS : Math.min(GRAINS, o + Math.round(GRAINS * share));

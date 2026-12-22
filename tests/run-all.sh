@@ -29,7 +29,7 @@ run() {
     echo "=== ${names[$i]}: $ok (${SECONDS}s) ==="; cat "out/${names[$i]}.log"
   done
 }
-if [ $# -gt 0 ]; then run "$@"; elif [ -n "${CI:-}" ]; then for t in mpfull comptest domaintest nettest vrsmoke captest purpletest npctest kingtest herotest carvetest voicetest saiyantest; do run "$t"; done
-else run mpfull comptest domaintest; run nettest vrsmoke captest; run purpletest npctest; run kingtest herotest carvetest; run voicetest saiyantest; fi
+if [ $# -gt 0 ]; then run "$@"; elif [ -n "${CI:-}" ]; then for t in mpfull comptest domaintest nettest vrsmoke captest purpletest npctest kingtest herotest carvetest voicetest saiyantest goretest clashtest; do run "$t"; done
+else run mpfull comptest domaintest; run nettest vrsmoke captest; run purpletest npctest; run kingtest herotest carvetest; run voicetest saiyantest; run goretest clashtest; fi
 [ $status = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $status

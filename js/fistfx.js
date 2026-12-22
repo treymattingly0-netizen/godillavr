@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261222.2206.0e49';
-import { Quads } from './blood.js?v=261222.2206.0e49';
+import { sharedFx } from './orbfx.js?v=261222.2307.a8b3';
+import { Quads } from './blood.js?v=261222.2307.a8b3';
 
 // How One Hit Kill's punches look: flames, dust, sparks and torn air (all one draw call), the wind
 // around a fully charged fist, and shock waves. What they do is in js/hero.js.

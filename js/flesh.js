@@ -340,6 +340,8 @@ export function chunks() {
     [withSkin(shard), 0.012],
     [withSkin(ribs), 0.009],
     [withSkin(joint), 0.016],
+    [withSkin(longBone(0.21, 0.0135, false).translate(0, -0.105, 0)), 0.02],
+    [withSkin(M4([spine(4, 0.16).translate(0, -0.04, 0), strip(V(0.01, 0.05, 0), V(1, 0, 0), V(0, 1, 0), 0.05, 0.018)])), 0.018],
   ];
 }
 

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { SHAPES } from './avatar.js?v=261222.2206.0e49';
-import { fleshMat, make, merge, fbm, lerp3, step, mix, rib, musclePaint, MUSCLE, DARK } from './flesh.js?v=261222.2206.0e49';
-import { SlashStorm } from './slashfx.js?v=261222.2206.0e49';
-import { sharedFx } from './orbfx.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { SHAPES } from './avatar.js?v=261222.2307.a8b3';
+import { fleshMat, make, merge, fbm, lerp3, step, mix, rib, musclePaint, MUSCLE, DARK } from './flesh.js?v=261222.2307.a8b3';
+import { SlashStorm } from './slashfx.js?v=261222.2307.a8b3';
+import { sharedFx } from './orbfx.js?v=261222.2307.a8b3';
 
 // The Malevolent Shrine: a giant head of the caster rising behind them, its mouth torn open and
 // full of teeth, over a lake of blood, with slashes everywhere. This is only the picture; who gets
@@ -99,9 +99,10 @@ const AREA_VS = `
 varying vec3 vW;
 void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const LAKE_FS = `
-uniform sampler2D map; uniform float time, radius, fade; uniform vec3 at;
+uniform sampler2D map; uniform float time, radius, fade; uniform vec3 at; uniform vec4 cut;
 varying vec3 vW;
 void main() {
+  if (dot(vW, cut.xyz) > cut.w) discard;
   vec2 q = vW.xz - at.xz;
   float r = length(q), n = texture2D(map, q * 0.21).r;
   float o = smoothstep(radius, radius - 0.9, r + n * 1.6) * fade;
@@ -118,9 +119,10 @@ void main() {
 }`;
 // The air turns red and dark inside; from outside it's a faint red haze.
 const DOME_FS = `
-uniform sampler2D map; uniform float time, radius, fade; uniform vec3 at;
+uniform sampler2D map; uniform float time, radius, fade; uniform vec3 at; uniform vec4 cut;
 varying vec3 vW;
 void main() {
+  if (dot(vW, cut.xyz) > cut.w) discard;
   vec3 d = (vW - at) / radius;
   float n = texture2D(map, vec2(atan(d.z, d.x) * 0.955, d.y * 0.8 - time * 0.03)).r, h = clamp(d.y, 0.0, 1.0);
   vec3 c = mix(vec3(0.3, 0.012, 0.01), vec3(0.015, 0.0, 0.003), smoothstep(0.0, 0.75, h + (n - 0.5) * 0.5));
@@ -157,7 +159,8 @@ export class ShrineView {
     root.add(this.head); this.head.add(this.jaw);
     root.scale.setScalar(SCALE); root.rotation.y = this.yaw;
     root.position.copy(centre).addScaledVector(f, -D.behind).setY(0);
-    const u = this.u = { map: { value: fx.noise }, time: fx.time, radius: { value: 1 }, fade: { value: 0 }, at: { value: V(centre.x, 0, centre.z) } };
+    this.cut = { value: new THREE.Vector4(0, 0, 0, 1) }; // see clash.js
+    const u = this.u = { cut: this.cut, map: { value: fx.noise }, time: fx.time, radius: { value: 1 }, fade: { value: 0 }, at: { value: V(centre.x, 0, centre.z) } };
     const area = (fragmentShader) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: AREA_VS, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     this.lake = new THREE.Mesh(s.lake, area(LAKE_FS)); this.lake.position.set(centre.x, 0.012, centre.z); this.lake.renderOrder = -2;
     this.dome = new THREE.Mesh(s.dome, area(DOME_FS)); this.dome.position.set(centre.x, 0, centre.z); this.dome.renderOrder = -3;

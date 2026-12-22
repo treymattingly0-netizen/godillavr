@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { slashSound } from './sfx.js?v=261222.2206.0e49';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { slashSound } from './sfx.js?v=261222.2307.a8b3';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.2307.a8b3';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -169,7 +169,9 @@ export class King {
       for (const who of this.remotes.targets(w.owner)) if (!w.hit.has(who) && (this._cuts(w, from, w.dist, size, who.state.torsoPos, 0.2) || this._cuts(w, from, w.dist, size, who.state.headPos, 0.12))) {
         w.hit.add(who);
         slashSound('hit', who.state.torsoPos);
-        this.api.hurt(who, { torn: (who.state.gore?.wounds ?? 0) >= 3, dir: w.dir, by: w });
+        // The fourth cut goes right through: the neck if it passes there, or the waist.
+        const head = this._cuts(w, from, w.dist, size, who.state.headPos, 0.12);
+        this.api.hurt(who, { torn: (who.state.gore?.wounds ?? 0) >= 3, cut: head ? 'head' : 'waist', limb: 0.45, dir: w.dir, by: w });
         if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.9, 120);
       }
       if (over) { w.view.dispose(); this.waves.splice(i, 1); continue; }

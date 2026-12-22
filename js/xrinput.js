@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 
@@ -20,6 +20,7 @@ export class XRInput {
     this.handQuats = [null, null]; // which way each hand points (only for drawing)
     this.domainHands = [false, false]; // X / A + grip on that hand
     this.stick = [0, 0];          // left thumbstick: right, back
+    this.thumbs = [false, false]; // X, A down
     this.respawnHeld = false;     // B or Y down
     this._lastA = -1e9;
     this.handCurls = [[0, 0, 0], [0, 0, 0]]; // index, middle, thumb
@@ -48,7 +49,7 @@ export class XRInput {
 
   // Call once per XR frame.
   read(frame, dt) {
-    this.respawnHeld = false; this.stick.fill(0);
+    this.respawnHeld = false; this.stick.fill(0); this.thumbs.fill(false);
     for (let s = 0; s < 2; s++) this._buttons(s, dt);
     const pose = frame.getViewerPose(this.renderer.xr.getReferenceSpace());
     if (pose) {
@@ -77,7 +78,8 @@ export class XRInput {
     const b = gp.buttons, held = this._held[s];
     const pressed = (i) => b[i]?.pressed && !held[i];
     if (pressed(3)) this.actions.toggleMute();  // thumbstick click
-    if (s === 1 && pressed(4)) { // A twice, quickly
+    this.thumbs[s] = !!b[4]?.pressed;
+    if (s === 1 && pressed(4) && !this.thumbs[0]) { // A twice, quickly (with X it's the Kamehameha)
       const now = performance.now();
       if (now - this._lastA < 450) { this._lastA = -1e9; this.actions.doubleA(); } else this._lastA = now;
     }

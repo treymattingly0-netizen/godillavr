@@ -61,7 +61,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('nobody else, and it throws no orbs', await C.evaluate(() => !(window.__game.player.gore?.wounds > 0)) && await B.evaluate(() => { const g = window.__game; return !(g.player.gore?.wounds > 0) && g.purple.shots.length === 0 && g.purple.charge.join() === '0,0'; }));
   await A.evaluate(() => { window.__game.player.gore.wounds = 3; window.__game.player.gore.healT = 0; window.__game.player.gore.healT = 1e6; });
   await B.evaluate(() => { const g = window.__game; g.king.cooldown = [0, 0, 0]; g.king._castSlash(0, 0.4); });
-  check('someone badly wounded is cut to pieces', await until(A, () => window.__game.player.torn && window.__game.gore.torn.bodies.length === 1 && window.__game.gore.atoms.clouds.length === 0));
+  check('someone badly wounded is cut to pieces', await until(A, () => window.__game.player.torn && window.__game.gore.torn.bodies.filter((b) => !b.part).length === 1 && window.__game.gore.atoms.clouds.length === 0));
   check('and comes back', await until(A, () => !window.__game.player.torn && window.__game.avatar.root.visible));
 
   // Barrage
@@ -71,7 +71,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('hands together fill the space in front with slashes', await until(B, () => window.__game.king.barrages.length === 1) && await until(C, () => window.__game.king.barrages.length === 1));
   await C.evaluate(() => { window.__dust = 0; const a = window.__game.gore.atoms, s = a.scatter.bind(a); a.scatter = (...x) => { window.__dust++; s(...x); }; });
   check('whoever stays inside is cut to atoms', await until(A, () => { const g = window.__game; return g.player.torn && g.gore.atoms.clouds.length === 1 && !g.avatar.root.visible; }));
-  check('everyone sees the dust, and no body parts', await until(C, () => window.__dust === 1 && window.__game.gore.torn.bodies.length <= 1));
+  check('everyone sees the dust, and no body parts', await until(C, () => window.__dust === 1 && window.__game.gore.torn.bodies.filter((b) => !b.part).length <= 1));
   await B.waitForTimeout(600);
   check('one per grip', await until(B, () => window.__game.king.barrages.length === 0) && await B.evaluate(() => window.__game.king.charge === 0 && window.__game.king.cooldown[2] > 0));
   await key(B, 'KeyF', false);

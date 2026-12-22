@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.2206.0e49';
-import { SURFACES } from './world.js?v=261222.2206.0e49';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
+import { fleshMat } from './flesh.js?v=261222.2307.a8b3';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261222.2307.a8b3';
+import { SURFACES } from './world.js?v=261222.2307.a8b3';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -291,6 +292,8 @@ export class Avatar {
     this.wounds = null; // made when first hurt
     this._hurt = 0;
     this._bloody = [0, 0];
+    this.gone = [0, 0]; // arms: 0 whole, 1 off at the elbow, 2 off at the shoulder
+    this.stumps = null;
 
     // Name tag floating above the head (other players only).
     this.nameTag = null;
@@ -327,6 +330,23 @@ export class Avatar {
     }
     this.wounds.set(level);
     for (const s of this._open) s.mesh.material = level > 2 ? s.open : s.whole;
+  }
+
+  setArm(i, gone) {
+    if (gone === this.gone[i]) return;
+    this.gone[i] = gone;
+    if (!this.stumps) {
+      const S = stumps(), add = (on, geo) => { const m = new THREE.Mesh(geo, fleshMat().flesh); m.castShadow = m.receiveShadow = true; m.visible = false; on.add(m); return m; };
+      this.stumps = [0, 1].map((k) => [add(this.root, S.elbow), add(this.torso, S.shoulder[k])]);
+    }
+    this.stumps[i][1].visible = gone === 2;
+  }
+
+  // Where arm i came off, and which way that points
+  stump(i, at, way) {
+    const g = this.gone[i], m = this.stumps[i][g - 1];
+    if (g === 1) { way.set(0, 0, 1).applyQuaternion(m.quaternion); at.copy(m.position); } else { way.set(i ? 1 : -1, 0.15, 0).applyQuaternion(this.torso.quaternion); at.set(i ? 0.18 : -0.18, 0.08, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position); }
+    return at.addScaledVector(way, 0.05);
   }
 
   // k: 0 clean - 1 red and wet
@@ -449,7 +469,9 @@ export class Avatar {
       const side = i === 0 ? -1 : 1;
       const visible = hand.tracked;
       const arm = this.arms[i];
-      arm.upper.visible = arm.fore.visible = this.handMeshes[i].visible = visible;
+      arm.upper.visible = visible && this.gone[i] < 2;
+      arm.fore.visible = this.handMeshes[i].visible = visible && !this.gone[i];
+      if (this.stumps) this.stumps[i][0].visible = visible && this.gone[i] === 1;
       if (!visible) continue;
 
       const at = hand.view || hand.pos; // (other players send only where to draw it)
@@ -483,6 +505,7 @@ export class Avatar {
       const elbow = this._elbowAt(this._shoulder, wrist, side);
       this._place(arm.upper, this._shoulder, elbow);
       this._place(arm.fore, elbow, wrist);
+      if (this.gone[i] === 1) { const s = this.stumps[i][0]; s.position.copy(elbow); s.quaternion.copy(arm.upper.quaternion); }
     }
   }
 }

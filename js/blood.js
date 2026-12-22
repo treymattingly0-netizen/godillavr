@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2206.0e49';
-import { mix, step } from './flesh.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2307.a8b3';
+import { mix, step } from './flesh.js?v=261222.2307.a8b3';
 
 // Blood: drops, threads and mist in the air (one draw call), and everything it leaves on surfaces
 // (one more). The graphics chip works out the flights; the processor only works out, once per
 // drop, where and when it lands.
 
-const STAY = CONFIG.gore.stay, DROPS = 900, SPLATS = 420; // most at once (the oldest are reused)
+const STAY = CONFIG.gore.stay, DROPS = 1300, SPLATS = 560; // most at once (the oldest are reused)
 const G = -9.8;
 export const SPLASH = [0, 1, 2], STREAK = 3, POOL = 4, PRINT = 5, SPECKS = 6, RUN = 7; // the shapes in the picture
 
@@ -307,6 +307,17 @@ export class Blood {
   pool(at, size, seconds) {
     const p = this._p.copy(at), n = this._n, hit = this.land(p, this._v.set(0, -0.5, 0), n);
     if (hit) this.splat({ pos: p, n, dir: this._v.set(R() - 0.5, 0, R() - 0.5), box: hit.box, w: size, l: size * (0.8 + R() * 0.3), cell: POOL, grow: seconds });
+  }
+
+  // Heavy gouts thrown the way of the blow: they land far behind, or on the wall there and run down it.
+  gouts(at, dir, n, speed, mark) {
+    const p = new THREE.Vector3(), v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const k = speed * (0.35 + 0.65 * (i + R()) / n);
+      p.copy(at); p.y += (R() - 0.3) * 0.2;
+      v.set(dir.x * k + (R() - 0.5) * k * 0.35, 0.8 + R() * 2.6, dir.z * k + (R() - 0.5) * k * 0.35);
+      this.drop(p, v, 0.016 + R() * 0.014, mark * (0.5 + R() * 0.7), 2);
+    }
   }
 
   // A burst from one point. way: which way most of it goes (its length is how fast).

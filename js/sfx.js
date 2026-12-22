@@ -134,12 +134,18 @@ export function orbSound(what, kind, pos) {
   if (ctx) SOUNDS[what][kind](placed(pos));
 }
 
-// Wet sounds (js/gore.js). what: 'hit' | 'burst' | 'rip' | 'slap' | 'thud'
+// Wet sounds (js/gore.js). what: 'hit' | 'burst' | 'rip' | 'limb' | 'slap' | 'thud'
 const GORE = {
   hit: (o) => { squelch(o, 5, 0.6); tone(o, 'sine', 130, 45, 0.18, 0.9); air(o, 'lowpass', 2200, 200, 0.22, 0.9); },
   burst: (o) => {
     tone(o, 'sine', 105, 30, 0.35, 1); air(o, 'lowpass', 3500, 150, 0.45, 1); squelch(o, 14, 0.8);
     for (let i = 0; i < 5; i++) { const t = 0.02 + Math.random() * 0.16; air(o, 'bandpass', 2600, 1100, 0.025, 0.9, 0.001, 3, t); tone(o, 'square', 420, 160, 0.03, 0.25, 0.001, t); } // bones
+  },
+  // An arm or a head coming off: a chop, a crack, a wet tear
+  limb: (o) => {
+    air(o, 'highpass', 4500, 1500, 0.05, 0.9, 0.001); tone(o, 'sine', 150, 40, 0.25, 1);
+    for (let i = 0; i < 4; i++) { const t = 0.01 + i * 0.03; air(o, 'bandpass', 2900 - i * 300, 1000, 0.03, 1, 0.001, 3, t); tone(o, 'square', 480 - i * 60, 150, 0.035, 0.35, 0.001, t); }
+    squelch(o, 12, 0.8);
   },
   // Torn apart: cloth-like tearing, a row of cracking bones, a deep thump and a long wet spill
   rip: (o) => {
@@ -227,6 +233,17 @@ const KI_SOUND = {
 };
 export function kiSound(what, pos) {
   if (ctx) KI_SOUND[what](placed(pos));
+}
+
+// Two domains fighting (js/clash.js)
+const CLASH = {
+  start: (o) => { tone(o, 'sine', 62, 30, 3, 1, 0.01); [131, 196, 277, 415].forEach((f, i) => tone(o, 'sawtooth', f, f * 0.98, 2.4, 0.12, 0.01, i * 0.02)); air(o, 'lowpass', 8000, 150, 1.6, 1, 0.005); air(o, 'highpass', 4500, 1200, 0.2, 1, 0.002); },
+  grind: (o) => { tone(o, 'sawtooth', 48 + Math.random() * 14, 40, 0.5, 0.35, 0.05); air(o, 'bandpass', 500 + Math.random() * 1500, 300, 0.45, 0.6, 0.05, 1.5); for (let i = 0; i < 4; i++) air(o, 'highpass', 5000, 3000, 0.04, 0.4, 0.002, 1, Math.random() * 0.4); },
+  win: (o) => { air(o, 'highpass', 7000, 2000, 0.7, 0.9); tone(o, 'sine', 140, 24, 2.2, 1, 0.003); air(o, 'lowpass', 9000, 90, 2, 1, 0.005); for (let i = 0; i < 26; i++) { const f = 1800 + Math.random() * 5000; tone(o, 'sine', f, f * 0.97, 0.3, 0.12, 0.002, Math.random() * 0.9); } },
+};
+CLASH.tie = (o) => { CLASH.win(o); tone(o, 'sine', 90, 20, 2.6, 1, 0.003, 0.15); };
+export function clashSound(what, pos) {
+  if (ctx) CLASH[what](placed(pos));
 }
 
 // NPC voices: 'hoot' (hello) or 'scream' (hurt). Every call sounds a little different.

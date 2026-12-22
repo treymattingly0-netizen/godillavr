@@ -37,8 +37,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await until(B, () => window.__game.purple.merged === 1);
   await A.screenshot({ path: __dirname + '/out/purple_charge.png' });
   await press(B, false);
-  check('it tears the player in front apart', await until(A, () => { const g = window.__game; return g.player.torn && !g.avatar.root.visible && g.gore.torn.bodies.length === 1 && g.gore.torn.bodies[0].pieces.length === 8; }));
-  check('everyone else sees them fall to pieces', await until(C, () => { const g = window.__game, a = [...g.remotes.players.values()].find((r) => r.avatar._name === 'Ann'); return !a.avatar.root.visible && g.gore.torn.bodies.length === 1 && g.avatar.root.visible; }));
+  check('it tears the player in front apart', await until(A, () => { const g = window.__game; return g.player.torn && !g.avatar.root.visible && g.gore.torn.bodies.filter((b) => !b.part).length === 1 && g.gore.torn.bodies.filter((b) => !b.part)[0].pieces.length === 8; }));
+  check('everyone else sees them fall to pieces', await until(C, () => { const g = window.__game, a = [...g.remotes.players.values()].find((r) => r.avatar._name === 'Ann'); return !a.avatar.root.visible && g.gore.torn.bodies.filter((b) => !b.part).length === 1 && g.avatar.root.visible; }));
   await C.evaluate(() => { const g = window.__game; g.rig.position.set(22, 0, 17.5); g.desktop.yaw = 0.7; });
   await A.waitForTimeout(500);
   await A.screenshot({ path: __dirname + '/out/gore.png' });
