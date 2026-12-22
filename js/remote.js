@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261222.0756.7c20';
-import { MAX_PLAYERS, validPose } from './net.js?v=261222.0756.7c20';
+import { Avatar } from './avatar.js?v=261222.0819.6377';
+import { MAX_PLAYERS, validPose } from './net.js?v=261222.0819.6377';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -9,7 +9,7 @@ import { MAX_PLAYERS, validPose } from './net.js?v=261222.0756.7c20';
 //      leftQuat(4), rightQuat(4),                                                // 17-24
 //      leftCurl(3), rightCurl(3)]                                                // 25-30
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching,
-// bits 4-7 orbs (see purple.js), bits 8-12 hits and wounds (see gore.js)
+// bits 4-7 orbs (see purple.js), bits 8-13 hits, wounds and torn apart (see gore.js)
 // (Older 17-number packets are still accepted.)
 const LEN = 31;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -34,7 +34,8 @@ const validName = (n) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 
 
 class RemotePlayer {
   constructor(scene, msg) {
-    this.avatar = new Avatar(scene, { furColor: validColor(msg.c), name: validName(msg.n) });
+    this.color = validColor(msg.c);
+    this.avatar = new Avatar(scene, { furColor: this.color, name: validName(msg.n) });
     // The shape Avatar.update expects.
     this.state = {
       headPos: new THREE.Vector3(), headQuat: new THREE.Quaternion(), headYaw: 0, torsoPos: new THREE.Vector3(),
@@ -78,10 +79,11 @@ class RemotePlayer {
     }
     this.avatar.setColor(validColor(msg.c));
     this.avatar.setName(validName(msg.n));
-    if (this.fresh) { this.fresh = false; this._snap(); }
+    if (this.fresh) { this.fresh = false; this.snap(); }
   }
 
-  _snap() {
+  // Go straight to the latest pose, without easing.
+  snap() {
     const s = this.state, t = this.target;
     s.headPos.copy(t.headPos); s.headQuat.copy(t.headQuat); s.torsoPos.copy(t.torsoPos);
     for (let i = 0; i < 2; i++) {
@@ -95,7 +97,7 @@ class RemotePlayer {
     // Updates arrive 20 times a second; ease toward the latest one so movement looks smooth.
     const k = 1 - Math.exp(-18 * dt);
     const s = this.state, t = this.target;
-    if (s.headPos.distanceToSquared(t.headPos) > 25) this._snap(); // respawned / teleported
+    if (s.headPos.distanceToSquared(t.headPos) > 25) this.snap(); // respawned / teleported
     s.headPos.lerp(t.headPos, k);
     s.headQuat.slerp(t.headQuat, k);
     s.torsoPos.lerp(t.torsoPos, k);
@@ -112,7 +114,28 @@ export class RemotePlayers {
   constructor(scene, world) {
     this.scene = scene; this.world = world;
     this.players = new Map();
+    this.npcs = new Map();  // NPC gorillas that the host's device moves (see npc.js)
+    // Every gorilla this device moves, and so decides about when it's hit: you, and on the host
+    // the NPCs. Each is { state (a Player), avatar, me?, npc? }.
+    this.locals = [];
   }
+
+  // Every gorilla some other device moves: players and NPCs.
+  *others() { yield* this.players.values(); yield* this.npcs.values(); }
+
+  // The host's list of all NPCs (the network layer has checked it).
+  receiveNpcs(list) {
+    const here = new Set();
+    for (const m of list) {
+      here.add(m.i);
+      let p = this.npcs.get(m.i);
+      if (!p) { p = new RemotePlayer(this.scene, m); p.npc = true; this.npcs.set(m.i, p); }
+      p.receive(m);
+    }
+    for (const id of [...this.npcs.keys()]) if (!here.has(id)) this.removeNpc(id);
+  }
+
+  removeNpc(id) { this.npcs.get(id)?.avatar.dispose(); this.npcs.delete(id); }
 
   // Players are keyed by their stable uid (peer ids change when someone reconnects).
   receive(peerId, msg) {
@@ -136,18 +159,24 @@ export class RemotePlayers {
     this.players.delete(key);
   }
 
-  clear() { for (const key of [...this.players.keys()]) this._delete(key); }
+  clear() {
+    for (const key of [...this.players.keys()]) this._delete(key);
+    for (const id of [...this.npcs.keys()]) this.removeNpc(id);
+  }
 
   update(dt) {
     const now = performance.now();
     for (const [id, p] of this.players) {
       if (now - p.lastSeen > 5000) { this._delete(id); continue; } // timed out
+    }
+    for (const p of this.others()) {
       p.update(dt);
       for (const h of p.state.hands) if (h.touching && h.tracked) h.surface = this.world.surfaceAt(h.pos);
     }
   }
 
-  has(player) { for (const p of this.players.values()) if (p === player) return true; return false; }
+  has(player) { for (const p of this.others()) if (p === player) return true; return false; }
 
+  // Real players only
   get count() { return this.players.size; }
 }

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0756.7c20';
-import { orbSound } from './sfx.js?v=261222.0756.7c20';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0756.7c20';
+import { CONFIG } from './config.js?v=261222.0819.6377';
+import { orbSound } from './sfx.js?v=261222.0819.6377';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0819.6377';
 
 // Domain expansion: Infinite Void. Hold A + grip on the right hand for five seconds and a black
 // sphere swallows everything around you. Inside there is only space and a black hole, and
 // everyone in it but you is frozen until it breaks.
 //
 // It's sent like a shot (kind 3: where, and which way the caster looks). Every player then runs
-// the same sphere and freezes only themselves. It belongs to the limited-time powers: same switch
+// the same sphere and freezes only themselves (and the host the NPCs). It belongs to the limited-time powers: same switch
 // and same end date as js/purple.js.
 
 const C = CONFIG.purple.domain;
@@ -154,7 +154,7 @@ export class Domain {
     const p = this.player, P = this.powers;
     this.cooldown = Math.max(0, this.cooldown - dt);
     // A finished purple orb sits on the right hand: that comes first.
-    const can = holding && P.enabled && P.active && this.cooldown === 0 && !p.frozen && P.merged === 0;
+    const can = holding && P.enabled && P.active && this.cooldown === 0 && !p.helpless && P.merged === 0;
     this.charge = can ? this.charge + dt / C.hold : 0;
     if (this.charge > 0 && (this._pulseT -= dt) <= 0) {
       this._pulseT = 0.1;
@@ -191,8 +191,8 @@ export class Domain {
   }
 
   _run() {
-    const now = performance.now(), p = this.player;
-    let frozen = false, immune = false;
+    const now = performance.now(), locals = this.remotes.locals, frozen = new Set();
+    let immune = false;
     for (let i = this.spheres.length - 1; i >= 0; i--) {
       const s = this.spheres[i], t = (now - s.start) / 1000, end = C.grow + C.time;
       if (t >= end + BREAK || !this.powers.active) { s.view.dispose(); this.spheres.splice(i, 1); continue; }
@@ -202,17 +202,20 @@ export class Domain {
       s.view.update(s.radius, t, Math.max(0, (t - end) / BREAK));
       if (s.ending) continue;
       if (s.owner === 'me') immune = true; // your own void protects you from someone else's
-      else if (p.torsoPos.distanceTo(s.centre) < s.radius) frozen = true;
+      for (const who of locals) if (!(who.me && s.owner === 'me') && who.state.torsoPos.distanceTo(s.centre) < s.radius) frozen.add(who);
     }
-    frozen &&= !immune;
-    if (frozen && !p.frozen) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 500);
-    p.freeze(frozen);
+    for (const who of locals) {
+      const on = frozen.has(who) && !(who.me && immune);
+      if (on && who.me && !who.state.frozen) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 500);
+      who.state.freeze(on);
+    }
     this._markFrozen();
   }
 
   _markFrozen() {
     let n = 0;
-    if (this.spheres.length) for (const r of this.remotes.players.values()) {
+    if (this.spheres.length) for (const r of [...this.remotes.others(), ...this.remotes.locals]) {
+      if (r.me || r.state.torn || r.state.orbFlags & 8192) continue;
       if (this.spheres.some((s) => s.owner === r && !s.ending)) continue;
       if (!this.spheres.some((s) => !s.ending && r.state.torsoPos.distanceTo(s.centre) < s.radius)) continue;
       const m = this.marks[n] ??= dustPoints(VOID);

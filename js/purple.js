@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0756.7c20';
-import { orbSound, OrbHum } from './sfx.js?v=261222.0756.7c20';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0756.7c20';
+import { CONFIG } from './config.js?v=261222.0819.6377';
+import { orbSound, OrbHum } from './sfx.js?v=261222.0819.6377';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0819.6377';
 
 // Limited-time powers (they switch themselves off at CONFIG.purple.until):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
 //   Red (right hand)    explodes on the first thing it meets and blasts everyone away
-//   Hollow Purple       both merged: goes through everything and throws whoever it touches
+//   Hollow Purple       both merged: goes through everything and tears apart whoever it touches
 //
 // Hold a grip to charge an orb at the tip of that hand's index finger, then press that hand's trigger to fire. With both
 // charged, bring your hands together to merge them. The purple orb then stays on your right index
@@ -16,14 +16,14 @@ import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0756.7c
 //
 // Everyone sees the orbs on your hands (three bits in the pose flags, see ORB_*) and the shots
 // (one message each, see Net.sendShot). Every player then works out the same flight, and checks
-// only what it does to themselves.
+// only what it does to themselves (and the host what it does to the NPCs): `remotes.locals`.
 
 export const ORB_LEFT = 16, ORB_RIGHT = 32, ORB_MERGED = 64, ORB_VOID = 128;
 const SPEC = [CONFIG.purple.blue, CONFIG.purple.red, CONFIG.purple.purple];
 const SIZES = [0.08, 0.08, 0.16, 0.12]; // on the finger, metres across: purple is twice the others
 
 export class HollowPurple {
-  // api: { hurt(heavy, dir), send(kind, origin, dir), pulse(hand, strength, ms) }
+  // api: { hurt(who, { heavy, torn, dir }), send(kind, origin, dir), pulse(hand, strength, ms) }
   constructor(scene, world, player, avatar, remotes, api) {
     this.avatar = avatar;
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
@@ -63,7 +63,7 @@ export class HollowPurple {
     const wasMerged = this.merged, released = [false, false], pressed = [false, false];
     for (let i = 0; i < 2; i++) {
       const h = hands[i], holding = this.merged === 1 && i === 0; // purple is on the right hand: the left is free
-      const held = !holding && !p.frozen && !(i === 1 && this.domainHeld) && this.enabled && this.active && this.cooldown[i] === 0 && h.tracked && h.curl[1] > 0.7;
+      const held = !holding && !p.helpless && !(i === 1 && this.domainHeld) && this.enabled && this.active && this.cooldown[i] === 0 && h.tracked && h.curl[1] > 0.7;
       released[i] = full[i] && h.tracked && h.curl[1] <= 0.7;
       this.charge[i] = held ? Math.min(1, this.charge[i] + dt / C.chargeTime) : 0;
       if (this.charge[i] === 1 && !full[i]) { orbSound('ready', i, this._tip(this.avatar, i, 1)); this.api.pulse(i, 0.7, 60); }
@@ -134,7 +134,7 @@ export class HollowPurple {
   }
 
   _launch(kind, origin, dir, owner) {
-    this.shots.push({ kind, orb: new Orb(this.scene, kind, true), hum: new OrbHum(kind), origin, dir, start: performance.now(), dist: 0, owner, hit: false, stopped: 0 });
+    this.shots.push({ kind, orb: new Orb(this.scene, kind, true), hum: new OrbHum(kind), origin, dir, start: performance.now(), dist: 0, owner, hit: new Set(), stopped: 0 });
     orbSound('fire', kind, origin);
     if (kind !== BLUE) this._burst(kind, origin, kind === PURPLE ? 1.6 : 0.7, 0.35);
   }
@@ -164,11 +164,14 @@ export class HollowPurple {
       if (s.kind === PURPLE) {
         if (t > S.fly) { this._end(i); continue; }
         s.dist = to;
-        if (s.owner !== 'me' && !s.hit && this._passes(s, from, to, this.player.torsoPos)) {
-          s.hit = true;
-          this._throw(s.dir, S.push, S.up);
-          this.api.hurt(true, s.dir);
-          orbSound('hit', PURPLE, this.player.torsoPos); this._burst(PURPLE, this.player.torsoPos, 1.6, 0.5);
+        for (const who of this._targets(s)) {
+          const p = who.state;
+          if (s.hit.has(who) || !this._passes(s, from, to, p.torsoPos)) continue;
+          s.hit.add(who);
+          orbSound('hit', PURPLE, p.torsoPos); this._burst(PURPLE, p.torsoPos, 1.6, 0.5);
+          this.api.hurt(who, { heavy: true, torn: true, dir: s.dir });
+          if (!p.torn) this._throw(who, s.dir, S.push, S.up); // (gore is switched off)
+          else if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 600);
         }
         size *= Math.min(1, (S.fly - t) * 4);
       } else {
@@ -191,7 +194,7 @@ export class HollowPurple {
             }
             size *= 1.35 * Math.min(1, left * 5);
           }
-          if (s.owner !== 'me') this._pullIn(s, S);
+          this._pullIn(s, S);
         }
       }
       const at = this._shotAt(s, s.dist);
@@ -199,6 +202,15 @@ export class HollowPurple {
       s.orb.showTrail((n) => this._shotAt(s, Math.max(0, s.dist - n * S.speed * 0.022), this._ghost), s.stopped ? 0 : size * 0.7);
       s.hum.level(1, at);
     }
+  }
+
+  // Everyone on this device a shot can hurt: not its shooter, nor who is in pieces already.
+  _targets(s) { return this.remotes.locals.filter((w) => !(w.me && s.owner === 'me') && !w.state.torn); }
+
+  // The way a purple shot near this place is flying, or null.
+  purpleWay(at) {
+    for (const s of this.shots) if (s.kind === PURPLE && this._shotAt(s, s.dist).distanceTo(at) < 5) return s.dir;
+    return null;
   }
 
   // Did it touch `target` on the stretch it covered since last frame?
@@ -210,37 +222,40 @@ export class HollowPurple {
   // Any player's body or head except the shooter's (this._pos is where the shot is).
   _touchesSomeone(s, radius) {
     const near = (p) => this._pos.distanceTo(p.torsoPos) < radius + 0.24 || this._pos.distanceTo(p.headPos) < radius + 0.15;
-    if (s.owner !== 'me' && near(this.player)) return true;
-    for (const r of this.remotes.players.values()) if (r !== s.owner && near(r.state)) return true;
+    for (const w of this._targets(s)) if (near(w.state)) return true;
+    for (const r of this.remotes.others()) if (r !== s.owner && !(r.state.orbFlags & 8192) && near(r.state)) return true;
     return false;
   }
 
   _explode(s, S) {
     const at = this._shotAt(s, s.dist);
     orbSound('hit', RED, at); this._burst(RED, at, S.reach * 0.6, 0.6);
-    if (s.owner === 'me') return;
-    const away = this._w.subVectors(this.player.torsoPos, at), d = away.length();
-    if (d > S.reach) return;
-    if (Math.hypot(away.x, away.z) < 0.3) away.copy(s.dir); // right on top of it: the way it was flying
-    const k = 1 - 0.6 * (d / S.reach);
-    this.api.hurt(d < 1.2, away);
-    this._throw(away, S.push * k, S.up * k);
+    for (const who of this._targets(s)) {
+      const away = this._w.subVectors(who.state.torsoPos, at), d = away.length();
+      if (d > S.reach) continue;
+      if (Math.hypot(away.x, away.z) < 0.3) away.copy(s.dir); // right on top of it: the way it was flying
+      const k = 1 - 0.6 * (d / S.reach);
+      this.api.hurt(who, { heavy: d < 1.2, dir: away });
+      this._throw(who, away, S.push * k, S.up * k);
+    }
   }
 
   // Blue: dragged towards it, slowing down close to the middle.
   _pullIn(s, S) {
-    const to = this._v.subVectors(this._shotAt(s, s.dist), this.player.torsoPos), d = to.length();
-    if (d > S.reach) return;
-    const speed = S.pull * Math.min(1, d / 1.2) * (1 - 0.5 * (d / S.reach));
-    this.player.drag(to.multiplyScalar(speed / Math.max(d, 0.01)));
-    if (this._pulseT === 0.08) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.4, 60);
+    for (const who of this._targets(s)) {
+      const to = this._v.subVectors(this._shotAt(s, s.dist), who.state.torsoPos), d = to.length();
+      if (d > S.reach) continue;
+      const speed = S.pull * Math.min(1, d / 1.2) * (1 - 0.5 * (d / S.reach));
+      who.state.drag(to.multiplyScalar(speed / Math.max(d, 0.01)));
+      if (who.me && this._pulseT === 0.08) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.4, 60);
+    }
   }
 
-  _throw(dir, push, up) {
+  _throw(who, dir, push, up) {
     this._v.set(dir.x, 0, dir.z);
     if (this._v.lengthSq() > 1e-4) this._v.normalize();
-    this.player.knock(this._v.multiplyScalar(push).setY(up));
-    for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 300);
+    who.state.knock(this._v.multiplyScalar(push).setY(up));
+    if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 300);
   }
 
   _drawOrbs(dt) {

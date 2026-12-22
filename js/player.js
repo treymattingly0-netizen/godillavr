@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0756.7c20';
+import { CONFIG } from './config.js?v=261222.0819.6377';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -59,6 +59,8 @@ export class Player {
     this.knockT = 0;           // time left in which hands can't hold on (see knock)
     this.frozen = false;       // see freeze
     this._afterFreeze = null;
+    this.torn = false;         // see tear
+    this.fallen = () => this.respawn(); // off the edge of the world
     this.onHandContact = null; // (handIndex, impactSpeed, contactPoint) => void
 
     this.history = Array.from({ length: CONFIG.velocityHistorySize }, () => new THREE.Vector3());
@@ -107,9 +109,24 @@ export class Player {
     this.resetHands();
   }
 
+  // Can't do anything right now
+  get helpless() { return this.frozen || this.torn; }
+
+  // Torn to pieces: no body until `mend`. In the headset you can still look around.
+  tear() {
+    this.frozen = false; this._afterFreeze = null;
+    this.torn = true;
+    this.velocity.set(0, 0, 0);
+    this.resetHands();
+    for (const h of this.hands) h.tracked = false;
+  }
+
+  mend() { this.torn = false; this.respawn(); }
+
   // Throw the player. Their hands lose their grip for a moment, or a hand resting on the ground
   // would cancel it right away.
   knock(velocity) {
+    if (this.torn) return;
     if (this.frozen) { this._afterFreeze = velocity.clone(); return; } // it lands when they thaw
     this.resetHands();
     this.velocity.copy(velocity);
@@ -119,7 +136,7 @@ export class Player {
   // Stop dead, even in mid-air, until called with false. Everyone sees a statue; in the headset
   // you can still look around (a view that doesn't follow your head makes people sick).
   freeze(on) {
-    if (on === this.frozen) return;
+    if (on === this.frozen || this.torn) return;
     this.frozen = on;
     this.velocity.set(0, 0, 0);
     this.resetHands();
@@ -128,7 +145,7 @@ export class Player {
 
   // Drag the player along at this velocity for one frame (call it every frame).
   drag(velocity) {
-    if (this.frozen) return;
+    if (this.helpless) return;
     this.resetHands();
     this.velocity.copy(velocity);
     this.knockT = Math.max(this.knockT, 0.1);
@@ -137,7 +154,7 @@ export class Player {
   // Turn the player around their head (snap or smooth turning). Like GorillaLocomotion's Turn,
   // velocity and its history turn too, and hands keep their place relative to you.
   turn(radians) {
-    if (this.frozen) return;
+    if (this.helpless) return;
     const q = this._turnQ.setFromAxisAngle(UP, radians);
     const head = this._turnHead.copy(this.headPos);
     this.rig.quaternion.premultiply(q);
@@ -227,7 +244,7 @@ export class Player {
 
   // input: { head: Vector3 (rig-local), headQuat: Quaternion (rig-local), hands: [Vector3|null, Vector3|null] }
   update(dt, input) {
-    if (this.frozen) return;
+    if (this.helpless) return;
     const C = CONFIG;
     const rig = this.rig;
     const r = C.handRadius;
@@ -368,7 +385,7 @@ export class Player {
     this.headPos.copy(head);
     this._torsoFrom(head, this.torsoPos);
     this._placeHands(dt, input, head);
-    if (rig.position.y < C.killY) this.respawn();
+    if (rig.position.y < C.killY) this.fallen();
   }
 
   // Where the hands are drawn. Purely for looks: movement only uses hand.pos.

@@ -1,0 +1,290 @@
+import * as THREE from 'three';
+import { CONFIG } from './config.js?v=261222.0819.6377';
+import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261222.0819.6377';
+import { woundShapes } from './wounds.js?v=261222.0819.6377';
+import { SHAPES } from './avatar.js?v=261222.0819.6377';
+
+// A gorilla torn to pieces: head with the spine hanging out, chest, belly and arms fly apart, held
+// together for a moment by gut and sinew that stretch and snap. Each piece is a stick with a ball
+// at both ends (simple to compute, and it tumbles and lies down like the real thing).
+
+const G = -9.8, MAX_BODIES = 2;
+const R = Math.random, V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Vertex red says how clean the fur is: soaked near the torn ends ([y or z position, reach]).
+function soak(geo, dist) {
+  const p = geo.attributes.position, c = new Float32Array(p.count * 3).fill(1), v = V();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c[i * 3] = Math.min(1, Math.max(0, dist(v) / 0.2 + (fbm(v.x * 20, v.y * 20, v.z * 20) - 0.5) * 0.9)); }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  geo.userData = { shared: true };
+  return geo;
+}
+const facing = (g, dir) => g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir));
+
+let P = null; // the pieces, made once
+function pieces() {
+  if (P) return P;
+  const { barrel, frontPatch, TORSO, HEAD, UPPER_GEO, FORE_GEO } = SHAPES, down = V(0, -1, 0), up = V(0, 1, 0);
+  const { inner } = woundShapes(SHAPES);
+  const chestRings = [[0.0, 0.172, 0.158], ...TORSO.slice(3)], bellyRings = [...TORSO.slice(0, 2), [-0.035, 0.17, 0.156]];
+  const patch = (rings) => { const g = frontPatch(rings), p = g.attributes.position, uv = g.attributes.uv, y0 = TORSO[0][0], y1 = TORSO.at(-1)[0]; for (let i = 0; i < p.count; i++) uv.setY(i, (p.getY(i) - y0) / (y1 - y0)); return g; };
+  const limb = (g) => g.clone().scale(1, 1, 0.3);
+  const armEnds = (p) => Math.min(p.z, 0.3 - p.z) * 1.1;
+  const bone = (len, r, broken) => longBone(len, r, broken).rotateX(Math.PI / 2); // along +Z
+  const pipe = make(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, -0.1, -0.03), V(0.012, -0.15, -0.035), V(0.002, -0.19, -0.02)]), 14, 0.0125, 9), (p) => lerp3([0.62, 0.42, 0.38], MUSCLE, step(0.3, 0.7, Math.sin(p.y * 700) * 0.5 + 0.5)));
+  const arm = (dir) => facing(tornEnd(0.054, 0.054, { strips: 9 }), dir);
+  P = {
+    head: { a: V(0, 0.02, 0), b: V(0, -0.27, 0.03), ra: 0.1, rb: 0.022, wounds: [V(0, -0.14, 0)], pull: 1.15,
+      fur: soak(barrel(HEAD), (p) => p.y + 0.12), face: soak(frontPatch(HEAD), (p) => p.y + 0.1),
+      flesh: merge([facing(tornEnd(0.076, 0.078, { strips: 12, length: 0.06 }), down).translate(0, -0.12, 0), spine(8, 0.09).rotateX(Math.PI).translate(0, -0.105, 0.02), pipe]) },
+    chest: { a: V(0, 0.09, 0), b: V(0, -0.03, 0), ra: 0.14, rb: 0.12, wounds: [V(0, -0.03, 0), V(0.16, 0.07, 0), V(-0.16, 0.07, 0), V(0, 0.2, 0)], pull: 1,
+      fur: soak(barrel(chestRings), (p) => Math.min(p.y * 0.9, 0.19 - Math.abs(p.x), 0.21 - p.y + Math.hypot(p.x, p.z) * 0.6)), chest: soak(patch(chestRings), (p) => p.y),
+      flesh: merge([facing(tornEnd(0.168, 0.154, { deep: 0.035, strips: 22, length: 0.09 }), down), arm(V(1, 0.15, 0).normalize()).translate(0.15, 0.075, 0), arm(V(-1, 0.15, 0).normalize()).translate(-0.15, 0.075, 0), tornEnd(0.07, 0.07, { strips: 9 }).translate(0, 0.192, 0),
+        ribcage((y) => inner(y).map((v) => v * 0.98), { broken: true, y0: -0.095, spineFrom: -0.13, spineN: 13 }), lung(1).translate(0.05, -0.02, 0.01), lung(-1).translate(-0.05, -0.035, 0)]) },
+    belly: { a: V(0, -0.15, 0), b: V(0, -0.07, 0), ra: 0.115, rb: 0.13, wounds: [V(0, 0, 0), V(0, 0, 0)], pull: 0.55,
+      fur: soak(barrel(bellyRings), (p) => -0.03 - p.y), chest: soak(patch(bellyRings), (p) => -0.03 - p.y),
+      flesh: merge([tornEnd(0.166, 0.152, { deep: 0.03, strips: 22, length: 0.07 }).translate(0, -0.035, 0), guts(0.11, 0.1, 0.075).translate(0, -0.015, -0.01), spine(4, 0.12).translate(0, -0.06, 0.09)]) },
+    upper: { a: V(0, 0, 0.0), b: V(0, 0, 0.3), ra: 0.055, rb: 0.055, wounds: [V(0, 0, 0)], pull: 1.1,
+      fur: soak(limb(UPPER_GEO), armEnds), flesh: merge([arm(V(0, 0, -1)).translate(0, 0, 0.008), arm(V(0, 0, 1)).translate(0, 0, 0.292), bone(0.375, 0.0125, false).translate(0, 0, -0.05)]) },
+    fore: { a: V(0, 0, 0), b: V(0, 0, 0.37), ra: 0.055, rb: 0.042, wounds: [V(0, 0, 0)], pull: 1.2,
+      fur: soak(limb(FORE_GEO), (p) => p.z * 1.1), flesh: merge([arm(V(0, 0, -1)).translate(0, 0, 0.008), bone(0.12, 0.0085, true).rotateX(Math.PI).translate(0.014, 0, 0.055), bone(0.1, 0.007, true).rotateX(Math.PI).translate(-0.016, 0.006, 0.055)]) },
+    heart: { a: V(0, 0.02, 0), b: V(0, -0.02, 0), ra: 0.026, rb: 0.026, wounds: [V(0, 0.03, 0)], pull: 1.3, flesh: heart() },
+  };
+  for (const p of Object.values(P)) p.flesh.userData.shared = true;
+  return P;
+}
+
+// Gut or sinew: a chain of points drawn as a tube.
+class Rope {
+  constructor(scene, from, to, { nodes, length, r, color }) {
+    Object.assign(this, { scene, from, to, r, length, n: nodes, still: false });
+    const a = from.at(V()), b = to.at(V());
+    this.p = Array.from({ length: nodes }, (_, i) => a.clone().lerp(b, i / (nodes - 1)).add(V((R() - 0.5) * 0.05, (R() - 0.5) * 0.05, (R() - 0.5) * 0.05)));
+    this.q = this.p.map((v) => v.clone());
+    const S = this.sides = 7, rings = this.rings = (nodes - 1) * 3 + 1, index = [];
+    const g = this.geo = new THREE.BufferGeometry();
+    this.pos = new THREE.BufferAttribute(new Float32Array(rings * S * 3), 3); this.nor = new THREE.BufferAttribute(new Float32Array(rings * S * 3), 3);
+    this.pos.setUsage(THREE.DynamicDrawUsage); this.nor.setUsage(THREE.DynamicDrawUsage);
+    const col = [], uv = [];
+    this.fat = []; // uneven thickness
+    for (let i = 0; i < rings; i++) {
+      this.fat.push(0.8 + fbm(i * 0.9, from.seed, 3) * 0.5);
+      for (let s = 0; s < S; s++) { col.push(...color(V(i * 0.012, Math.cos(s) * 0.02, Math.sin(s) * 0.02))); uv.push(s / S, i * 0.09); }
+      if (i) for (let s = 0; s < S; s++) { const j = (i - 1) * S + s, k = (i - 1) * S + ((s + 1) % S); index.push(j, k, j + S, k, k + S, j + S); }
+    }
+    g.setAttribute('position', this.pos); g.setAttribute('normal', this.nor);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    this.mesh = new THREE.Mesh(g, fleshMat().flesh);
+    this.mesh.frustumCulled = false; this.mesh.castShadow = true;
+    scene.add(this.mesh);
+  }
+
+  step(dt, world, tmp) {
+    const { p, q, n } = this, seg = this.length / (n - 1);
+    if (this.from) p[0].copy(this.from.at(tmp.a)); if (this.to) p[n - 1].copy(this.to.at(tmp.a));
+    let moving = 0;
+    for (let i = 0; i < n; i++) {
+      if ((i === 0 && this.from) || (i === n - 1 && this.to)) { q[i].copy(p[i]); continue; }
+      const v = tmp.a.subVectors(p[i], q[i]).multiplyScalar(0.985);
+      moving += v.lengthSq(); q[i].copy(p[i]); p[i].add(v); p[i].y += G * dt * dt;
+    }
+    for (let k = 0; k < 6; k++) for (let i = 0; i + 1 < n; i++) {
+      const d = tmp.a.subVectors(p[i + 1], p[i]), l = d.length() || 1e-5, f0 = i === 0 && this.from, f1 = i + 1 === n - 1 && this.to;
+      if (l < seg) continue;
+      d.multiplyScalar((l - seg) / l * (f0 || f1 ? 1 : 0.5));
+      if (!f0) p[i].add(d); if (!f1) p[i + 1].sub(d);
+    }
+    for (let i = 0; i < n; i++) {
+      if (p[i].y > 0.6) continue;
+      if (world.signedDistance(p[i], tmp.n) < this.r) { const d = this.r - world.signedDistance(p[i], tmp.n); p[i].addScaledVector(tmp.n, d); q[i].lerp(p[i], 0.6); }
+    }
+    this.stretch = this.from && this.to ? this.from.at(tmp.a).distanceTo(this.to.at(tmp.b)) / this.length : 0;
+    this.still = moving < 1e-6 * n;
+  }
+
+  draw(tmp, scale) {
+    const { p, n, sides: S } = this, side = tmp.a.set(0.3, 0.9, 0.2), P0 = this.pos.array, N0 = this.nor.array;
+    const thin = this.stretch > 1 ? 1 / Math.sqrt(this.stretch) : 1;
+    let o = 0;
+    for (let i = 0; i < this.rings; i++) {
+      const k = Math.min(n - 2, Math.floor(i / 3)), t = i / 3 - k, p0 = p[Math.max(0, k - 1)], p1 = p[k], p2 = p[k + 1], p3 = p[Math.min(n - 1, k + 2)];
+      const c = tmp.b, d = tmp.c, t2 = t * t, t3 = t2 * t;
+      for (const x of ['x', 'y', 'z']) { // a smooth curve through the points
+        c[x] = 0.5 * (2 * p1[x] + (p2[x] - p0[x]) * t + (2 * p0[x] - 5 * p1[x] + 4 * p2[x] - p3[x]) * t2 + (3 * p1[x] - p0[x] - 3 * p2[x] + p3[x]) * t3);
+        d[x] = 0.5 * (p2[x] - p0[x] + 2 * (2 * p0[x] - 5 * p1[x] + 4 * p2[x] - p3[x]) * t + 3 * (3 * p1[x] - p0[x] - 3 * p2[x] + p3[x]) * t2);
+      }
+      d.normalize(); side.addScaledVector(d, -side.dot(d)).normalize();
+      const up = tmp.n.crossVectors(d, side), r = this.r * this.fat[i] * thin * scale * (i === 0 || i === this.rings - 1 ? 0.3 : 1);
+      for (let s = 0; s < S; s++, o += 3) {
+        const u = Math.cos((s / S) * 6.2832), w = Math.sin((s / S) * 6.2832);
+        for (const [j, x] of [[0, 'x'], [1, 'y'], [2, 'z']]) { N0[o + j] = side[x] * u + up[x] * w; P0[o + j] = c[x] + N0[o + j] * r; }
+      }
+    }
+    this.pos.needsUpdate = this.nor.needsUpdate = true;
+  }
+
+  dispose() { this.scene.remove(this.mesh); this.geo.dispose(); }
+}
+
+class Piece {
+  constructor(scene, def, mats, matrix) {
+    this.def = def;
+    this.obj = new THREE.Group();
+    for (const k of ['fur', 'face', 'chest', 'flesh']) if (def[k]) { const m = new THREE.Mesh(def[k], mats[k]); m.castShadow = k !== 'face' && k !== 'chest'; m.receiveShadow = true; this.obj.add(m); }
+    matrix.decompose(this.obj.position, this.obj.quaternion, V());
+    this.axis = def.b.clone().sub(def.a); this.len = this.axis.length(); this.axis.normalize();
+    this.a = this.world(def.a, V()); this.b = this.world(def.b, V());
+    this.pa = this.a.clone(); this.pb = this.b.clone();
+    this.roll = (R() - 0.5) * 26; this.still = false; this.calm = 0; this.hits = 0;
+    scene.add(this.obj);
+  }
+
+  world(local, out) { return out.copy(local).applyQuaternion(this.obj.quaternion).add(this.obj.position); }
+
+  // va, vb: speed of both ends
+  throwIt(va, vb, dt = 1 / 72) { this.pa.copy(this.a).addScaledVector(va, -dt); this.pb.copy(this.b).addScaledVector(vb, -dt); }
+
+  dispose(scene) { scene.remove(this.obj); }
+}
+
+export class TornBodies {
+  // onSlap(position, speed): a piece hit something
+  constructor(scene, world, blood, onSlap) {
+    this.scene = scene; this.world = world; this.blood = blood; this.onSlap = onSlap;
+    this.bodies = [];
+    const M = fleshMat();
+    this.mats = { flesh: M.flesh, face: soaked(new THREE.MeshStandardMaterial({ map: SHAPES.FACE_TEX, alphaTest: 0.5, roughness: 0.9, flatShading: true })), chest: soaked(new THREE.MeshStandardMaterial({ map: SHAPES.CHEST_TEX, color: 0xc9c6c2, alphaTest: 0.5, roughness: 0.9, flatShading: true })) };
+    this.furBase = soaked(new THREE.MeshStandardMaterial({ map: SHAPES.FUR_TEX, roughness: 0.9, flatShading: true }));
+    this.hand = new THREE.MeshStandardMaterial({ color: 0x401012, roughness: 0.35, envMap: M.envMap, envMapIntensity: 0.4, flatShading: true });
+    this.tmp = { a: V(), b: V(), c: V(), n: V(), q: new THREE.Quaternion(), push: V() };
+    // One of everything, for the graphics chip to prepare (see Gore.warmUp).
+    this.samples = Object.values(pieces()).flatMap((d) => ['fur', 'face', 'chest', 'flesh'].filter((k) => d[k]).map((k) => new THREE.Mesh(d[k], k === 'fur' ? this.furBase : this.mats[k])));
+  }
+
+  // avatar: whose body (still in its last pose). way: speed and direction of what tore it.
+  rip(avatar, way, mine) {
+    while (this.bodies.length >= MAX_BODIES) this._remove(this.bodies.shift());
+    const D = pieces(), root = avatar.root;
+    root.updateMatrixWorld(true);
+    const fur = this.furBase.clone(); fur.color.copy(avatar.fur.color);
+    fur.onBeforeCompile = this.furBase.onBeforeCompile; fur.customProgramCacheKey = this.furBase.customProgramCacheKey;
+    const mats = { ...this.mats, fur }, body = { fur, born: this.blood.now, pieces: [], links: [], ropes: [], mine, pools: 0 };
+    const add = (name, obj) => { const p = new Piece(this.scene, D[name], mats, obj.matrixWorld); p.name = name; body.pieces.push(p); return p; };
+    const centre = avatar.torso.getWorldPosition(V());
+    // Arms that were never tracked have no place yet.
+    for (const a of avatar.arms) for (const m of [a.upper, a.fore]) if (m.position.distanceTo(avatar.torso.position) > 1.6) { m.position.copy(avatar.torso.position); m.updateMatrixWorld(true); }
+    const head = add('head', avatar.head), chest = add('chest', avatar.torso), belly = add('belly', avatar.torso), hrt = add('heart', avatar.torso);
+    const arms = avatar.arms.map((arm, i) => {
+      const up = add('upper', arm.upper), fore = add('fore', arm.fore), hand = avatar.handMeshes[i].getObjectByProperty('isSkinnedMesh', true);
+      const h = new THREE.Mesh(hand.geometry, this.hand);
+      h.castShadow = true;
+      fore.obj.updateMatrixWorld(true);
+      h.applyMatrix4(fore.obj.matrixWorld.clone().invert().multiply(hand.matrixWorld));
+      if (h.position.length() > 0.42) h.position.setLength(0.34);
+      fore.obj.add(h);
+      if (R() < 0.45) body.links.push([up, fore]); // this arm stays in one piece
+      return [up, fore];
+    });
+    const forward = way.clone(), side = V(-way.z, 0, way.x).normalize();
+    for (const p of body.pieces) {
+      const from = p.obj.position.clone().sub(centre).setY(0), out = from.lengthSq() > 1e-4 ? from.normalize() : V(R() - 0.5, 0, R() - 0.5).normalize();
+      const v = forward.clone().multiplyScalar(p.def.pull * (0.55 + R() * 0.35)).addScaledVector(out, 1.4 + R() * 2.2).addScaledVector(side, (R() - 0.5) * 3);
+      v.y = p === belly ? 1 + R() : p === head ? 4.4 + R() * 1.6 : 2 + R() * 3;
+      p.throwIt(v.clone().add(V(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(p === belly || p === chest ? 1.6 : 5)), v);
+    }
+    // What still holds it together: gut between chest and belly, sinew everywhere else
+    const hook = (p, x, y, z) => ({ at: (o) => p.world(o.set(x, y, z), o), piece: p, seed: R() * 30 });
+    const rope = (a, b, o) => body.ropes.push(new Rope(this.scene, a, b, o));
+    const red = (p) => lerp3(MUSCLE, [0.62, 0.4, 0.36], step(0.4, 0.7, fbm(p.x * 60, p.y * 90, p.z * 90)));
+    rope(hook(chest, 0.03, -0.03, -0.02), hook(belly, -0.02, 0, -0.04), { nodes: 18, length: 1.25, r: 0.0155, color: gutPaint });
+    rope(hook(chest, -0.05, -0.04, 0.03), hook(belly, 0.05, 0, 0.02), { nodes: 12, length: 0.7, r: 0.0135, color: gutPaint });
+    rope(hook(head, 0.02, -0.14, 0), hook(chest, 0.02, 0.2, 0), { nodes: 7, length: 0.3, r: 0.0055, color: red });
+    rope(hook(hrt, 0, 0.05, 0), hook(chest, 0, -0.02, -0.03), { nodes: 6, length: 0.26, r: 0.005, color: red });
+    arms.forEach(([up, fore], i) => { rope(hook(up, 0.01, 0, -0.01), hook(chest, i ? 0.165 : -0.165, 0.07, 0), { nodes: 6, length: 0.28, r: 0.0055, color: red }); });
+    this.bodies.push(body);
+    return body;
+  }
+
+  _remove(b) { for (const p of b.pieces) p.dispose(this.scene); for (const r of b.ropes) r.dispose(); b.fur.dispose(); }
+  clear() { for (const b of this.bodies) this._remove(b); this.bodies = []; }
+
+  update(dt, eye) {
+    const now = this.blood.now, stay = CONFIG.gore.stay, T = this.tmp;
+    for (let i = this.bodies.length - 1; i >= 0; i--) {
+      const b = this.bodies[i], age = now - b.born;
+      if (age > stay) { this._remove(b); this.bodies.splice(i, 1); continue; }
+      const fade = Math.min(1, (stay - age) / 2), sub = 2, h = dt / sub;
+      for (let k = 0; k < sub; k++) {
+        for (const p of b.pieces) if (!p.still) this._move(p, h, b);
+        for (const [u, f] of b.links) { // the elbow
+          const d = T.a.subVectors(f.a, u.b).multiplyScalar(0.5);
+          if (d.lengthSq() > 1e-7) { u.b.add(d); f.a.sub(d); u.still = f.still = false; }
+        }
+        for (const r of b.ropes) {
+          if (r.still && (!r.from || r.from.piece.still) && (!r.to || r.to.piece.still)) continue;
+          r.step(h, this.world, T);
+          if (r.stretch > 1) { // pull on both ends; too far and it snaps
+            if (r.stretch > 2.1) { const at = r.p[r.n >> 1]; this.blood.spray(at, V(0, 0.5, 0), { n: 9, speed: 1.5, up: 1.5, size: 0.014, mark: 0.16, threads: 2 }); if (R() < 0.5) r.from = null; else r.to = null; r.stretch = 0; } else {
+              const f = r.from.piece, t = r.to.piece, d = T.c.subVectors(t.obj.position, f.obj.position).multiplyScalar(0.0022 * (r.stretch - 1));
+              if (!f.still) { f.a.add(d); f.b.add(d); } if (!t.still) { t.a.sub(d); t.b.sub(d); }
+            }
+          }
+        }
+      }
+      for (const p of b.pieces) {
+        if (!p.still || fade < 1) { this._pose(p, dt); p.obj.scale.setScalar(fade); }
+        // Your own head flies off right where your eyes are.
+        if (b.mine) p.obj.visible = !eye || p.obj.position.distanceTo(eye) > (p.name === 'head' ? 0.5 : 0.3);
+        this._bleed(p, age, dt, b);
+      }
+      for (const r of b.ropes) if (!r.still || fade < 1) r.draw(T, fade);
+    }
+  }
+
+  _move(p, dt, body) {
+    const T = this.tmp;
+    let speed = 0;
+    for (const [x, px, r] of [[p.a, p.pa, p.def.ra], [p.b, p.pb, p.def.rb]]) {
+      const v = T.a.subVectors(x, px).multiplyScalar(0.9985);
+      // Never more than a hand's width per step, so nothing goes through a wall.
+      if (v.lengthSq() > 0.01) v.setLength(0.1);
+      px.copy(x); x.add(v); x.y += G * dt * dt;
+      const res = this.world.pushOut(x, r, T.push);
+      if (res.count) {
+        const n = T.n.copy(res.normals[0]), into = -v.dot(n) / dt;
+        x.add(T.push);
+        // Meat: hardly any bounce, a lot of friction.
+        const slide = T.b.copy(v).addScaledVector(n, -v.dot(n)).multiplyScalar(0.9);
+        px.copy(x).sub(slide).addScaledVector(n, -Math.max(0, into - 1) * 0.16 * dt);
+        p.roll *= 0.93;
+        if (into > 1.6 && p.hits < 5) { p.hits++; this.onSlap(T.c.copy(x).addScaledVector(n, -r), n, slide, res.boxes[0], into, r); }
+      }
+      speed += v.lengthSq() / (dt * dt);
+    }
+    const d = T.a.subVectors(p.b, p.a), l = d.length() || 1e-5;
+    d.multiplyScalar(((l - p.len) / l) * 0.5);
+    p.a.add(d); p.b.sub(d);
+    p.calm = speed < 0.02 ? p.calm + dt : 0;
+    if (p.calm > 0.6) { p.still = true; const size = p.def.ra > 0.09 ? 0.75 + R() * 0.45 : p.name === 'heart' ? 0.2 : 0.38 + R() * 0.2; this.blood.pool(p.a, size, 9); }
+  }
+
+  _pose(p, dt) {
+    const T = this.tmp, q = p.obj.quaternion, dir = T.a.subVectors(p.b, p.a).normalize(), was = T.b.copy(p.axis).applyQuaternion(q);
+    q.premultiply(T.q.setFromUnitVectors(was, dir));
+    if (Math.abs(p.roll) > 0.05) q.premultiply(T.q.setFromAxisAngle(dir, p.roll * dt));
+    q.normalize();
+    p.obj.position.copy(p.a).sub(T.b.copy(p.def.a).applyQuaternion(q));
+  }
+
+  // Torn ends gush, then drip.
+  _bleed(p, age, dt, body) {
+    if (age > 7) return;
+    const rate = (age < 1.2 ? 26 : age < 3 ? 7 : 1.5) * (p.def.ra > 0.09 ? 1.4 : 0.7);
+    for (const w of p.def.wounds) if (R() < rate * dt / p.def.wounds.length) {
+      const at = p.world(w, V()), v = p.a.clone().sub(p.pa).multiplyScalar(0.35 / Math.max(dt, 0.004)), pump = age < 3 ? 1 + 0.8 * Math.sin(age * 12) : 0.3;
+      v.add(at.clone().sub(p.obj.position).normalize().multiplyScalar(pump)).add(V((R() - 0.5) * 0.9, R() * 0.6, (R() - 0.5) * 0.9));
+      this.blood.drop(at, v, 0.008 + R() ** 2 * 0.018, R() < 0.55 ? 0.08 + R() * 0.16 : 0, R() < 0.16 ? 2 : 0);
+    }
+  }
+}

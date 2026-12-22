@@ -1,19 +1,20 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0756.7c20';
-import { World } from './world.js?v=261222.0756.7c20';
-import { Player } from './player.js?v=261222.0756.7c20';
-import { Avatar } from './avatar.js?v=261222.0756.7c20';
-import { DesktopSim } from './desktop.js?v=261222.0756.7c20';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.0756.7c20';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.0756.7c20';
-import { Voice } from './voice.js?v=261222.0756.7c20';
-import { Computer } from './computer.js?v=261222.0756.7c20';
-import { HollowPurple } from './purple.js?v=261222.0756.7c20';
-import { Domain } from './domain.js?v=261222.0756.7c20';
-import { Gore } from './gore.js?v=261222.0756.7c20';
-import { tickFx } from './orbfx.js?v=261222.0756.7c20';
-import { XRInput } from './xrinput.js?v=261222.0756.7c20';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.0756.7c20';
+import { CONFIG } from './config.js?v=261222.0819.6377';
+import { World } from './world.js?v=261222.0819.6377';
+import { Player } from './player.js?v=261222.0819.6377';
+import { Avatar } from './avatar.js?v=261222.0819.6377';
+import { DesktopSim } from './desktop.js?v=261222.0819.6377';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.0819.6377';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.0819.6377';
+import { Voice } from './voice.js?v=261222.0819.6377';
+import { Computer } from './computer.js?v=261222.0819.6377';
+import { HollowPurple } from './purple.js?v=261222.0819.6377';
+import { Domain } from './domain.js?v=261222.0819.6377';
+import { Gore } from './gore.js?v=261222.0819.6377';
+import { Herd, Spawner } from './npc.js?v=261222.0819.6377';
+import { tickFx } from './orbfx.js?v=261222.0819.6377';
+import { XRInput } from './xrinput.js?v=261222.0819.6377';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.0819.6377';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -98,6 +99,7 @@ ui.name.addEventListener('change', () => store.set('name', ui.name.value.trim().
 ui.color.addEventListener('input', () => { avatar.setColor(ui.color.value); store.set('color', ui.color.value); });
 
 const remotes = new RemotePlayers(scene, world);
+remotes.locals.push({ me: true, state: player, avatar });
 let netText = 'Offline';
 const net = new Net({
   getState: () => ({ name: ui.name.value.trim().slice(0, 16) || 'Gorilla', color: ui.color.value, d: packPlayer(player) }),
@@ -105,6 +107,7 @@ const net = new Net({
   onLeave: (id) => remotes.remove(id),
   onStatus: (text) => { netText = text; },
 });
+const herd = new Herd(scene, world, remotes, net); // NPC gorillas
 // Voice chat (audio is created on the first click; see sfx.js).
 const voice = new Voice({ getAudio, getPlayers: () => remotes.players });
 net.onPeer = (peer) => voice.attachPeer(peer);
@@ -133,6 +136,7 @@ updateMicUi();
 
 function joinRoom() {
   remotes.clear();
+  herd.leave();
   net.join(ui.room.value);
   ui.room.value = net.room;
   store.set('room', net.room);
@@ -185,7 +189,7 @@ const computer = new Computer(scene, world, [0, -3], {
   },
 });
 // The button: a fresh body too.
-function respawn() { if (!player.frozen) { player.respawn(); gore.clean(); } }
+function respawn() { if (!player.frozen) { player.mend(); gore.clean(player); } }
 const desktop = new DesktopSim(renderer.domElement);
 
 // ---------- XR controllers ----------
@@ -197,13 +201,19 @@ const xrInput = new XRInput(renderer, rig, {
 }, settings);
 
 // ---------- Blue, Red and Hollow Purple (limited time) ----------
-const gore = new Gore(scene, world, player, avatar, remotes);
+const gore = new Gore(scene, renderer, world, remotes, { purpleWay: (at) => purple.purpleWay(at) });
 const purple = new HollowPurple(scene, world, player, avatar, remotes, {
-  hurt: (heavy, dir) => gore.hit(heavy, dir),
+  hurt: (who, hit) => {
+    who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
+    gore.hit(who, hit);
+    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) tornT = CONFIG.gore.dead; }
+  },
   send: (k, o, v) => net.sendShot(k, o, v),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 });
 purple.enabled = store.get('powers', '0') === '1'; // off until you switch it on
+let tornT = 0; // seconds until you're back in one piece
+const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
 const domain = new Domain(scene, player, remotes, purple, {
   send: (k, o, v) => net.sendShot(k, o, v),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
@@ -266,6 +276,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'KeyC') avatar.debug.visible = !avatar.debug.visible;
   if (e.code === 'KeyR') respawn();
+  if (e.code === 'KeyN' && !e.repeat) { if (e.shiftKey) herd.clear(); else herd.add(); }
 });
 
 // ---------- HUD ----------
@@ -291,15 +302,19 @@ renderer.setAnimationLoop((time, frame) => {
   }
 
   domain.update(dt, renderer.xr.isPresenting ? xrInput.domainHeld : desktop.keys.has('KeyG'));
+  if (player.torn && (tornT -= dt) <= 0) respawn();
   player.update(dt, input);
+  herd.update(dt);
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
   avatar.update(player, !firstPerson, dt);
   remotes.update(dt);
   tickFx(renderer);
   purple.update(dt, { desktop: !renderer.xr.isPresenting });
+  const eye = ear.copy(input.head).applyMatrix4(rig.matrixWorld);
+  gore.update(dt, firstPerson ? eye : null);
+  spawner.update(dt, player);
   // You hear from where you really look, also while your body is frozen.
-  gore.update(dt);
-  voice.update(ear.copy(input.head).applyMatrix4(rig.matrixWorld), earQuat.copy(input.headQuat).premultiply(rig.quaternion));
+  voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion));
   computer.update(dt, player);
 
   // Keep the shadow area centred on the player.
@@ -340,4 +355,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, domain, gore, avatar, xrInput, camera, renderer };
+window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };

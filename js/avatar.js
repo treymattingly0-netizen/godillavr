@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Wounds, wrapUvs } from './gore.js?v=261222.0756.7c20';
-import { SURFACES } from './world.js?v=261222.0756.7c20';
-import { CONFIG } from './config.js?v=261222.0756.7c20';
+import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.0819.6377';
+import { SURFACES } from './world.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0819.6377';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -236,7 +236,8 @@ const UPPER_GEO = arm(0.056, 0.074, 0.056), FORE_GEO = arm(0.056, 0.074, 0.05);
 const TORSO = [[-0.21, 0.108, 0.1], [-0.19, 0.122, 0.112], [-0.03, 0.172, 0.158], [0.03, 0.172, 0.158], [0.16, 0.138, 0.128], [0.195, 0.115, 0.105]];
 const HEAD = [[-0.125, 0.074, 0.076], [-0.115, 0.082, 0.085], [-0.03, 0.11, 0.112], [0.045, 0.11, 0.112], [0.112, 0.086, 0.09], [0.125, 0.07, 0.074]];
 
-let SHELLS = null; // body shapes with UVs for wounds, made once
+// For what's under the fur (wounds.js, ragdoll.js)
+export const SHAPES = { barrel, frontPatch, TORSO, HEAD, UPPER_GEO, FORE_GEO, BODY, FUR_TEX, FACE_TEX, CHEST_TEX };
 
 // The Godilla: a blocky low-poly gorilla (the owner's own model design): barrel body, floating
 // head, thick two-part arms and chunky jointed hands. It is driven by the physics
@@ -289,6 +290,7 @@ export class Avatar {
     this._curl = [[0, 0, 0], [0, 0, 0]];
     this.wounds = null; // made when first hurt
     this._hurt = 0;
+    this._bloody = [0, 0];
 
     // Debug: wireframe of the actual collision spheres (your own avatar only).
     this.debug = null;
@@ -320,21 +322,36 @@ export class Avatar {
 
   setColor(hex) {
     this.fur.color.set(hex);
+    for (const s of this._open ?? []) if (s.whole === this.fur) s.open.color.set(hex);
   }
 
   // 0 fine - 3 torn open (see gore.js)
   setWounds(level) {
     if (level === this._hurt) return;
     this._hurt = level;
-    SHELLS ??= { torso: shared(wrapUvs(barrel(TORSO))), head: shared(wrapUvs(barrel(HEAD))), upper: shared(wrapUvs(UPPER_GEO.clone().rotateX(-Math.PI / 2)).rotateX(Math.PI / 2)), fore: shared(wrapUvs(FORE_GEO.clone().rotateX(-Math.PI / 2)).rotateX(Math.PI / 2)) };
-    this.wounds ??= new Wounds([
-      [this.torso, SHELLS.torso, 'wound', [1.03, 1.012, 1.045]], [this.head, SHELLS.head, 'stains', [1.02, 1.01, 1.04]],
-      ...this.arms.flatMap((a) => [[a.upper, SHELLS.upper, 'stains', [1.03, 1.03, 1]], [a.fore, SHELLS.fore, 'stains', [1.03, 1.03, 1]]]),
-    ]);
+    if (!this.wounds) {
+      const pieces = [[this.torso, 'torso', TORSO], [this.head, 'head', HEAD]].map(([group, which, rings]) => [[...group.children], which, rings]);
+      this.wounds = new Wounds(SHAPES, this);
+      // The fur, chest and face, once whole and once with a hole in them.
+      this._open = pieces.flatMap(([meshes, which, rings]) => meshes.map((mesh) => {
+        if (!mesh.geometry.attributes.uv1) mesh.geometry.setAttribute('uv1', wrapUvs(mesh.geometry, rings[0][0], rings.at(-1)[0]));
+        return { mesh, whole: mesh.material, open: openMaterial(mesh.material, which) };
+      }));
+    }
     this.wounds.set(level);
-    // Red, wet hands
-    for (const m of this.handMats) { m.color.setHex(0x55504d).lerp(BLOOD, [0, 0.35, 0.65, 0.85][level]); m.roughness = level ? 0.35 : 0.75; }
+    for (const s of this._open) s.mesh.material = level > 2 ? s.open : s.whole;
   }
+
+  // k: 0 clean - 1 red and wet
+  setBloodyHand(i, k) {
+    if (k === this._bloody[i]) return;
+    this._bloody[i] = k;
+    this.handMats[i].color.setHex(0x55504d).lerp(BLOOD, k);
+    this.handMats[i].roughness = 0.75 - 0.45 * Math.min(1, k * 2);
+  }
+
+  // In pieces: ragdoll.js shows those, so there's nothing here.
+  setTorn(on) { this.root.visible = !on; }
 
   setName(name) {
     if (name === this._name) return;
@@ -382,13 +399,14 @@ export class Avatar {
 
   dispose() {
     this.wounds?.dispose();
+    for (const s of this._open ?? []) { s.open.dispose(); s.whole.dispose(); }
     this.scene.remove(this.root);
     if (this.debug) this.scene.remove(this.debug);
     this._freeTags();
     this.root.traverse((o) => {
       if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
       if (o.isSkinnedMesh) o.skeleton.dispose();
-      o.material?.dispose(); // (the fur textures are shared, and stay)
+      if (!o.material?.userData.shared) o.material?.dispose(); // (the fur textures are shared, and stay)
     });
   }
 

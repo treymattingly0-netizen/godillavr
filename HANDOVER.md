@@ -62,7 +62,12 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/xrinput.js` | Headset and controllers: poses, finger curls, turning, buttons, haptics. |
 | `js/purple.js` | Blue, Red and Hollow Purple: charging, merging, firing and what they do. Settings are in `CONFIG.purple`. Every player simulates the same flight and applies only its effect on themselves; the host checks shots and limits their rate. |
 | `js/domain.js` | Infinite Void: the hold, the freeze and the sky inside. Sent as shot kind 3. |
-| `js/gore.js` | Blood, flesh, bones, wounds and handprints when Red or Purple hits someone. Looks only: nobody dies and movement never depends on it. Hits and wounds travel in pose flag bits 8-12. `CONFIG.gore.on = false` removes it all. |
+| `js/gore.js` | Decides what to show when Red or Purple hits a gorilla (you, others, NPCs). Hits, wounds and "torn apart" travel in pose flag bits 8-13. `CONFIG.gore.on = false` removes it all (Purple then throws people instead). |
+| `js/flesh.js` | What's inside a gorilla, all built in code: bones, skull, ribs, organs, muscle, torn edges, loose chunks, and the shared wet material. |
+| `js/wounds.js` | Hurt but alive: blood on the fur, then gashes, then a real hole in the chest and head with ribs, skull and a beating heart behind it. |
+| `js/ragdoll.js` | Torn apart: eight pieces that tumble, and the gut and sinew that stretch and snap between them. At most two bodies at once. |
+| `js/blood.js` | Drops, threads, mist, splats, runs and pools. Two draw calls; the graphics chip works out the flights. |
+| `js/npc.js` | NPC gorillas and the machine that spawns them. Each NPC is a real `Player` whose brain only swings its hands. The host runs them and sends them out (`t:'g'`); the next host takes them over. |
 | `js/orbfx.js` | How the orbs, trails and explosions look (shaders). |
 | `js/sfx.js` | The shared AudioContext and the game sounds. |
 | `js/desktop.js` | Desktop (non-VR) controls. |
@@ -99,14 +104,15 @@ You need Node and Python 3. Playwright with Chromium must be installed. Claude c
 bash tests/run-all.sh
 ```
 
-This checks the version stamp, and runs `npm install` in `tests/` the first time. It takes about 2 minutes and exits with an error if anything fails. To run only some tests: `bash tests/run-all.sh comptest nettest`. GitHub also runs it on every push (`.github/workflows/test.yml`). It starts a static server on 127.0.0.1:8123 and a local PeerJS server on 127.0.0.1:9000, then runs:
+This checks the version stamp, and runs `npm install` in `tests/` the first time. It takes about 5 minutes and exits with an error if anything fails. To run only some tests: `bash tests/run-all.sh comptest nettest`. GitHub also runs it on every push (`.github/workflows/test.yml`). It starts a static server on 127.0.0.1:8123 and a local PeerJS server on 127.0.0.1:9000, then runs:
 
 | Test | Checks | Result |
 |---|---|---|
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
 | `domaintest.js` | Infinite Void: hold time, freezing, cooldown, end date; surfaces light the fingers | 16/16 |
-| `purpletest.js` | The powers: Blue pulls, Red blasts, Purple throws, cooldown, end date; gore and healing | 18/18 |
+| `purpletest.js` | The powers: Blue pulls, Red blasts and wounds, Purple tears apart, cooldown, end date; gore, healing, coming back | 21/21 |
+| `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, host leaving | 19/19 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 19/19 |
 | `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers with controllers | 22/22 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
@@ -132,8 +138,9 @@ Test notes:
 - **Avatar:** the owner's own block model (they sent a picture): faceted barrel body, floating head, thick two-part arms, blocky jointed hands, with the fur, face and chest textures painted on. It's built in code from `barrel()` in `avatar.js`. No spikes. Don't copy Gorilla Tag's actual art or assets.
 - **Removed features:** the ender pearl and the portal gun were added and later removed at the owner's request. Don't bring them back.
 - **Room cap:** 10 players.
-- **Blue, Red and Hollow Purple are limited-time powers.** They end by themselves at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring them back, set a later date. Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple throws whoever it touches. None of them affect the shooter. Grip charges, trigger fires, the right trigger alone fires Purple. Orbs sit on the tip of the index finger; Purple sticks to the right one while the right grip is held. Using them is switched on per player (OPT 4 on the SETTINGS page) and is off by default; players with it off can still be hit.
-- **Gore:** the owner asked for very realistic gore. It heals over time (`CONFIG.gore`), and respawning with B/Y or R cleans you up.
+- **Blue, Red and Hollow Purple are limited-time powers.** They end by themselves at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring them back, set a later date. Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple tears apart whoever it touches. None of them affect the shooter. Grip charges, trigger fires, the right trigger alone fires Purple. Orbs sit on the tip of the index finger; Purple sticks to the right one while the right grip is held. Using them is switched on per player (OPT 4 on the SETTINGS page) and is off by default; players with it off can still be hit.
+- **Gore:** the owner asked for very realistic gore, then for ten times more of it. Wounds heal over time (`CONFIG.gore`), and respawning with B/Y or R cleans you up. Hollow Purple tears people apart: their body is gone for 3.5 seconds (they can still look around), then they're back whole at the start.
+- **NPC gorillas:** the owner asked for a spawner for NPCs that move like regular gorillas, so they use the players' own hand physics, not an animation. At most 6 (`CONFIG.npc.max`). They're never counted, listed or called as players. `remotes.locals` is every gorilla this device moves and so decides hits for; `remotes.others()` is everyone else's.
 - **Infinite Void (domain expansion):** hold A + right grip for 5 seconds. Everyone within 9 m except the caster is frozen for 8 seconds. Same switch and end date as the other powers. Frozen players can always still look around: never lock the headset view. A knock they take while frozen lands when they thaw.
 
 ## Known weaknesses and ideas

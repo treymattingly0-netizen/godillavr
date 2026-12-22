@@ -1,4 +1,4 @@
-// Blue pulls, Red blasts, Hollow Purple throws whoever it hits. Everyone sees them, and they only
+// Blue pulls, Red blasts, Hollow Purple tears apart whoever it hits. Everyone sees them, and they only
 // work until their end date.
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
@@ -34,19 +34,16 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('others see the orb charging', await until(A, () => [...window.__game.remotes.players.values()].some((r) => r.state.orbFlags & 64)));
   await until(B, () => window.__game.purple.merged === 1);
   await A.screenshot({ path: __dirname + '/out/purple_charge.png' });
-  const z0 = await A.evaluate(() => window.__game.player.headPos.z);
   await press(B, false);
-  check('it hits the player in front', await until(A, () => window.__knocks === 1));
-  const gore = (p, name) => p.evaluate((name) => { const g = window.__game, a = name ? [...g.remotes.players.values()].find((r) => r.avatar._name === name).avatar : g.avatar; return [a._hurt, a.wounds?.shells.every((s) => s.visible) ?? false, g.gore.splats.next, g.gore.kinds.reduce((n, k) => n + k.lumps.filter((l) => l.alive).length, 0)]; }, name);
-  await A.waitForTimeout(2500);
-  const mine = await gore(A), seen = await gore(C, 'Ann'), clean = await gore(C);
-  check('the player hit is badly wounded, with blood and lumps everywhere', mine[0] === 3 && mine[1] && mine[2] > 20 && mine[3] > 10, mine.join());
-  check('everyone else sees it too, and only on them', seen[0] === 3 && seen[1] && seen[2] > 20 && seen[3] > 10 && clean[0] === 0, seen.join());
+  check('it tears the player in front apart', await until(A, () => { const g = window.__game; return g.player.torn && !g.avatar.root.visible && g.gore.torn.bodies.length === 1 && g.gore.torn.bodies[0].pieces.length === 8; }));
+  check('everyone else sees them fall to pieces', await until(C, () => { const g = window.__game, a = [...g.remotes.players.values()].find((r) => r.avatar._name === 'Ann'); return !a.avatar.root.visible && g.gore.torn.bodies.length === 1 && g.avatar.root.visible; }));
+  await C.evaluate(() => { const g = window.__game; g.rig.position.set(22, 0, 17.5); g.desktop.yaw = 0.7; });
+  await A.waitForTimeout(500);
   await A.screenshot({ path: __dirname + '/out/gore.png' });
-  await A.evaluate(() => { window.__game.gore.healT = 0; });
-  check('wounds heal step by step', await until(A, () => window.__game.avatar._hurt === 2) && await until(C, () => [...window.__game.remotes.players.values()].some((r) => r.avatar._hurt === 2)));
-  const [top, z1] = await A.evaluate(() => [window.__top, window.__game.player.headPos.z]);
-  check('and sends them flying', top > 1 && z0 - z1 > 3, `up ${top.toFixed(1)} m, back ${(z0 - z1).toFixed(1)} m`);
+  check('blood and lumps are everywhere', (await Promise.all([A, C].map((p) => p.evaluate(() => { const g = window.__game.gore; return g.blood.splats.next > 20 && g.kinds.reduce((n, k) => n + k.lumps.filter((l) => l.alive).length, 0) > 30; })))).every(Boolean));
+  check('a torn player can look around but not move, charge or be hit again', await A.evaluate(() => { const g = window.__game, z = g.rig.position.z; g.player.knock(g.player.velocity.clone().set(5, 5, 5)); g.player.turn(1); g.desktop.pitch = -0.2; return g.player.velocity.length() === 0 && g.rig.position.z === z && g.purple._targets({ owner: null }).length === 0; }));
+  check('then they are back in one piece at the start', await until(A, () => { const g = window.__game; return !g.player.torn && g.avatar.root.visible && g.avatar._hurt === 0 && Math.hypot(g.player.torsoPos.x, g.player.torsoPos.z) < 4; }));
+  check('for everyone', await until(C, () => { const a = [...window.__game.remotes.players.values()].find((r) => r.avatar._name === 'Ann'); return a.avatar.root.visible && a.avatar._hurt === 0 && Math.hypot(a.state.torsoPos.x, a.state.torsoPos.z) < 4; }));
   check('everyone sees the shot (relayed by the host)', await C.evaluate(() => window.__seen === 1) && await A.evaluate(() => window.__seen === 1));
   check('the shooter and bystanders are not hit', await B.evaluate(() => window.__knocks === 0 && window.__seen === 0) && await C.evaluate(() => window.__knocks === 0));
   await press(B, true); await B.waitForTimeout(800);
@@ -66,9 +63,9 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await place(A, 24, 10); await place(C, 60, 60); await place(B, 20, 20); await A.waitForTimeout(1500);
   const b0 = await pos(B), a0 = await pos(A);
   const fired = await shoot(B, 'KeyZ', 0);
-  const blue = await A.waitForFunction(() => { const s = window.__game.purple.shots.find((s) => s.kind === 0); return s && s.stopped && window.__game.player.torsoPos.distanceTo(s.orb.group.position) < 0.9; }, null, { timeout: 15000 }).then(() => true, () => false);
+  const blue = await A.waitForFunction(() => { const s = window.__game.purple.shots.find((s) => s.kind === 0); if (!s || !s.stopped) return false; const near = window.__game.player.torsoPos.distanceTo(s.orb.group.position) < 0.9; if (!near) s.stopped = performance.now(); return near; /* (slow frames: game time lags behind the clock, so hold the shot) */ }, null, { timeout: 15000 }).then(() => true, () => false);
   const a9 = await pos(A), stop = await A.evaluate(() => { const s = window.__game.purple.shots[0]; return s ? [s.orb.group.position.x, s.orb.group.position.z] : [20, 11]; });
-  check('Blue drags a nearby player into it', fired && blue && Math.hypot(a0[0] - stop[0], a0[1] - stop[1]) > 3 && Math.hypot(a9[0] - stop[0], a9[1] - stop[1]) < 1.2, `from ${a0.map((v) => v.toFixed(1))} to ${(await pos(A)).map((v) => v.toFixed(1))}`);
+  check('Blue drags a nearby player into it', fired && blue && Math.hypot(a0[0] - stop[0], a0[1] - stop[1]) > 3 && Math.hypot(a9[0] - stop[0], a9[1] - stop[1]) < 1.2, `from ${a0.map((v) => v.toFixed(1))} to ${(await pos(A)).map((v) => v.toFixed(1))} charged ${fired} caught ${blue}`);
   check('Blue ends and lets go', await until(A, () => !window.__game.purple.shots.length && window.__game.player.knockT <= 0));
   // Red: hits Ann directly, and the blast also catches Cal beside her.
   await A.evaluate(() => { window.__knocks = 0; }); await C.evaluate(() => { window.__knocks = 0; });
@@ -79,6 +76,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await A.waitForTimeout(2500);
   const a2 = await pos(A), c2 = await pos(C);
   check('away from the explosion', a1[1] - a2[1] > 2 && c2[0] - c1[0] > 1.5, `Ann back ${(a1[1] - a2[1]).toFixed(1)} m, Cal sideways ${(c2[0] - c1[0]).toFixed(1)} m`);
+  const hurt = (p, name) => p.evaluate((name) => { const g = window.__game, a = name ? [...g.remotes.players.values()].find((r) => r.avatar._name === name).avatar : g.avatar; return [a._hurt, a.wounds.shells.every((x) => x.visible), a.wounds.inside.every((x) => x.visible), a._open.every((o) => o.mesh.material === o.open)]; }, name);
+  const mine = await hurt(A), seen = await hurt(C, 'Ann');
+  check('a direct hit by Red leaves an open chest, for everyone', mine.join() === '3,true,true,true' && seen.join() === mine.join(), `${mine} / ${seen}`);
+  await A.evaluate(() => { window.__game.player.gore.healT = 0; });
+  check('wounds heal step by step', await until(A, () => window.__game.avatar._hurt === 2 && !window.__game.avatar.wounds.inside[0].visible) && await until(C, () => [...window.__game.remotes.players.values()].some((r) => r.avatar._hurt === 2)));
   const b1 = await pos(B);
   check('the shooter stays put', Math.hypot(b1[0] - b0[0], b1[1] - b0[1]) < 0.5);
   // ... and on a block (the grey wall at z -10)

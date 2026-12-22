@@ -17,8 +17,10 @@
 //   either way       { t:'p', k, o:[x,y,z], v:[x,y,z], id? }   someone fired (k: 0 blue, 1 red, 2 purple,
 //                    3 domain expansion);
 //                    the host passes it on and fills in who
+//   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
+//   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.0756.7c20';
+import { CONFIG } from './config.js?v=261222.0819.6377';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -63,6 +65,7 @@ function validShot(m, from) {
     && (!from || Math.hypot(m.o[0] - from[0], m.o[1] - from[1], m.o[2] - from[2]) < 6);
 }
 
+const validNpcs = (s) => Array.isArray(s) && s.length <= CONFIG.npc.max * 2 && s.every((m) => m && typeof m.i === 'string' && m.i.length < 20 && Number.isFinite(m.q) && validPose(m.d));
 const validUid = (u) => typeof u === 'string' && /^[a-z0-9]{1,16}$/.test(u);
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const congested = (conn) => (conn.dataChannel?.bufferedAmount ?? 0) > MAX_BACKLOG;
@@ -183,6 +186,13 @@ export class Net {
           this.onShot?.(msg.k, msg.o, msg.v, conn.peer);
           return;
         }
+        if (msg && msg.t === 'n') {
+          const p = this._players.get(conn.peer), now = performance.now();
+          if (now - (p.lastNpc ?? -1e9) < 350) return;
+          p.lastNpc = now;
+          this.onNpc?.(msg.a === 1);
+          return;
+        }
         if (!msg || typeof msg !== 'object' || msg.t !== 's') return;
         this.lastHeard.set(conn.peer, performance.now());
         const p = this._players.get(conn.peer);
@@ -256,6 +266,7 @@ export class Net {
         if (msg.t === 'full') { this._roomFull(msg.max); return; }
         if (msg.t === 's' || msg.t === 'w') this._lastInRoom = this._lastHostMsg;
         if (msg.t === 'p') { if (validShot(msg)) this.onShot?.(msg.k, msg.o, msg.v, typeof msg.id === 'string' ? msg.id : null); return; }
+        if (msg.t === 'g') { if (validNpcs(msg.s)) this.onNpcs?.(msg.s); return; }
         if (msg.t === 'w') this._receiveWorld(msg);
         else if (msg.t === 's' && typeof msg.id === 'string') this._receiveState(msg);
         else if (msg.t === 'bye') { this._status('Host left, reconnecting…'); this._retry(100 + Math.random() * 900); }
@@ -385,6 +396,10 @@ export class Net {
     }
     this._relay(msg);
   }
+
+  // NPCs: ask the host for one more (1) or none (0); as the host, tell everyone where they are.
+  sendNpc(a) { if (this.hostConn?.open) this.hostConn.send({ t: 'n', a }); }
+  sendNpcs(s) { for (const c of this.clients.values()) if (c.open && !congested(c)) c.send({ t: 'g', s }); }
 
   // Tell everyone we fired. (onShot(kind, origin, dir, peerId) is called when someone else does.)
   sendShot(k, o, v) {

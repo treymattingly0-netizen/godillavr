@@ -37,8 +37,9 @@ const TOUCH = {
   // Clank
   metal: (o, s, p) => { [320, 873, 1467, 2210].forEach((f, i) => tone(o, 'sine', f * p, f * p, 0.3 - i * 0.05, (0.4 / (i + 1)) * s, 0.002)); air(o, 'bandpass', 2500, 1500, 0.03, 0.5 * s, 0.002); },
 };
-export function touchSound(surface, strength) {
-  if (ctx) TOUCH[surface](dry, 0.2 + 0.8 * strength, 0.92 + Math.random() * 0.16);
+// pos: only for someone else's hands.
+export function touchSound(surface, strength, pos = null) {
+  if (ctx) TOUCH[surface](pos ? placed(pos) : dry, 0.2 + 0.8 * strength, 0.92 + Math.random() * 0.16);
 }
 
 // ---------- Orb sounds ----------
@@ -133,13 +134,22 @@ export function orbSound(what, kind, pos) {
   if (ctx) SOUNDS[what][kind](placed(pos));
 }
 
-// Wet sounds (js/gore.js). what: 'hit' | 'burst' | 'slap'
+// Wet sounds (js/gore.js). what: 'hit' | 'burst' | 'rip' | 'slap' | 'thud'
 const GORE = {
   hit: (o) => { squelch(o, 5, 0.6); tone(o, 'sine', 130, 45, 0.18, 0.9); air(o, 'lowpass', 2200, 200, 0.22, 0.9); },
   burst: (o) => {
     tone(o, 'sine', 105, 30, 0.35, 1); air(o, 'lowpass', 3500, 150, 0.45, 1); squelch(o, 14, 0.8);
     for (let i = 0; i < 5; i++) { const t = 0.02 + Math.random() * 0.16; air(o, 'bandpass', 2600, 1100, 0.025, 0.9, 0.001, 3, t); tone(o, 'square', 420, 160, 0.03, 0.25, 0.001, t); } // bones
   },
+  // Torn apart: cloth-like tearing, a row of cracking bones, a deep thump and a long wet spill
+  rip: (o) => {
+    tone(o, 'sine', 90, 24, 0.7, 1); air(o, 'lowpass', 5000, 120, 0.7, 1);
+    for (let i = 0; i < 26; i++) air(o, 'bandpass', 900 + Math.random() * 2600, 700, 0.03 + Math.random() * 0.04, 0.5, 0.002, 1.6, i * 0.017 + Math.random() * 0.012);
+    for (let i = 0; i < 11; i++) { const t = 0.03 + Math.random() * 0.4; air(o, 'bandpass', 2800, 1000, 0.025, 1, 0.001, 3, t); tone(o, 'square', 460 - i * 18, 140, 0.035, 0.28, 0.001, t); }
+    squelch(o, 26, 0.75);
+    for (let i = 0; i < 12; i++) air(o, 'bandpass', 700 + Math.random() * 1500, 500, 0.05, 0.25, 0.004, 5, 0.6 + Math.random() * 1.3); // pattering down
+  },
+  thud: (o) => { tone(o, 'sine', 95, 38, 0.2, 0.9, 0.003); squelch(o, 4, 0.6); air(o, 'lowpass', 1100, 160, 0.16, 0.8, 0.002); },
   slap: (o) => { squelch(o, 2, 0.4); air(o, 'lowpass', 1400, 250, 0.08, 0.6, 0.002); },
 };
 // Bubbling: short resonant sweeps at random moments.
@@ -148,6 +158,16 @@ function squelch(o, n, vol) {
 }
 export function goreSound(what, pos) {
   if (ctx) GORE[what](placed(pos));
+}
+
+// NPC voices: 'hoot' (hello) or 'scream' (hurt). Every call sounds a little different.
+export function apeSound(what, pos) {
+  if (!ctx) return;
+  const o = placed(pos), p = 0.85 + Math.random() * 0.35;
+  if (what === 'hoot') for (let i = 0; i < 3; i++) { const f = (190 + i * 28) * p; tone(o, 'triangle', f * 0.8, f * 1.25, 0.17, 0.4, 0.05, i * 0.2); air(o, 'bandpass', 420 * p, 640 * p, 0.17, 0.35, 0.05, 4, i * 0.2); } else {
+    tone(o, 'sawtooth', 520 * p, 880 * p, 0.2, 0.2, 0.03); tone(o, 'sawtooth', 880 * p, 330 * p, 0.45, 0.22, 0.02, 0.17);
+    air(o, 'bandpass', 1500 * p, 900 * p, 0.6, 0.6, 0.04, 3);
+  }
 }
 
 // The steady sound of an orb. level(0-1, position) every frame; 0 stops it.

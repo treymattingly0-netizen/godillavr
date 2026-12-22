@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.0756.7c20', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.0819.6377', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -53,5 +53,14 @@ export const CONFIG = {
     on: true,   // false removes all of it
     stay: 45,   // seconds until blood and lumps are gone
     heal: 12,   // seconds for a player to heal by one step (there are three)
+    dead: 3.5,  // seconds until someone torn apart is back in one piece
+  },
+
+  // NPC gorillas and the machine that makes them (js/npc.js).
+  npc: {
+    max: 6,             // most at once
+    range: 11,          // they wander about this far from the middle
+    gone: 4,            // seconds a torn one is remembered (its remains stay for gore.stay)
+    machine: [3.4, -2.6], // x, z
   },
 };
