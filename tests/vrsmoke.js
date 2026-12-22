@@ -119,6 +119,20 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('Malevolent Shrine needs grip + X and grip + A', one === 0 && two && await until(() => __game.domain.spheres[0]?.kind === 6 && __game.domain.spheres[0].radius > 9.9), `${one} ${two}`);
   await p.waitForTimeout(700); await p.screenshot({ path: S + 'out/vr_shrine.png' });
   await a(0); await p.evaluate(() => __xr.controllers.left.updateButtonValue('x-button', 0)); await set('squeeze', 0, 0);
+  // One Hit Kill: grip + trigger is a fist; hold it, then punch forward.
+  await p.evaluate(() => { const g = __game; g.computer.api.setFighter('onehit'); for (const s of g.domain.spheres) s.start -= 60000; });
+  await until(() => __game.domain.spheres.length === 0);
+  await hands(0.3, -0.15); await set('squeeze', 0, 1); await p.waitForTimeout(500);
+  const half = await p.evaluate(() => __game.hero.time[1]);
+  await set('trigger', 0, 1);
+  const fist = await until(() => __game.hero.time[1] > 0.2);
+  await p.evaluate(() => { __game.hero.time[1] = 15; window.__punch = null; const h = __game.hero, l = h._land.bind(h); h._land = (s, o, d, w) => { window.__punch = [s, d.dot(d.clone().set(0, 0, -1).applyQuaternion(__game.player.headQuat))]; l(s, o, d, w); }; });
+  await until(() => __game.hero.stage[1] === 3); await p.waitForTimeout(500);
+  await p.evaluate(() => new Promise((done) => { const c = __xr.controllers.right, t0 = performance.now(); const go = () => { const t = Math.min(1, (performance.now() - t0) / 160); c.position.set(0.3 - 0.1 * t, 1.1 + 0.1 * t, -0.15 - 0.65 * t); t < 1 ? setTimeout(go, 8) : done(); }; go(); }));
+  const punched = await until(() => window.__punch);
+  check('grip + trigger charges a fist, and punching lets it go', half === 0 && fist && punched && await p.evaluate(() => window.__punch[0] === 3 && window.__punch[1] > 0.8), JSON.stringify(await p.evaluate(() => window.__punch)));
+  await p.waitForTimeout(500); await p.screenshot({ path: S + 'out/vr_punch.png' });
+  await set('trigger', 0, 0); await set('squeeze', 0, 0);
 
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});

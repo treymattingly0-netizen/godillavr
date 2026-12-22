@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0907.1650';
-import { goreSound } from './sfx.js?v=261222.0907.1650';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.0907.1650';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.0907.1650';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.0907.1650';
-import { TornBodies } from './ragdoll.js?v=261222.0907.1650';
-import { Atoms } from './atoms.js?v=261222.0907.1650';
-import { SHAPES } from './avatar.js?v=261222.0907.1650';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
+import { goreSound } from './sfx.js?v=261222.0938.eba6';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.0938.eba6';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.0938.eba6';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.0938.eba6';
+import { TornBodies } from './ragdoll.js?v=261222.0938.eba6';
+import { Atoms } from './atoms.js?v=261222.0938.eba6';
+import { SHAPES } from './avatar.js?v=261222.0938.eba6';
 
 // What happens when someone is hit: Red wounds them, Purple tears them apart. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -63,14 +63,23 @@ export class Gore {
   _of(state) { return state.gore ??= { hits: 0, heavy: false, wounds: 0, torn: false, healT: 0 }; }
 
   // Something hit a gorilla this device moves. who: see `locals` in remote.js.
-  hit(who, { heavy = false, torn = false, atoms = false, dir = null }) {
+  // wounds: how many steps (of three) it adds
+  hit(who, { heavy = false, torn = false, atoms = false, wounds = 1, dir = null }) {
     if (!G.on) return;
     const g = this._of(who.state);
     if (g.torn) return;
     g.hits = (g.hits + 1) & 3; g.heavy = heavy; g.torn = torn;
-    g.wounds = atoms ? 1 : heavy || torn ? 3 : Math.min(3, g.wounds + 1);
+    g.wounds = atoms ? 1 : heavy || torn ? 3 : Math.min(3, g.wounds + wounds);
     g.healT = G.heal;
     if (atoms) this._atomise(who, dir); else if (torn) this._rip(who, dir); else this._wound(who, heavy, dir);
+  }
+
+  // The ground (or a block) here is gone: so are the marks on it, and loose lumps fall.
+  gone(where) {
+    this.blood.splats.forget(where);
+    this.blood.wetSpots = this.blood.wetSpots.filter((s) => !where(s.x, s.y, s.z));
+    for (const k of this.kinds) for (const o of k.lumps) o.still = false;
+    for (const b of this.torn.bodies) for (const p of b.pieces) { p.still = false; p.calm = 0; }
   }
 
   // A fresh body

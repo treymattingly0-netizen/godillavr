@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0907.1650';
-import { slashSound } from './sfx.js?v=261222.0907.1650';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.0907.1650';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
+import { slashSound } from './sfx.js?v=261222.0938.eba6';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.0938.eba6';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -30,12 +30,12 @@ export class King {
     this.domainHeld = false; this.domainCharge = 0; // set by js/domain.js
     this.auras = new Map(); // gorilla -> { storm, level }
     this.marks = new CutMarks(scene, world);
-    this._swing = [0, 1].map(() => ({ last: V(), v: V(), path: V(), peak: 0, ready: false, known: false }));
+    this._swing = [0, 1].map(() => ({ last: V(), v: V(), path: V(), peak: 0, ready: false, known: false, still: 0 }));
     this._held = [false, false]; this._spent = false; this._pulseT = 0; this._tilt = 1; this._markT = 0;
     this._look = V(); this._p = V(); this._q = V(); this._d = V();
   }
 
-  get on() { return this.powers.enabled && !this.powers.chosen; }
+  get on() { return this.powers.enabled && this.powers.fighter === 'king'; }
 
   // One of everything, for the graphics chip to prepare (see Gore.warmUp).
   samples() {
@@ -75,7 +75,10 @@ export class King {
       if (s.known) s.v.subVectors(local, s.last).divideScalar(Math.max(dt, 1e-3));
       s.last.copy(local); s.known = true;
       const speed = s.v.length();
-      if (speed < K.slash.slow) { s.ready = true; s.path.set(0, 0, 0); s.peak = 0; continue; } // the swing is over: ready for another
+      // Over once it's slow for a moment. (One frame isn't enough: a late tracking update looks like a stop.)
+      s.still = speed < K.slash.slow ? s.still + dt : 0;
+      if (s.still > 0 && s.still < 0.03) continue;
+      if (s.still) { s.ready = true; s.path.set(0, 0, 0); s.peak = 0; continue; } // the swing is over: ready for another
       s.path.addScaledVector(s.v, dt); s.peak = Math.max(s.peak, speed);
       if (!s.ready || !held[i] || hands[i].touching || this.domainHeld || this.charge > 0 || this.cooldown[i] > 0) continue;
       if (s.peak < K.slash.fast || s.path.length() < K.slash.swing) continue;
@@ -186,7 +189,7 @@ export class King {
       if (t > B.time + 0.3) { b.view.dispose(); this.barrages.splice(i, 1); continue; }
       b.view.show(b.centre, half, Math.min(1, t * 8, (B.time + 0.3 - t) / 0.3), b.yaw);
       if (t > B.time) continue;
-      const dt = Math.min(0.1, t - (b.t ?? 0)); b.t = t;
+      const dt = Math.min(0.4, t - (b.t ?? 0)); b.t = t;
       for (const who of this.remotes.targets(b.owner)) {
         const d = this._d.subVectors(who.state.torsoPos, b.centre).applyAxisAngle(UP, -b.yaw);
         if (Math.abs(d.x) > half.x + 0.15 || Math.abs(d.y) > half.y + 0.15 || Math.abs(d.z) > half.z + 0.15) continue;

@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.0907.1650', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.0938.eba6', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -56,6 +56,18 @@ export const CONFIG = {
     barrage: { together: 0.28, hold: 0.6, size: [3.4, 2.6, 5], time: 2.5, every: 0.13, atoms: 1, cooldown: 8 }, // atoms: seconds inside until nothing is left
     // Malevolent Shrine: seconds to hold, size in metres, seconds to open / to last / to recharge / between cuts
     domain: { hold: 5, radius: 10, behind: 5.4, grow: 1.4, time: 10, cooldown: 40, every: 0.3 },
+  },
+
+  // The third fighter, One Hit Kill (js/hero.js): one punch, stronger the longer the fist is closed. No end date.
+  hero: {
+    stages: [5, 10, 15], // seconds until the fist burns / glows red / has wind around it
+    // A punch has to be this `fast` (m/s) and this long (`swing`, metres), and drop below `slow` before the next. between: seconds between two fists
+    punch: { fast: 3.2, slow: 1.4, swing: 0.24, between: 0.3 },
+    // fist: how far a punch reaches straight ahead, wide: how close to that line counts; wounds: steps of three; push / up: how hard it throws (m/s)
+    fire: { fist: 1.5, wide: 0.45, wounds: 2, push: 10, up: 5 },
+    red: { fist: 2, wide: 0.5, wounds: 3, push: 16, up: 7.5, reach: 10, cone: 0.88 },              // cone: cosine of half its angle
+    wind: { fist: 2.8, wide: 0.7, wounds: 3, push: 22, up: 10, reach: 8, crater: 4.2, depth: 1.25, ahead: 3.4 }, // ahead: where the crater is
+    ruin: { stay: 24, close: 5, most: 40 }, // seconds until the ground starts closing / takes to close; most holes at once
   },
 
   // Blood and gore when someone is hit by Red or Purple (js/gore.js).

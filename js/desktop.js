@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0907.1650';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
 //   W/A/S/D  run with alternating hand strokes
 //   Space    slam both hands down to jump
-//   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available); as King of Capuchins Z / X slash, F is the barrage
+//   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available); as King of Capuchins Z / X slash, F is the barrage; as One Hit Kill Z / X are your fists
 //   G        hold for the domain expansion
 //   Q / E    press left / right hand into the ground and hold
 export class DesktopSim {
@@ -21,6 +21,7 @@ export class DesktopSim {
     this.hands = [new THREE.Vector3(), new THREE.Vector3()];
     this._goal = new THREE.Vector3();
     this._started = false;
+    this.fists = false; // close the whole hand (One Hit Kill)
     this.curls = [[0, 0, 0], [0, 0, 0]];
 
     addEventListener('keydown', (e) => {
@@ -82,6 +83,7 @@ export class DesktopSim {
       if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = g - 0.15;
       if (slamY !== null) y = slamY;
       this.curls[i][1] = k.has('KeyF') || k.has(i ? 'KeyX' : 'KeyZ') ? 1 : 0;
+      this.curls[i][0] = this.fists ? this.curls[i][1] : 0;
       this.curls[i][2] = i === 1 && k.has('KeyG') ? 1 : 0;
       if (k.has('KeyF')) { x = side * 0.09; y = -0.2; z = -0.45; }
 

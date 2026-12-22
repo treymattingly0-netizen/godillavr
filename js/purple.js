@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0907.1650';
-import { orbSound, OrbHum } from './sfx.js?v=261222.0907.1650';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0907.1650';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
+import { orbSound, OrbHum } from './sfx.js?v=261222.0938.eba6';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0938.eba6';
 
-// The first fighter, Strongest Gorilla of Today. (The other one is in js/king.js.)
+// The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // Limited-time powers (they switch themselves off at CONFIG.purple.until):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
 //   Red (right hand)    explodes on the first thing it meets and blasts everyone away
@@ -29,8 +29,8 @@ export class HollowPurple {
     this.avatar = avatar;
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
     this.until = Date.parse(CONFIG.purple.until);
-    this.enabled = false;  // powers switched on by the player? (for both fighters)
-    this.chosen = true;    // is this the player's fighter?
+    this.enabled = false;  // powers switched on by the player? (for every fighter)
+    this.fighter = 'strongest'; // the player's fighter: this one, 'king' (king.js) or 'onehit' (hero.js)
     this.charge = [0, 0];
     this.domainHeld = false; // set by js/domain.js: the right grip is being used for that
     this.voidCharge = 0;   // set by js/domain.js: its orb is drawn here with the others
@@ -47,6 +47,7 @@ export class HollowPurple {
 
   get active() { return Date.now() < this.until; }
 
+  get chosen() { return this.fighter === 'strongest'; }
   // Can this player use these powers now?
   get on() { return this.enabled && this.chosen && this.active; }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0907.1650';
-import { mix, step } from './flesh.js?v=261222.0907.1650';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
+import { mix, step } from './flesh.js?v=261222.0938.eba6';
 
 // Blood: drops, threads and mist in the air (one draw call), and everything it leaves on surfaces
 // (one more). The graphics chip works out the flights; the processor only works out, once per
@@ -196,6 +196,13 @@ export class Quads {
     for (const name in values) { const at = this.attrs[name]; at.array.set(values[name], this.next * at.itemSize); }
     this.next = (this.next + 1) % this.count; this.fresh++;
     this.lastUntil = Math.max(this.lastUntil, until);
+  }
+
+  // Take away those that are at a place `gone(x, y, z)` says no longer exists. (`a` is place + birth.)
+  forget(gone) {
+    const a = this.attrs.a.array;
+    for (let i = 0; i < a.length; i += 4) if (a[i + 3] > -1e5 && gone(a[i], a[i + 1], a[i + 2])) a[i + 3] = -1e6;
+    this.fresh = this.count;
   }
 
   // Send only what's new to the graphics chip.

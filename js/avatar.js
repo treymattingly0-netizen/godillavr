@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.0907.1650';
-import { SURFACES } from './world.js?v=261222.0907.1650';
-import { CONFIG } from './config.js?v=261222.0907.1650';
+import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.0938.eba6';
+import { SURFACES } from './world.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -429,6 +429,14 @@ export class Avatar {
     mesh.position.copy(from);
     mesh.scale.set(1, 1, Math.max(0.01, from.distanceTo(to)));
     mesh.lookAt(to);
+  }
+
+  // A charged fist (see hero.js). heat: on fire, red: glowing red (0-1 each)
+  setFist(i, heat, red) {
+    if (!heat && !red && !this._fist?.[i]) return;
+    (this._fist ??= [false, false])[i] = heat + red > 0;
+    const c = this.handMats[i].color.setHex(0x55504d).lerp(BLOOD, this._bloody[i]);
+    c.r += 0.9 * heat + 2.6 * red; c.g = c.g * (1 - red) + 0.22 * heat + 0.03 * red; c.b *= 1 - red;
   }
 
   // The end of the index finger, or a point `beyond` metres past it.

@@ -189,6 +189,28 @@ export function slashSound(what, pos) {
   if (ctx) SLASH[what](placed(pos));
 }
 
+// One Hit Kill (js/hero.js)
+const FIST = {
+  ready1: (o) => { air(o, 'lowpass', 300, 2200, 0.5, 0.8, 0.12); air(o, 'bandpass', 900, 400, 0.9, 0.5, 0.2, 0.8, 0.1); for (let i = 0; i < 7; i++) air(o, 'highpass', 3000, 2000, 0.03, 0.3, 0.002, 1, 0.15 + Math.random() * 0.7); }, // it catches fire
+  ready2: (o) => { tone(o, 'sine', 60, 120, 0.9, 0.8, 0.3); tone(o, 'sawtooth', 120, 240, 0.8, 0.12, 0.3); air(o, 'highpass', 5000, 1500, 0.5, 0.3, 0.02, 1, 0.3); },
+  ready3: (o) => { air(o, 'bandpass', 250, 1500, 1.6, 0.9, 0.7, 2.5); air(o, 'bandpass', 500, 2600, 1.9, 0.5, 0.8, 4, 0.1); tone(o, 'sine', 42, 84, 1.4, 1, 0.5); },
+  punch1: (o) => { tone(o, 'sine', 170, 42, 0.35, 1, 0.002); air(o, 'lowpass', 3500, 200, 0.6, 1, 0.004); air(o, 'bandpass', 1200, 350, 0.9, 0.5, 0.05, 0.8, 0.05); },
+  punch2: (o) => {
+    air(o, 'highpass', 6000, 900, 0.12, 1, 0.002); tone(o, 'sine', 130, 26, 1.2, 1, 0.003); air(o, 'lowpass', 6000, 110, 1.4, 1, 0.004);
+    for (let i = 0; i < 16; i++) { const t = 0.08 + i * 0.035 + Math.random() * 0.03; air(o, 'lowpass', 900 + Math.random() * 900, 180, 0.12, 0.7, 0.002, 2, t); } // the ground tearing open, further and further away
+  },
+  // A blink of silence, then everything breaks, and it rains stones
+  punch3: (o) => {
+    air(o, 'bandpass', 300, 6000, 0.09, 0.6, 0.08, 3);
+    tone(o, 'sine', 110, 18, 3, 1, 0.003, 0.08); tone(o, 'square', 60, 20, 0.9, 0.5, 0.003, 0.08); tone(o, 'sine', 48, 24, 4, 0.9, 0.05, 0.1);
+    air(o, 'lowpass', 12000, 70, 3.2, 1, 0.003, 0.7, 0.08); air(o, 'highpass', 4000, 1500, 0.3, 0.9, 0.002, 1, 0.08);
+    for (let i = 0; i < 34; i++) air(o, 'lowpass', 500 + Math.random() * 1600, 150, 0.1 + Math.random() * 0.1, 0.25 + Math.random() * 0.5, 0.002, 2, 0.15 + Math.random() ** 0.8 * 2.6);
+  },
+};
+export function fistSound(what, pos) {
+  if (ctx) FIST[what](placed(pos));
+}
+
 // NPC voices: 'hoot' (hello) or 'scream' (hurt). Every call sounds a little different.
 export function apeSound(what, pos) {
   if (!ctx) return;

@@ -40,7 +40,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Color: OPT 1, 2 and 3 pick the R, G or B channel.
   - Name.
   - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute, OPT 4 powers on/off.
-  - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, with how to use each.
+  - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, with how to use each.
   - The status bar shows the room, connection status, players (n/10) and the build version.
 - **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
@@ -66,6 +66,9 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/slashfx.js` | How cuts look: the flying slash, the storm of slashes (one draw call), marks in the ground and walls. |
 | `js/shrine.js` | How Malevolent Shrine looks: the giant toothed head, bones, blood lake and red sky. |
 | `js/atoms.js` | Someone cut to atoms: their body as thousands of drifting grains. |
+| `js/hero.js` | The third fighter, One Hit Kill: charging fists, recognising a punch, what each stage does (shot kind 7, `r` = stage). Settings in `CONFIG.hero`. |
+| `js/fistfx.js` | How it looks: fire, dust, sparks and wind (one draw call), the wind around a fist, shock waves. |
+| `js/ruin.js` | Destruction: real holes in the ground (`world.pits`), shattering blocks, flying rocks, slabs, and everything growing back. |
 | `js/domain.js` | Both domains: the hold, who is frozen (Infinite Void, shot kind 3) or cut (Malevolent Shrine, kind 6), and the sky inside the void. |
 | `js/gore.js` | Decides what to show when Red or Purple hits a gorilla (you, others, NPCs). Hits, wounds and "torn apart" travel in pose flag bits 8-13. `CONFIG.gore.on = false` removes it all (Purple then throws people instead). |
 | `js/flesh.js` | What's inside a gorilla, all built in code: bones, skull, ribs, organs, muscle, torn edges, loose chunks, and the shared wet material. |
@@ -117,10 +120,11 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
 | `domaintest.js` | Infinite Void: hold time, freezing, cooldown, end date; surfaces light the fingers | 16/16 |
 | `kingtest.js` | King of Capuchins: swings, slash, barrage to atoms, Malevolent Shrine, cooldowns, remembered choice | 24/24 |
+| `herotest.js` | One Hit Kill: three stages, punches, wounds and knockback, cone split, crater, blocks, ground closing, host limits | 18/18 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts and wounds, Purple tears apart, cooldown, end date; gore, healing, coming back | 21/21 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, host leaving | 19/19 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of both fighters with controllers | 24/24 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of all fighters with controllers | 25/25 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -149,6 +153,7 @@ Test notes:
 - **NPC gorillas:** the owner asked for a spawner for NPCs that move like regular gorillas, so they use the players' own hand physics, not an animation. At most 6 (`CONFIG.npc.max`). They're never counted, listed or called as players. `remotes.locals` is every gorilla this device moves and so decides hits for; `remotes.others()` is everyone else's.
 - **Fighters:** picked on the FIGHTER page (saved per player, default Strongest Gorilla of Today = Blue/Red/Purple/Infinite Void). The OPT 4 powers switch covers both and is off by default. King of Capuchins has no end date; only the first fighter's powers are limited-time.
 - **King of Capuchins:** grip + swing = slash (one wound; a fourth takes them apart). Both grips, hands together 0.6 s = a box of slashes for 2.5 s; one second inside turns you to atoms. Both grips + X + A for 5 s = Malevolent Shrine: 10 s, 10 m, everyone but the caster is cut every 0.3 s but never killed; they can run out.
+- **One Hit Kill:** the owner's idea: one punch in three stages, by how long the fist (grip + trigger) is held. 5 s fire: two wounds and a knock. 10 s glowing red: splits the ground in a cone. 15 s wind: kills whoever it hits, a 4 m crater, blocks shatter. No end date. Holes are real for hands and bodies: `World.distanceTo` cuts them out of the ground box, and `js/player.js` is unchanged. They close after about 30 s, and are never dug under the computer or the gorilla machine. Someone who joins while there's a hole doesn't see it.
 - **Infinite Void (domain expansion):** hold A + right grip for 5 seconds. Everyone within 9 m except the caster is frozen for 8 seconds. Same switch and end date as the other powers. Frozen players can always still look around: never lock the headset view. A knock they take while frozen lands when they thaw.
 
 ## Known weaknesses and ideas

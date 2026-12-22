@@ -96,7 +96,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('until it ends', await until(A, () => window.__game.domain.spheres.length === 0) && await A.evaluate(async () => { const n = window.__hits; await new Promise((r) => setTimeout(r, 1000)); return window.__hits === n; }));
   check('there is a cooldown', await B.evaluate(() => window.__game.domain.cooldown > 0));
   await B.reload(); await until(B, () => window.__game?.purple);
-  check('the choice is remembered', await B.evaluate(() => !window.__game.purple.chosen && window.__game.king.on));
+  check('the choice is remembered', await B.evaluate(() => window.__game.purple.fighter === 'king' && window.__game.king.on));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();

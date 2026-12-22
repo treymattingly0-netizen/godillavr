@@ -13,11 +13,13 @@ export class World {
     this._prev = new THREE.Vector3(); this._cur = new THREE.Vector3(); this._mid = new THREE.Vector3();
     this._res = { count: 0, normals: Array.from({ length: 16 }, () => new THREE.Vector3()), boxes: new Array(16) };
     this.nearest = null;
+    this.ground = null; // the box you run on ...
+    this.pits = [];     // ... and holes in it: { x, z, h, R }, each a ball cut out of it (see ruin.js)
   }
 
   // slip: how much a hand slides on this surface (0-1, like Gorilla Tag's Surface.slipPercentage).
   // Leave it null for normal surfaces; set it to make ice.
-  addBox(center, size, material, { receiveShadow = true, castShadow = true, slip = null, surface = 'wood' } = {}) {
+  addBox(center, size, material, { receiveShadow = true, castShadow = true, slip = null, surface = 'wood', breakable = false } = {}) {
     const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
     const mesh = new THREE.Mesh(geo, material);
     mesh.position.set(center[0], center[1], center[2]);
@@ -29,7 +31,7 @@ export class World {
       new THREE.Vector3(center[0] + size[0] / 2, center[1] + size[1] / 2, center[2] + size[2] / 2),
     );
     box.slip = slip;
-    box.surface = surface;
+    box.surface = surface; box.mesh = mesh; box.breakable = breakable;
     this.boxes.push(box);
     return mesh;
   }
@@ -58,13 +60,24 @@ export class World {
     return -best;
   }
 
+  // The same, but for the ground with its holes.
+  distanceTo(p, box, outNormal) {
+    let d = World.boxDistance(p, box, outNormal);
+    if (box !== this.ground) return d;
+    for (const c of this.pits) {
+      const dx = c.x - p.x, dy = c.h - p.y, dz = c.z - p.z, l = Math.sqrt(dx * dx + dy * dy + dz * dz), e = c.R - l;
+      if (e > d) { d = e; if (outNormal) outNormal.set(dx, dy, dz).divideScalar(l || 1); }
+    }
+    return d;
+  }
+
   // Signed distance to the nearest surface in the world.
   // Also remembers the nearest box in this.nearest.
   signedDistance(p, outNormal) {
     let best = Infinity;
     const n = this._tmp;
     for (const box of this.boxes) {
-      const d = World.boxDistance(p, box, n);
+      const d = this.distanceTo(p, box, n);
       if (d < best) {
         best = d;
         this.nearest = box;
@@ -87,7 +100,7 @@ export class World {
     for (let iter = 0; iter < 4; iter++) {
       let moved = false;
       for (const box of this.boxes) {
-        const d = World.boxDistance(pos, box, n);
+        const d = this.distanceTo(pos, box, n);
         if (d < r) {
           pos.addScaledVector(n, r - d + 1e-5);
           if (res.count < res.normals.length) { res.boxes[res.count] = box; res.normals[res.count++].copy(n); }

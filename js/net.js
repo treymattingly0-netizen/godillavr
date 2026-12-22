@@ -15,12 +15,13 @@
 //                    change and once a second. (Clients that don't send p:2 get one 's' per player.)
 //   host -> client   { t:'leave', id }, { t:'full', max };   either way: { t:'bye' }
 //   either way       { t:'p', k, o:[x,y,z], v:[x,y,z], id? }   someone fired (k: 0 blue, 1 red, 2 purple,
-//                    3 domain expansion, 4 slash (r: its tilt), 5 barrage, 6 shrine);
+//                    3 domain expansion, 4 slash (r: its tilt), 5 barrage, 6 shrine,
+//                    7 punch (r: its stage, 1-3));
 //                    the host passes it on and fills in who
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.0907.1650';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -59,6 +60,19 @@ export function validPose(d) {
 // Shortest time between shots of each kind, with some slack for bad timing.
 const SHOT_GAP = [...['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purple[k]), ...['slash', 'barrage', 'domain'].map((k) => CONFIG.king[k])].map((c) => c.cooldown * 750);
 SHOT_GAP[4] /= 2.2; // (one from each hand)
+SHOT_GAP[7] = CONFIG.hero.punch.between * 500; // punches also have to be paid for, see punchOk
+
+// A punch takes 5, 10 or 15 seconds of holding a fist, and people have two: everyone saves up two
+// seconds per second (and a bit), and a punch uses up what it took.
+function punchOk(p, stage, now) {
+  const T = CONFIG.hero.stages, cost = T[stage - 1], full = T[2] * 2;
+  if (!cost) return false;
+  const had = Math.min(full, (p.fist ?? full) + ((now - (p.fistAt ?? now)) / 1000) * 2.4);
+  p.fistAt = now; p.fist = had;
+  if (had < cost) return false;
+  p.fist -= cost;
+  return true;
+}
 // A shot: where from and which way. `from` is the shooter's pose: it has to start near them.
 function validShot(m, from) {
   const vec = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
@@ -182,6 +196,7 @@ export class Net {
           const p = this._players.get(conn.peer), now = performance.now();
           // No faster than the game itself allows (with some slack for bad timing).
           if (!p.state || !validShot(msg, p.state.d) || now - ((p.lastShot ??= SHOT_GAP.map(() => -1e9))[msg.k]) < SHOT_GAP[msg.k]) return;
+          if (msg.k === 7 && !punchOk(p, msg.r, now)) return;
           p.lastShot[msg.k] = now;
           this._shoot(msg.k, msg.o, msg.v, conn.peer, msg.r);
           this.onShot?.(msg.k, msg.o, msg.v, conn.peer, msg.r);

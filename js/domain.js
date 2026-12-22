@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0907.1650';
-import { SHRINE } from './king.js?v=261222.0907.1650';
-import { ShrineView } from './shrine.js?v=261222.0907.1650';
-import { orbSound, slashSound } from './sfx.js?v=261222.0907.1650';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0907.1650';
+import { CONFIG } from './config.js?v=261222.0938.eba6';
+import { SHRINE } from './king.js?v=261222.0938.eba6';
+import { ShrineView } from './shrine.js?v=261222.0938.eba6';
+import { orbSound, slashSound } from './sfx.js?v=261222.0938.eba6';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0938.eba6';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -171,7 +171,7 @@ export class Domain {
       for (let i = king ? 0 : 1; i < 2; i++) this.api.pulse(i, 0.1 + 0.8 * this.charge * this.charge, 60);
     }
     if (this.charge >= 1) this._cast();
-    P.voidCharge = king ? 0 : this.charge; K.domainCharge = king ? this.charge : 0; K.domainHeld = holding;
+    P.voidCharge = king ? 0 : this.charge; K.domainCharge = king ? this.charge : 0; K.domainHeld = holding && king;
     P.domainHeld = holding && P.merged === 0; // (also just after opening it, or Red would start charging)
     this._run();
   }
