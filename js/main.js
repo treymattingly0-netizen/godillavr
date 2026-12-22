@@ -1,20 +1,22 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
-import { World } from './world.js?v=261222.0819.6377';
-import { Player } from './player.js?v=261222.0819.6377';
-import { Avatar } from './avatar.js?v=261222.0819.6377';
-import { DesktopSim } from './desktop.js?v=261222.0819.6377';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.0819.6377';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.0819.6377';
-import { Voice } from './voice.js?v=261222.0819.6377';
-import { Computer } from './computer.js?v=261222.0819.6377';
-import { HollowPurple } from './purple.js?v=261222.0819.6377';
-import { Domain } from './domain.js?v=261222.0819.6377';
-import { Gore } from './gore.js?v=261222.0819.6377';
-import { Herd, Spawner } from './npc.js?v=261222.0819.6377';
-import { tickFx } from './orbfx.js?v=261222.0819.6377';
-import { XRInput } from './xrinput.js?v=261222.0819.6377';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
+import { World } from './world.js?v=261222.0907.1650';
+import { Player } from './player.js?v=261222.0907.1650';
+import { Avatar } from './avatar.js?v=261222.0907.1650';
+import { DesktopSim } from './desktop.js?v=261222.0907.1650';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.0907.1650';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.0907.1650';
+import { Voice } from './voice.js?v=261222.0907.1650';
+import { Computer } from './computer.js?v=261222.0907.1650';
+import { HollowPurple } from './purple.js?v=261222.0907.1650';
+import { King } from './king.js?v=261222.0907.1650';
+import { ShrineView } from './shrine.js?v=261222.0907.1650';
+import { Domain } from './domain.js?v=261222.0907.1650';
+import { Gore } from './gore.js?v=261222.0907.1650';
+import { Herd, Spawner } from './npc.js?v=261222.0907.1650';
+import { tickFx } from './orbfx.js?v=261222.0907.1650';
+import { XRInput } from './xrinput.js?v=261222.0907.1650';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.0907.1650';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -175,6 +177,7 @@ const computer = new Computer(scene, world, [0, -3], {
     turnMode: settings.turnMode,
     purpleDays: purple.daysLeft,
     powersOn: purple.enabled,
+    fighter: purple.chosen ? 'strongest' : 'king',
   }),
   joinRoom: (code) => { ui.room.value = code; joinRoom(); },
   setName: (name) => { ui.name.value = name; store.set('name', name); },
@@ -182,6 +185,7 @@ const computer = new Computer(scene, world, [0, -3], {
   setVoice: async (on) => { unlockAudio(); store.set('vc', on ? '1' : '0'); await voice.setEnabled(on); updateMicUi(); },
   toggleMic,
   setPowers: (on) => { purple.enabled = on; store.set('powers', on ? '1' : '0'); },
+  setFighter: (id) => { purple.chosen = id !== 'king'; store.set('fighter', id); },
   setTurnMode: (mode) => { settings.turnMode = mode; store.set('turn', mode); },
   onKey: (hand) => {
     keyClick();
@@ -201,24 +205,36 @@ const xrInput = new XRInput(renderer, rig, {
 }, settings);
 
 // ---------- Blue, Red and Hollow Purple (limited time) ----------
-const gore = new Gore(scene, renderer, world, remotes, { purpleWay: (at) => purple.purpleWay(at) });
-const purple = new HollowPurple(scene, world, player, avatar, remotes, {
+const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.purpleWay(at) ?? king.wayAt(at) });
+const powerApi = {
   hurt: (who, hit) => {
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
     if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) tornT = CONFIG.gore.dead; }
   },
-  send: (k, o, v) => net.sendShot(k, o, v),
+  send: (k, o, v, tilt) => net.sendShot(k, o, v, tilt),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
-});
+};
+const purple = new HollowPurple(scene, world, player, avatar, remotes, powerApi);
 purple.enabled = store.get('powers', '0') === '1'; // off until you switch it on
+purple.chosen = store.get('fighter', 'strongest') !== 'king';
+const king = new King(scene, world, player, remotes, purple, powerApi);
 let tornT = 0; // seconds until you're back in one piece
 const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
-const domain = new Domain(scene, player, remotes, purple, {
-  send: (k, o, v) => net.sendShot(k, o, v),
-  pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
-});
-net.onShot = (k, o, v, id) => (k === 3 ? domain.receive(o, v, id) : purple.receive(k, o, v, id));
+const domain = new Domain(scene, player, remotes, purple, king, powerApi);
+{ // Prepare how all of that looks now, so it doesn't stutter the first time (see Gore.warmUp).
+  const shrine = new ShrineView(scene, new THREE.Vector3(), new THREE.Vector3(0, 0, -1), avatar.fur.color);
+  shrine.storm.show(new THREE.Vector3(), new THREE.Vector3(), 0);
+  const all = [shrine.root, shrine.lake, shrine.dome, ...king.samples()];
+  for (const o of all) o.traverse((m) => { m.frustumCulled = false; });
+  gore.warmGroup.add(...all);
+  king.warm = 20;
+}
+net.onShot = (k, o, v, id, tilt) => {
+  if (k === 3 || k === 6) domain.receive(k, o, v, id);
+  else if (k > 3) king.receive(k, o, v, id, tilt);
+  else purple.receive(k, o, v, id);
+};
 document.getElementById('purple').hidden = !purple.active;
 
 // ---------- Sound + haptics on hand contact ----------
@@ -258,7 +274,7 @@ vrButton.addEventListener('click', async () => {
     });
     await renderer.xr.setSession(session);
     vrButton.textContent = 'Exit VR';
-    gore.warmUp();
+    gore.warmUp(); king.warm = 20;
     player.resetHands();
   } catch (e) {
     console.warn('Could not enter VR:', e);
@@ -301,7 +317,8 @@ renderer.setAnimationLoop((time, frame) => {
     camera.quaternion.copy(input.headQuat);
   }
 
-  domain.update(dt, renderer.xr.isPresenting ? xrInput.domainHeld : desktop.keys.has('KeyG'));
+  const [dl, dr] = xrInput.domainHands; // A + grip, and for the King X + grip too
+  domain.update(dt, renderer.xr.isPresenting ? dr && (purple.chosen || dl) : desktop.keys.has('KeyG'));
   if (player.torn && (tornT -= dt) <= 0) respawn();
   player.update(dt, input);
   herd.update(dt);
@@ -310,6 +327,7 @@ renderer.setAnimationLoop((time, frame) => {
   remotes.update(dt);
   tickFx(renderer);
   purple.update(dt, { desktop: !renderer.xr.isPresenting });
+  king.update(dt, input, { desktop: !renderer.xr.isPresenting });
   const eye = ear.copy(input.head).applyMatrix4(rig.matrixWorld);
   gore.update(dt, firstPerson ? eye : null);
   spawner.update(dt, player);
@@ -355,4 +373,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };
+window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };

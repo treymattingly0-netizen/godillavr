@@ -1,12 +1,17 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
-import { MAX_PLAYERS } from './net.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
+import { MAX_PLAYERS } from './net.js?v=261222.0907.1650';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
-// (Room, Color, Name, Settings); each page says which keys do what.
+// (Room, Color, Name, Settings, Fighter); each page says which keys do what.
 
-const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS'];
+const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER'];
+// The fighters: [id, name, color, how to use it]
+const FIGHTERS = [
+  ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip to charge, trigger to fire. Left BLUE, right RED', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
+  ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: hold a grip and swing that hand', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
+];
 const MAX_TEXT = 12;
 const TURN_MODES = ['snap', 'smooth', 'off'];
 
@@ -94,8 +99,8 @@ class KeyboardMesh {
 
 export class Computer {
   // origin: [x, z] of the keyboard center on the ground.
-  // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode, purpleDays, powersOn},
-  //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setPowers(on), setTurnMode(mode), onKey(handIndex) }
+  // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode, purpleDays, powersOn, fighter},
+  //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setPowers(on), setFighter(id), setTurnMode(mode), onKey(handIndex) }
   constructor(scene, world, origin, api) {
     this.api = api;
     this.page = 0;
@@ -232,10 +237,13 @@ export class Computer {
       const info = this.api.getInfo();
       if (label === 'OPT 1') this.api.setVoice(!info.voiceOn);
       else if (label === 'OPT 4') {
-        if (info.purpleDays) this.api.setPowers(!info.powersOn); else this.message = 'The powers event is over';
+        this.api.setPowers(!info.powersOn);
       } else if (label === 'OPT 3') {
         if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first (OPT 1)';
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
+    } else if (page === 'FIGHTER') {
+      const f = FIGHTERS[Number(label.slice(-1)) - 1];
+      if (label.startsWith('OPT') && f) this.api.setFighter(f[0]);
     }
   }
 
@@ -252,7 +260,7 @@ export class Computer {
 
     // Menu
     PAGES.forEach((p, i) => {
-      const y = 100 + i * 78;
+      const y = 88 + i * 77;
       const sel = i === this.page;
       g.fillStyle = sel ? '#ffd166' : '#1c2a3b';
       g.beginPath(); g.roundRect(24, y, 250, 62, 12); g.fill();
@@ -281,7 +289,7 @@ export class Computer {
       line('ENTER  join    DEL  erase', 350, 26, '#9fb3c8');
       if (info.purpleDays && !this.message) {
         line(`BLUE, RED + HOLLOW PURPLE: ${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left!`, 408, 28, '#c77dff', true);
-        line(info.powersOn ? 'Hold a grip to charge, press the trigger to fire. More in SETTINGS.' : 'Off for you: switch them on in SETTINGS with OPT 4', 446, 24, '#c77dff');
+        line(info.powersOn ? 'Pick your fighter and see the moves on the FIGHTER page' : 'Off for you: switch them on in SETTINGS with OPT 4', 446, 24, '#c77dff');
       }
     } else if (page === 'NAME') {
       line('YOUR NAME', 115, 34, '#ffd166', true);
@@ -312,12 +320,21 @@ export class Computer {
       line('Snap / smooth use the right stick', 268, 22, '#9fb3c8');
       opt(3, `Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 310);
       line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Clicking a thumbstick in also mutes / unmutes', 343, 22, '#9fb3c8');
-      opt(4, `Powers: ${!info.purpleDays ? 'EVENT OVER' : info.powersOn ? 'ON' : 'OFF'}`, 385);
-      line('Hold grip to charge, trigger to fire. Left BLUE, right RED.', 413, 21, '#c77dff');
-      if (!this.message) {
-        line('PURPLE: charge both, touch hands, then right trigger', 438, 21, '#c77dff');
-        line('INFINITE VOID: hold A + right grip for 5 seconds', 463, 21, '#8fd0ff');
-      }
+      opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
+      if (!this.message) line('Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
+    } else if (page === 'FIGHTER') {
+      line('CHOOSE YOUR FIGHTER', 108, 34, '#ffd166', true);
+      FIGHTERS.forEach(([id, name, color], i) => {
+        const y = 138 + i * 72, sel = info.fighter === id;
+        g.fillStyle = sel ? color : '#1c2a3b';
+        g.beginPath(); g.roundRect(x, y, W - x - 30, 60, 12); g.fill();
+        g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 30px system-ui, sans-serif';
+        g.fillText(`${sel ? '▶' : ' '} OPT ${i + 1}   ${name}`, x + 18, y + 32, W - x - 66);
+      });
+      const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
+      moves.forEach((m, i) => line(m, 308 + i * 34, 24, color));
+      if (over) line('This event is over: these powers no longer work', 422, 26, '#ff8a7a', true);
+      else line(info.powersOn ? 'Powers are ON' + (id === 'strongest' ? `   (${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left)` : '') : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

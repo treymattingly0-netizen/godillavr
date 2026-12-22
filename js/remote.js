@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261222.0819.6377';
-import { MAX_PLAYERS, validPose } from './net.js?v=261222.0819.6377';
+import { Avatar } from './avatar.js?v=261222.0907.1650';
+import { MAX_PLAYERS, validPose } from './net.js?v=261222.0907.1650';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -9,7 +9,7 @@ import { MAX_PLAYERS, validPose } from './net.js?v=261222.0819.6377';
 //      leftQuat(4), rightQuat(4),                                                // 17-24
 //      leftCurl(3), rightCurl(3)]                                                // 25-30
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching,
-// bits 4-7 orbs (see purple.js), bits 8-13 hits, wounds and torn apart (see gore.js)
+// bits 4-7 orbs (see purple.js), bit 14 slashes around the hands (see king.js), bits 8-13 hits, wounds and torn apart (see gore.js)
 // (Older 17-number packets are still accepted.)
 const LEN = 31;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -122,6 +122,12 @@ export class RemotePlayers {
 
   // Every gorilla some other device moves: players and NPCs.
   *others() { yield* this.players.values(); yield* this.npcs.values(); }
+
+  // Everyone on this device that `owner`'s attack can hurt: not the attacker, nor who is in pieces.
+  targets(owner) { return this.locals.filter((w) => !(w.me && owner === 'me') && !w.state.torn); }
+
+  // The player behind a connection, or null.
+  byPeer(peerId) { for (const r of this.players.values()) if (r.peerId === peerId) return r; return null; }
 
   // The host's list of all NPCs (the network layer has checked it).
   receiveNpcs(list) {

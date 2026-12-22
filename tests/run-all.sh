@@ -17,17 +17,19 @@ done
 
 mkdir -p out
 status=0
-# Each group runs at the same time; two groups keep the computer from being overloaded.
+# Each group runs at the same time; more at once would overload the computer. GitHub's machines are
+# slower, so there (CI is set) it's one test at a time.
 run() {
   local names=("$@") pids=() i
   SECONDS=0
-  for t in "${names[@]}"; do timeout 300 node "$t.js" > "out/$t.log" 2>&1 & pids+=($!); done
+  for t in "${names[@]}"; do timeout 420 node "$t.js" > "out/$t.log" 2>&1 & pids+=($!); done
   for i in "${!names[@]}"; do
     local ok=passed
     wait "${pids[$i]}" || { ok=FAILED; status=1; }
     echo "=== ${names[$i]}: $ok (${SECONDS}s) ==="; cat "out/${names[$i]}.log"
   done
 }
-if [ $# -gt 0 ]; then run "$@"; else run mpfull comptest domaintest; run nettest vrsmoke captest; run purpletest npctest; fi
+if [ $# -gt 0 ]; then run "$@"; elif [ -n "${CI:-}" ]; then for t in mpfull comptest domaintest nettest vrsmoke captest purpletest npctest kingtest; do run "$t"; done
+else run mpfull comptest domaintest; run nettest vrsmoke captest; run purpletest npctest; run kingtest; fi
 [ $status = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $status

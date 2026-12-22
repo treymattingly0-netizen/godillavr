@@ -1,0 +1,104 @@
+// King of Capuchins: swinging makes a slash, hands together fill a box with them until nothing is
+// left of whoever is inside, and Malevolent Shrine cuts everyone but its caster until it ends.
+const { chromium } = require('playwright');
+let pass = 0, fail = 0;
+const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (d ? '  — ' + d : '')); };
+(async () => {
+  require('fs').mkdirSync(__dirname + '/out', { recursive: true });
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  const errs = [];
+  const open = async (name, w, h) => {
+    const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
+    p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
+    p.on('console', (m) => { if (/shader|program/i.test(m.text()) && m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+    await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=king');
+    await p.fill('#name', name); await p.press('#name', 'Enter');
+    return p;
+  };
+  const until = (p, f, arg = null, ms = 60000) => p.waitForFunction(f, arg, { timeout: ms }).then(() => true, () => false);
+  const A = await open('Ann', 640, 400);
+  await until(A, () => window.__game.net.isHost);
+  const B = await open('Ben', 240, 150), C = await open('Cal', 240, 150);
+  for (const p of [A, B, C]) await until(p, () => window.__game.remotes.count === 2);
+  const place = (p, x, z, yaw = 0) => p.evaluate(([x, z, yaw]) => { const g = window.__game; g.rig.position.x = x; g.rig.position.z = z; g.desktop.yaw = yaw; g.desktop.pitch = 0; }, [x, z, yaw]);
+  const key = (p, k, on) => p.evaluate(([k, on]) => window.__game.desktop.keys[on ? 'add' : 'delete'](k), [k, on]);
+  const seesAnn = (p, f) => until(p, `(() => { const r = [...window.__game.remotes.players.values()].find((r) => r.avatar._name === 'Ann'); return (${f})(r, window.__game); })()`);
+  await A.addStyleTag({ content: '#panel,#vr{display:none}' });
+
+  // Choosing. Ben becomes the King; the event being over doesn't matter to him.
+  check('everyone starts as the Strongest Gorilla of Today, powers off', await B.evaluate(() => { const i = window.__game.computer.api.getInfo(); return i.fighter === 'strongest' && !i.powersOn && !window.__game.king.on; }));
+  await B.evaluate(() => { const g = window.__game; g.computer.api.setFighter('king'); g.purple.until = Date.now() - 1; g.desktop.keys.add('KeyF'); });
+  await B.waitForTimeout(1500);
+  check('with powers off the King can do nothing', await B.evaluate(() => { const g = window.__game; return g.king.charge === 0 && g.king.cooldown.join() === '0,0,0' && !g.player.orbFlags; }));
+  await key(B, 'KeyF', false); await B.waitForTimeout(500);
+  await B.evaluate(() => window.__game.computer.api.setPowers(true));
+
+  // The swing itself, played frame by frame: hands move from a to b (metres, in play space) in t seconds.
+  const swing = (o) => B.evaluate((o) => {
+    const g = window.__game, k = g.king, V = g.player.headPos.constructor, Q = g.player.headQuat.constructor, casts = [], cast = k._castSlash;
+    k._castSlash = (i, tilt) => { k.cooldown[i] = 0.3; casts.push([i, +tilt.toFixed(2)]); };
+    const real = g.player.hands, keep = k.cooldown; k.cooldown = [0, 0, 0];
+    g.player.hands = [0, 1].map((i) => ({ tracked: true, touching: !!o.touching, curl: [0, o.grip === false ? 0 : i === 1 || o.both ? 1 : 0, 0], pos: new V(i, 0, 0) }));
+    const input = { headQuat: new Q(), hands: [new V(-0.3, 1, -0.3), new V()] }, a = new V(...o.a), e = new V(...o.b), dt = 1 / 72;
+    const step = (t) => { input.hands[1].lerpVectors(a, e, t); k.cooldown = k.cooldown.map((c) => Math.max(0, c - dt)); k._gestures(dt, input, false); };
+    for (let i = 0; i < 10; i++) step(0);
+    for (let t = 0; t < 1; t += dt / o.t) step(t);
+    for (let i = 0; i < 40; i++) step(1);
+    k._castSlash = cast; g.player.hands = real; k.cooldown = keep; k._swing.forEach((s) => { s.known = false; });
+    return casts;
+  }, o);
+  const across = { a: [0.5, 1.2, -0.4], b: [-0.3, 1.2, -0.4], t: 0.2 }, down = { a: [0.2, 1.6, -0.4], b: [0.2, 0.9, -0.4], t: 0.18 };
+  const s1 = await swing(across), s2 = await swing(down);
+  check('a swing with the grip held makes one slash, tilted like the swing', s1.length === 1 && s1[0][0] === 1 && Math.abs(Math.sin(s1[0][1])) < 0.1 && s2.length === 1 && Math.abs(Math.sin(s2[0][1])) > 0.95, JSON.stringify([s1, s2]));
+  const none = [await swing({ ...across, grip: false }), await swing({ ...across, t: 0.9 }), await swing({ ...across, touching: true }), await swing({ a: [0.2, 1.1, -0.2], b: [0.2, 1.15, -0.8], t: 0.18 })];
+  check('but not without the grip, slowly, on the ground, or by punching', none.every((n) => n.length === 0), JSON.stringify(none));
+
+  // A slash hits Ann; Cal watches.
+  await place(A, 20, 15, Math.PI); await place(B, 20, 20); await place(C, 26, 17, 1.2); await A.waitForTimeout(1500);
+  await key(B, 'KeyZ', true); await B.waitForTimeout(500); await key(B, 'KeyZ', false);
+  check('a slash wounds whoever is in front, for everyone', await until(A, () => window.__game.player.gore?.wounds === 1) && await seesAnn(C, '(r) => r.avatar._hurt === 1'));
+  check('and leaves cuts in the ground or walls', await until(C, () => window.__game.king.marks.quads.next > 0));
+  check('nobody else, and it throws no orbs', await C.evaluate(() => !(window.__game.player.gore?.wounds > 0)) && await B.evaluate(() => { const g = window.__game; return !(g.player.gore?.wounds > 0) && g.purple.shots.length === 0 && g.purple.charge.join() === '0,0'; }));
+  await A.evaluate(() => { window.__game.player.gore.wounds = 3; window.__game.player.gore.healT = 0; window.__game.player.gore.healT = 1e6; });
+  await B.evaluate(() => { const g = window.__game; g.king.cooldown = [0, 0, 0]; g.king._castSlash(0, 0.4); });
+  check('someone badly wounded is cut to pieces', await until(A, () => window.__game.player.torn && window.__game.gore.torn.bodies.length === 1 && window.__game.gore.atoms.clouds.length === 0));
+  check('and comes back', await until(A, () => !window.__game.player.torn && window.__game.avatar.root.visible));
+
+  // Barrage
+  await place(A, 20, 16.5, Math.PI); await place(B, 20, 20); await A.waitForTimeout(1500);
+  await key(B, 'KeyF', true);
+  check('others see slashes around the hands', await until(C, () => [...window.__game.remotes.players.values()].some((r) => r.state.orbFlags & 16384)));
+  check('hands together fill the space in front with slashes', await until(B, () => window.__game.king.barrages.length === 1) && await until(C, () => window.__game.king.barrages.length === 1));
+  await C.evaluate(() => { window.__dust = 0; const a = window.__game.gore.atoms, s = a.scatter.bind(a); a.scatter = (...x) => { window.__dust++; s(...x); }; });
+  check('whoever stays inside is cut to atoms', await until(A, () => { const g = window.__game; return g.player.torn && g.gore.atoms.clouds.length === 1 && !g.avatar.root.visible; }));
+  check('everyone sees the dust, and no body parts', await until(C, () => window.__dust === 1 && window.__game.gore.torn.bodies.length <= 1));
+  await B.waitForTimeout(600);
+  check('one per grip', await until(B, () => window.__game.king.barrages.length === 0) && await B.evaluate(() => window.__game.king.charge === 0 && window.__game.king.cooldown[2] > 0));
+  await key(B, 'KeyF', false);
+  check('they come back whole', await until(A, () => { const g = window.__game; return !g.player.torn && g.avatar.root.visible && g.avatar._hurt === 0; }) && await seesAnn(C, '(r) => r.avatar.root.visible && r.avatar._hurt === 0'));
+  await B.evaluate(() => { for (let i = 0; i < 6; i++) window.__game.net.sendShot(5, [20, 0.8, 17], [0, 0, -1]); }); // cheating
+  await C.waitForTimeout(700);
+  check('the host blocks rapid fire', await C.evaluate(() => window.__game.king.barrages.length <= 1));
+  await until(A, () => !window.__game.king.barrages.length && !window.__game.player.torn);
+
+  // Malevolent Shrine
+  await place(A, 20, 14, Math.PI); await place(B, 20, 20); await place(C, 45, 20, Math.PI / 2); await A.waitForTimeout(1500);
+  await key(B, 'KeyG', true);
+  await until(B, () => window.__game.king.domainCharge > 0.1);
+  check('holding both hands charges the shrine, nothing on the finger', await B.evaluate(() => window.__game.purple.voidCharge === 0 && window.__game.domain.spheres.length === 0));
+  const shrine = (p) => until(p, () => window.__game.domain.spheres[0]?.kind === 6);
+  check('it opens for everyone', await shrine(B) && await shrine(A) && await shrine(C));
+  await key(B, 'KeyG', false);
+  await A.evaluate(() => { window.__hits = 0; const g = window.__game, h = g.gore.hit.bind(g.gore); g.gore.hit = (...a) => { window.__hits++; h(...a); }; });
+  check('everyone inside is cut over and over, without dying or freezing', await until(A, () => window.__hits >= 6 && !window.__game.player.torn && !window.__game.player.frozen && window.__game.player.gore.wounds === 3));
+  await A.screenshot({ path: __dirname + '/out/shrine.png' });
+  check('but not its caster, or anyone outside', await B.evaluate(() => !(window.__game.player.gore?.wounds > 0)) && await C.evaluate(() => !(window.__game.player.gore?.wounds > 0)));
+  check('until it ends', await until(A, () => window.__game.domain.spheres.length === 0) && await A.evaluate(async () => { const n = window.__hits; await new Promise((r) => setTimeout(r, 1000)); return window.__hits === n; }));
+  check('there is a cooldown', await B.evaluate(() => window.__game.domain.cooldown > 0));
+  await B.reload(); await until(B, () => window.__game?.purple);
+  check('the choice is remembered', await B.evaluate(() => !window.__game.purple.chosen && window.__game.king.on));
+  check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
+  console.log(`\n${pass} passed, ${fail} failed`);
+  await b.close();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -15,12 +15,12 @@
 //                    change and once a second. (Clients that don't send p:2 get one 's' per player.)
 //   host -> client   { t:'leave', id }, { t:'full', max };   either way: { t:'bye' }
 //   either way       { t:'p', k, o:[x,y,z], v:[x,y,z], id? }   someone fired (k: 0 blue, 1 red, 2 purple,
-//                    3 domain expansion);
+//                    3 domain expansion, 4 slash (r: its tilt), 5 barrage, 6 shrine);
 //                    the host passes it on and fills in who
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -57,11 +57,12 @@ export function validPose(d) {
 }
 
 // Shortest time between shots of each kind, with some slack for bad timing.
-const SHOT_GAP = ['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purple[k].cooldown * 750);
+const SHOT_GAP = [...['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purple[k]), ...['slash', 'barrage', 'domain'].map((k) => CONFIG.king[k])].map((c) => c.cooldown * 750);
+SHOT_GAP[4] /= 2.2; // (one from each hand)
 // A shot: where from and which way. `from` is the shooter's pose: it has to start near them.
 function validShot(m, from) {
   const vec = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
-  return (m.k === 0 || m.k === 1 || m.k === 2 || m.k === 3) && vec(m.o) && vec(m.v) && Math.abs(Math.hypot(...m.v) - 1) < 0.05 && m.o.every((x) => Math.abs(x) < 1000)
+  return Number.isInteger(m.k) && m.k >= 0 && m.k < SHOT_GAP.length && (m.r === undefined || Number.isFinite(m.r)) && vec(m.o) && vec(m.v) && Math.abs(Math.hypot(...m.v) - 1) < 0.05 && m.o.every((x) => Math.abs(x) < 1000)
     && (!from || Math.hypot(m.o[0] - from[0], m.o[1] - from[1], m.o[2] - from[2]) < 6);
 }
 
@@ -180,10 +181,10 @@ export class Net {
         if (msg && msg.t === 'p') {
           const p = this._players.get(conn.peer), now = performance.now();
           // No faster than the game itself allows (with some slack for bad timing).
-          if (!p.state || !validShot(msg, p.state.d) || now - ((p.lastShot ??= [-1e9, -1e9, -1e9, -1e9])[msg.k]) < SHOT_GAP[msg.k]) return;
+          if (!p.state || !validShot(msg, p.state.d) || now - ((p.lastShot ??= SHOT_GAP.map(() => -1e9))[msg.k]) < SHOT_GAP[msg.k]) return;
           p.lastShot[msg.k] = now;
-          this._shoot(msg.k, msg.o, msg.v, conn.peer);
-          this.onShot?.(msg.k, msg.o, msg.v, conn.peer);
+          this._shoot(msg.k, msg.o, msg.v, conn.peer, msg.r);
+          this.onShot?.(msg.k, msg.o, msg.v, conn.peer, msg.r);
           return;
         }
         if (msg && msg.t === 'n') {
@@ -265,7 +266,7 @@ export class Net {
         this._lastHostMsg = performance.now();
         if (msg.t === 'full') { this._roomFull(msg.max); return; }
         if (msg.t === 's' || msg.t === 'w') this._lastInRoom = this._lastHostMsg;
-        if (msg.t === 'p') { if (validShot(msg)) this.onShot?.(msg.k, msg.o, msg.v, typeof msg.id === 'string' ? msg.id : null); return; }
+        if (msg.t === 'p') { if (validShot(msg)) this.onShot?.(msg.k, msg.o, msg.v, typeof msg.id === 'string' ? msg.id : null, msg.r); return; }
         if (msg.t === 'g') { if (validNpcs(msg.s)) this.onNpcs?.(msg.s); return; }
         if (msg.t === 'w') this._receiveWorld(msg);
         else if (msg.t === 's' && typeof msg.id === 'string') this._receiveState(msg);
@@ -401,14 +402,14 @@ export class Net {
   sendNpc(a) { if (this.hostConn?.open) this.hostConn.send({ t: 'n', a }); }
   sendNpcs(s) { for (const c of this.clients.values()) if (c.open && !congested(c)) c.send({ t: 'g', s }); }
 
-  // Tell everyone we fired. (onShot(kind, origin, dir, peerId) is called when someone else does.)
-  sendShot(k, o, v) {
-    if (this.isHost) this._shoot(k, o, v, this.id);
-    else if (this.hostConn?.open) this.hostConn.send({ t: 'p', k, o, v });
+  // Tell everyone we fired. (onShot(kind, origin, dir, peerId, tilt) is called when someone else does.)
+  sendShot(k, o, v, r) {
+    if (this.isHost) this._shoot(k, o, v, this.id, r);
+    else if (this.hostConn?.open) this.hostConn.send({ t: 'p', k, o, v, r });
   }
 
-  _shoot(k, o, v, from) {
-    for (const [id, c] of this.clients) if (id !== from && c.open) c.send({ t: 'p', k, o, v, id: from });
+  _shoot(k, o, v, from, r) {
+    for (const [id, c] of this.clients) if (id !== from && c.open) c.send({ t: 'p', k, o, v, r, id: from });
   }
 
   // Host: send every client everyone else's latest state, all in one message.

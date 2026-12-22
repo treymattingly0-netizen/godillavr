@@ -103,6 +103,23 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await a(0); await set('squeeze', 0, 0);
   check('A still shows the colliders, but not after the domain', shown && await p.evaluate(() => !__game.avatar.debug.visible));
 
+  // King of Capuchins: swing a hand with its grip held; and his domain needs both hands.
+  await p.evaluate(() => { const g = __game; g.computer.api.setFighter('king'); for (const s of g.domain.spheres) s.start -= 60000; g.domain.cooldown = 0; });
+  await until(() => __game.domain.spheres.length === 0);
+  await hands(0.35, -0.35); await set('squeeze', 0, 1);
+  await p.evaluate(() => { window.__casts = []; const k = __game.king, c = k._castSlash.bind(k); k._castSlash = (i, t) => { window.__casts.push([i, t]); c(i, t); }; });
+  await p.evaluate(() => new Promise((done) => { const c = __xr.controllers.right, t0 = performance.now(); const go = () => { const t = Math.min(1, (performance.now() - t0) / 250); c.position.set(0.45 - 0.8 * t, 1.3 - 0.2 * t, -0.4); t < 1 ? setTimeout(go, 8) : done(); }; go(); }));
+  const cast = await until(() => window.__casts.length > 0);
+  check('swinging a hand with its grip held sends a slash', cast && await p.evaluate(() => window.__casts.length === 1 && window.__casts[0][0] === 1), JSON.stringify(await p.evaluate(() => window.__casts)));
+  await hands(0.35, -0.35); await a(1); await p.waitForTimeout(900);
+  const one = await p.evaluate(() => __game.domain.charge);
+  await set('squeeze', 1, 1); await p.evaluate(() => __xr.controllers.left.updateButtonValue('x-button', 1));
+  const two = await until(() => __game.king.domainCharge > 0.05);
+  await p.evaluate(() => { __game.domain.charge = Math.max(__game.domain.charge, 0.9); });
+  check('Malevolent Shrine needs grip + X and grip + A', one === 0 && two && await until(() => __game.domain.spheres[0]?.kind === 6 && __game.domain.spheres[0].radius > 9.9), `${one} ${two}`);
+  await p.waitForTimeout(700); await p.screenshot({ path: S + 'out/vr_shrine.png' });
+  await a(0); await p.evaluate(() => __xr.controllers.left.updateButtonValue('x-button', 0)); await set('squeeze', 0, 0);
+
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});
   await p.waitForTimeout(500);

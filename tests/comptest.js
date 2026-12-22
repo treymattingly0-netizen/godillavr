@@ -89,6 +89,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('powers start off, and OPT 4 switches them on', powers.join() === 'false,true', powers.join());
   await p.waitForTimeout(500);
   await saveScreen(__dirname + '/out/comp_settings.png');
+  // Fighter page
+  await tap('▼');
+  const fighter = () => p.evaluate(() => window.__game.computer.api.getInfo().fighter), picked = [(await st()).page, await fighter()];
+  await tap('OPT 2'); picked.push(await fighter()); await p.waitForTimeout(400);
+  require('fs').writeFileSync(__dirname + '/out/fighter.png', Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
+  await tap('OPT 1'); picked.push(await fighter());
+  check('FIGHTER page switches between the two fighters', picked.join() === '4,strongest,king,strongest', picked.join());
+
   await tap('▼');
   check('▼ wraps back to ROOM', (await st()).page === 0);
 

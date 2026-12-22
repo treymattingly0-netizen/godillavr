@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
-import { orbSound, OrbHum } from './sfx.js?v=261222.0819.6377';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
+import { orbSound, OrbHum } from './sfx.js?v=261222.0907.1650';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0907.1650';
 
+// The first fighter, Strongest Gorilla of Today. (The other one is in js/king.js.)
 // Limited-time powers (they switch themselves off at CONFIG.purple.until):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
 //   Red (right hand)    explodes on the first thing it meets and blasts everyone away
@@ -28,7 +29,8 @@ export class HollowPurple {
     this.avatar = avatar;
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
     this.until = Date.parse(CONFIG.purple.until);
-    this.enabled = false;  // switched on by the player?
+    this.enabled = false;  // powers switched on by the player? (for both fighters)
+    this.chosen = true;    // is this the player's fighter?
     this.charge = [0, 0];
     this.domainHeld = false; // set by js/domain.js: the right grip is being used for that
     this.voidCharge = 0;   // set by js/domain.js: its orb is drawn here with the others
@@ -44,6 +46,9 @@ export class HollowPurple {
   }
 
   get active() { return Date.now() < this.until; }
+
+  // Can this player use these powers now?
+  get on() { return this.enabled && this.chosen && this.active; }
 
   // Whole days left, for the computer screen (0 = over).
   get daysLeft() { return Math.max(0, Math.ceil((this.until - Date.now()) / 86400000)); }
@@ -63,7 +68,7 @@ export class HollowPurple {
     const wasMerged = this.merged, released = [false, false], pressed = [false, false];
     for (let i = 0; i < 2; i++) {
       const h = hands[i], holding = this.merged === 1 && i === 0; // purple is on the right hand: the left is free
-      const held = !holding && !p.helpless && !(i === 1 && this.domainHeld) && this.enabled && this.active && this.cooldown[i] === 0 && h.tracked && h.curl[1] > 0.7;
+      const held = !holding && !p.helpless && !(i === 1 && this.domainHeld) && this.on && this.cooldown[i] === 0 && h.tracked && h.curl[1] > 0.7;
       released[i] = full[i] && h.tracked && h.curl[1] <= 0.7;
       this.charge[i] = held ? Math.min(1, this.charge[i] + dt / C.chargeTime) : 0;
       if (this.charge[i] === 1 && !full[i]) { orbSound('ready', i, this._tip(this.avatar, i, 1)); this.api.pulse(i, 0.7, 60); }
@@ -80,7 +85,7 @@ export class HollowPurple {
     if (this.merged === 1 && wasMerged < 1) orbSound('ready', PURPLE, this._purpleAt(this.avatar, 1));
 
     // On a computer there's no trigger: letting go of the key fires.
-    if (desktop && this.enabled && this.active && (released[0] || released[1])) {
+    if (desktop && this.on && (released[0] || released[1])) {
       if (wasMerged === 1) this._fire(PURPLE);
       else if (wasMerged === 0) for (let i = 0; i < 2; i++) if (released[i]) this._fire(i);
     } else if (!desktop) {
@@ -128,8 +133,7 @@ export class HollowPurple {
   // Someone else fired (the network layer has checked the numbers).
   receive(kind, origin, dir, peerId) {
     if (!this.active || this.shots.length >= 16) return;
-    let owner = null;
-    for (const r of this.remotes.players.values()) if (r.peerId === peerId) owner = r;
+    const owner = this.remotes.byPeer(peerId);
     this._launch(kind, new THREE.Vector3().fromArray(origin), new THREE.Vector3().fromArray(dir).normalize(), owner);
   }
 
@@ -204,8 +208,7 @@ export class HollowPurple {
     }
   }
 
-  // Everyone on this device a shot can hurt: not its shooter, nor who is in pieces already.
-  _targets(s) { return this.remotes.locals.filter((w) => !(w.me && s.owner === 'me') && !w.state.torn); }
+  _targets(s) { return this.remotes.targets(s.owner); }
 
   // The way a purple shot near this place is flying, or null.
   purpleWay(at) {

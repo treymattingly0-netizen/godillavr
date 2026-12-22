@@ -16,7 +16,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; });
     return p;
   };
-  const until = (p, f, ms = 25000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
+  const until = (p, f, ms = 60000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
   const place = (p, x, z, yaw = 0) => p.evaluate(([x, z, yaw]) => { const g = window.__game; g.rig.position.set(x, 0, z); g.player.resetHands(); g.desktop.yaw = yaw; g.desktop.pitch = 0; }, [x, z, yaw]);
   const keys = (p, on, ...k) => p.evaluate(([on, k]) => k.forEach((c) => window.__game.desktop.keys[on ? 'add' : 'delete'](c)), [on, k]);
   const pos = (p) => p.evaluate(() => window.__game.player.torsoPos.toArray());

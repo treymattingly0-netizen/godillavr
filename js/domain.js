@@ -1,17 +1,25 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
-import { orbSound } from './sfx.js?v=261222.0819.6377';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
+import { SHRINE } from './king.js?v=261222.0907.1650';
+import { ShrineView } from './shrine.js?v=261222.0907.1650';
+import { orbSound, slashSound } from './sfx.js?v=261222.0907.1650';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0907.1650';
 
-// Domain expansion: Infinite Void. Hold A + grip on the right hand for five seconds and a black
+// Domain expansions. Two fighters, two domains:
+//
+// Malevolent Shrine (King of Capuchins): hold both grips, A and X for five seconds. A giant head
+// rises behind you and everyone around but you is slashed without end until it's over. It has no
+// walls, so you can run out. Its picture is in js/shrine.js.
+//
+// Infinite Void (Strongest Gorilla of Today). Hold A + grip on the right hand for five seconds and a black
 // sphere swallows everything around you. Inside there is only space and a black hole, and
 // everyone in it but you is frozen until it breaks.
 //
-// It's sent like a shot (kind 3: where, and which way the caster looks). Every player then runs
-// the same sphere and freezes only themselves (and the host the NPCs). It belongs to the limited-time powers: same switch
+// They're sent like a shot (kind 3 or 6: where, and which way the caster looks). Every player then runs
+// the same sphere and freezes only themselves (and the host the NPCs). The void belongs to the limited-time powers: same switch
 // and same end date as js/purple.js.
 
-const C = CONFIG.purple.domain;
+const C = CONFIG.purple.domain, KD = CONFIG.king.domain;
 const BREAK = 0.8; // seconds the sphere takes to fall apart
 
 // Everything around you is drawn by direction only, as if it were endlessly far away.
@@ -138,12 +146,14 @@ class VoidSphere {
 }
 
 export class Domain {
-  // powers: the HollowPurple (for its switch, its end date, and to show the charge on the finger)
-  constructor(scene, player, remotes, powers, api) {
+  // powers: the HollowPurple (for its switch, its end date, and to show the charge on the finger); king: the King
+  // api: { hurt(who, hit), send(kind, origin, dir), pulse(hand, strength, ms) }
+  constructor(scene, player, remotes, powers, king, api) {
+    this.king = king;
     this.scene = scene; this.player = player; this.remotes = remotes; this.powers = powers; this.api = api;
     this.charge = 0;    // 0-1 while holding
     this.cooldown = 0;
-    this.spheres = [];  // { owner, view, centre, start, radius, ending }
+    this.spheres = [];  // { kind, owner, view, centre, start, radius, ending, next }
     this.marks = [];    // light streaming into the heads of frozen players
     this._pulseT = 0;
     this._look = new THREE.Vector3();
@@ -151,57 +161,70 @@ export class Domain {
 
   // Call before the player moves, so a frozen player doesn't.
   update(dt, holding) {
-    const p = this.player, P = this.powers;
+    const p = this.player, P = this.powers, K = this.king, king = K.on;
     this.cooldown = Math.max(0, this.cooldown - dt);
     // A finished purple orb sits on the right hand: that comes first.
-    const can = holding && P.enabled && P.active && this.cooldown === 0 && !p.helpless && P.merged === 0;
-    this.charge = can ? this.charge + dt / C.hold : 0;
+    const can = holding && (king || P.on) && this.cooldown === 0 && !p.helpless && P.merged === 0;
+    this.charge = can ? this.charge + dt / (king ? KD : C).hold : 0;
     if (this.charge > 0 && (this._pulseT -= dt) <= 0) {
       this._pulseT = 0.1;
-      this.api.pulse(1, 0.1 + 0.8 * this.charge * this.charge, 60);
+      for (let i = king ? 0 : 1; i < 2; i++) this.api.pulse(i, 0.1 + 0.8 * this.charge * this.charge, 60);
     }
     if (this.charge >= 1) this._cast();
-    P.voidCharge = this.charge;
+    P.voidCharge = king ? 0 : this.charge; K.domainCharge = king ? this.charge : 0; K.domainHeld = holding;
     P.domainHeld = holding && P.merged === 0; // (also just after opening it, or Red would start charging)
     this._run();
   }
 
   _cast() {
-    const p = this.player;
+    const p = this.player, kind = this.king.on ? SHRINE : VOID;
     this.charge = 0;
-    this.cooldown = C.cooldown;
+    this.cooldown = (kind === SHRINE ? KD : C).cooldown;
     const dir = this._look.set(0, 0, -1).applyQuaternion(p.headQuat).clone();
     for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 400);
-    this._open(p.torsoPos.clone(), dir, 'me');
-    this.api.send(VOID, p.torsoPos.toArray(), dir.toArray());
+    this._open(p.torsoPos.clone(), dir, 'me', kind);
+    this.api.send(kind, p.torsoPos.toArray(), dir.toArray());
   }
 
   // Someone else's (the network layer has checked the numbers).
-  receive(origin, dir, peerId) {
-    if (!this.powers.active || this.spheres.length >= 4) return;
-    let owner = null;
-    for (const r of this.remotes.players.values()) if (r.peerId === peerId) owner = r;
-    this._open(new THREE.Vector3().fromArray(origin), new THREE.Vector3().fromArray(dir), owner);
+  receive(kind, origin, dir, peerId) {
+    if ((kind === VOID && !this.powers.active) || this.spheres.length >= 4) return;
+    const owner = this.remotes.byPeer(peerId);
+    this._open(new THREE.Vector3().fromArray(origin), new THREE.Vector3().fromArray(dir), owner, kind);
   }
 
-  _open(centre, dir, owner) {
+  _open(centre, dir, owner, kind = VOID) {
     centre.y = Math.min(Math.max(centre.y, 0.3), C.radius * 0.7);
-    this.spheres.push({ owner, centre, view: new VoidSphere(this.scene, centre, dir), start: performance.now(), radius: 0, ending: false });
-    orbSound('fire', VOID, centre);
+    const color = owner === 'me' ? this.remotes.locals[0].avatar.fur.color : owner?.avatar.fur.color ?? new THREE.Color(0x3b2f2a);
+    const view = kind === SHRINE ? new ShrineView(this.scene, centre, dir, color) : new VoidSphere(this.scene, centre, dir);
+    this.spheres.push({ kind, owner, centre, view, start: performance.now(), radius: 0, ending: false, next: 0 });
+    if (kind === SHRINE) slashSound('shrine', centre); else orbSound('fire', VOID, centre);
   }
 
   _run() {
     const now = performance.now(), locals = this.remotes.locals, frozen = new Set();
     let immune = false;
     for (let i = this.spheres.length - 1; i >= 0; i--) {
-      const s = this.spheres[i], t = (now - s.start) / 1000, end = C.grow + C.time;
-      if (t >= end + BREAK || !this.powers.active) { s.view.dispose(); this.spheres.splice(i, 1); continue; }
-      if (t >= end && !s.ending) { s.ending = true; orbSound('hit', VOID, s.centre); }
-      const g = Math.min(1, t / C.grow);
-      s.radius = Math.max(0.01, C.radius * g * g * (3 - 2 * g));
+      const s = this.spheres[i], shrine = s.kind === SHRINE, Q = shrine ? KD : C, t = (now - s.start) / 1000, end = Q.grow + Q.time;
+      if (t >= end + BREAK || (!shrine && !this.powers.active)) { s.view.dispose(); this.spheres.splice(i, 1); continue; }
+      if (t >= end && !s.ending) { s.ending = true; if (shrine) slashSound('end', s.centre); else orbSound('hit', VOID, s.centre); }
+      const g = Math.min(1, t / Q.grow);
+      s.radius = Math.max(0.01, Q.radius * g * g * (3 - 2 * g));
       s.view.update(s.radius, t, Math.max(0, (t - end) / BREAK));
       if (s.ending) continue;
       if (s.owner === 'me') immune = true; // your own void protects you from someone else's
+      if (shrine) {
+        if (t > KD.grow && t >= s.next) {
+          s.next = t + KD.every;
+          this.king.cutGround(s.centre, KD.radius * 0.6, KD.radius * 0.6);
+          for (const who of this.remotes.targets(s.owner)) if (who.state.torsoPos.distanceTo(s.centre) < s.radius) {
+            const a = Math.random() * 6.283;
+            this.api.hurt(who, { dir: this._look.set(Math.cos(a), 0, Math.sin(a)) });
+            if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.8, 70);
+          }
+        }
+        continue;
+      }
       for (const who of locals) if (!(who.me && s.owner === 'me') && who.state.torsoPos.distanceTo(s.centre) < s.radius) frozen.add(who);
     }
     for (const who of locals) {
@@ -216,8 +239,9 @@ export class Domain {
     let n = 0;
     if (this.spheres.length) for (const r of [...this.remotes.others(), ...this.remotes.locals]) {
       if (r.me || r.state.torn || r.state.orbFlags & 8192) continue;
-      if (this.spheres.some((s) => s.owner === r && !s.ending)) continue;
-      if (!this.spheres.some((s) => !s.ending && r.state.torsoPos.distanceTo(s.centre) < s.radius)) continue;
+      const voids = this.spheres.filter((s) => s.kind === VOID && !s.ending);
+      if (voids.some((s) => s.owner === r)) continue;
+      if (!voids.some((s) => r.state.torsoPos.distanceTo(s.centre) < s.radius)) continue;
       const m = this.marks[n] ??= dustPoints(VOID);
       if (!m.parent) this.scene.add(m);
       m.position.copy(r.state.headPos); m.scale.setScalar(0.5); m.visible = true;

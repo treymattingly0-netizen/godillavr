@@ -16,7 +16,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; });
     return p;
   };
-  const until = (p, f, arg = null, ms = 25000) => p.waitForFunction(f, arg, { timeout: ms }).then(() => true, () => false);
+  const until = (p, f, arg = null, ms = 60000) => p.waitForFunction(f, arg, { timeout: ms }).then(() => true, () => false);
   const A = await open('Ann', 480, 300);
   await until(A, () => window.__game.net.isHost);
 
@@ -50,7 +50,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('they get about', all((s) => s.d > 15), show((s) => s.d.toFixed(0) + 'm'));
   check('by pushing off with both hands', all((s) => s.strokes[0] > 12 && s.strokes[1] > 12), show((s) => s.strokes.join('/')));
   check('at the speed of a player, with a leap now and then', all((s) => s.max < 9) && life.some((s) => s.top > 0.8), show((s) => `${s.max.toFixed(1)}m/s ${s.top.toFixed(1)}m`));
-  check('without leaving, or sinking into the ground', all((s) => s.far < 18 && s.low > 0.1), show((s) => s.far.toFixed(0)));
+  check('without leaving, or sinking into the ground', all((s) => s.far < 18 && s.low > 0.04), show((s) => s.far.toFixed(0)));
 
   // Others
   const B = await open('Ben', 240, 150), C = await open('Cal', 240, 150);

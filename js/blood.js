@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
-import { mix, step } from './flesh.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
+import { mix, step } from './flesh.js?v=261222.0907.1650';
 
 // Blood: drops, threads and mist in the air (one draw call), and everything it leaves on surfaces
 // (one more). The graphics chip works out the flights; the processor only works out, once per
@@ -175,7 +175,7 @@ void main() {
 }`;
 
 // Instanced quads whose numbers live in ring buffers.
-class Quads {
+export class Quads {
   constructor(scene, count, layout, material) {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
-import { goreSound } from './sfx.js?v=261222.0819.6377';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.0819.6377';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.0819.6377';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.0819.6377';
-import { TornBodies } from './ragdoll.js?v=261222.0819.6377';
-import { SHAPES } from './avatar.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
+import { goreSound } from './sfx.js?v=261222.0907.1650';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.0907.1650';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.0907.1650';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.0907.1650';
+import { TornBodies } from './ragdoll.js?v=261222.0907.1650';
+import { Atoms } from './atoms.js?v=261222.0907.1650';
+import { SHAPES } from './avatar.js?v=261222.0907.1650';
 
 // What happens when someone is hit: Red wounds them, Purple tears them apart. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -18,17 +19,19 @@ import { SHAPES } from './avatar.js?v=261222.0819.6377';
 const G = CONFIG.gore, LUMPS = 16; // most chunks of each kind (the oldest are reused)
 const R = Math.random, V = () => new THREE.Vector3();
 
+// Torn apart with one wound means cut to atoms: nothing left but dust.
 // Bits 8-9 number of hits (mod 4), bit 10 the last one was heavy, bits 11-12 wounds, bit 13 torn apart
 const packGore = (g) => (g.hits & 3) << 8 | (g.heavy ? 1024 : 0) | g.wounds << 11 | (g.torn ? 8192 : 0);
-const readGore = (f) => ({ hits: (f >> 8) & 3, heavy: !!(f & 1024), wounds: (f >> 11) & 3, torn: !!(f & 8192) });
+const readGore = (f) => ({ hits: (f >> 8) & 3, heavy: !!(f & 1024), wounds: (f >> 11) & 3, torn: !!(f & 8192), atoms: !!(f & 8192) && ((f >> 11) & 3) === 1 });
 
 export class Gore {
-  // api: { purpleWay(position) -> direction of a purple shot near there, or null }
+  // api: { wayAt(position) -> direction of an attack near there, or null }
   constructor(scene, renderer, world, remotes, api) {
     this.world = world; this.remotes = remotes; this.api = api;
     initFlesh(renderer);
     this.blood = new Blood(scene, world);
     this.torn = new TornBodies(scene, world, this.blood, (...a) => this._slapped(...a));
+    this.atoms = new Atoms(scene);
     this.kinds = chunks().map(([geo, r]) => {
       const mesh = new THREE.InstancedMesh(geo, fleshMat().chunk, LUMPS);
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
@@ -46,7 +49,7 @@ export class Gore {
     this.warmGroup = new THREE.Group();
     const probe = new Wounds(SHAPES, { torso: this.warmGroup, head: this.warmGroup, arms: [] });
     probe.set(3);
-    this.warmGroup.add(...this.torn.samples, new THREE.Mesh(w.torso, openMaterial(std({ map: SHAPES.FUR_TEX }), 'torso')), new THREE.Mesh(w.head, openMaterial(std({ map: SHAPES.FACE_TEX, alphaTest: 0.5 }), 'head')));
+    this.warmGroup.add(this.atoms.sample, ...this.torn.samples, new THREE.Mesh(w.torso, openMaterial(std({ map: SHAPES.FUR_TEX }), 'torso')), new THREE.Mesh(w.head, openMaterial(std({ map: SHAPES.FACE_TEX, alphaTest: 0.5 }), 'head')));
     this.warmGroup.traverse((o) => { o.frustumCulled = false; o.castShadow = o.isMesh; });
     this.warmGroup.scale.setScalar(1e-4);
     scene.add(this.warmGroup);
@@ -60,14 +63,14 @@ export class Gore {
   _of(state) { return state.gore ??= { hits: 0, heavy: false, wounds: 0, torn: false, healT: 0 }; }
 
   // Something hit a gorilla this device moves. who: see `locals` in remote.js.
-  hit(who, { heavy = false, torn = false, dir = null }) {
+  hit(who, { heavy = false, torn = false, atoms = false, dir = null }) {
     if (!G.on) return;
     const g = this._of(who.state);
     if (g.torn) return;
     g.hits = (g.hits + 1) & 3; g.heavy = heavy; g.torn = torn;
-    g.wounds = heavy ? 3 : Math.min(3, g.wounds + 1);
+    g.wounds = atoms ? 1 : heavy || torn ? 3 : Math.min(3, g.wounds + 1);
     g.healT = G.heal;
-    if (torn) this._rip(who, dir); else this.burst(who.state.torsoPos, heavy, dir, who.avatar.fur.color);
+    if (atoms) this._atomise(who, dir); else if (torn) this._rip(who, dir); else this._wound(who, heavy, dir);
   }
 
   // A fresh body
@@ -88,7 +91,7 @@ export class Gore {
       const g = readGore(who.state.orbFlags || 0), was = this.seen.get(who);
       if (was && was.hits !== g.hits) {
         const at = who.state.torsoPos;
-        if (g.torn && !was.torn) this._rip(who, this.api.purpleWay(at)); else if (!g.torn) this.burst(at, g.heavy, null, who.avatar.fur.color);
+        if (g.torn && !was.torn) { if (g.atoms) this._atomise(who, this.api.wayAt(at)); else this._rip(who, this.api.wayAt(at)); } else if (!g.torn) this._wound(who, g.heavy, null);
       }
       if (was?.torn && !g.torn) who.snap(); // back in one piece, somewhere else
       this._show(who, g, dt);
@@ -96,6 +99,7 @@ export class Gore {
     for (const who of this.seen.keys()) if (!this.remotes.has(who) && !this.remotes.locals.includes(who)) this.seen.delete(who);
     this._moveLumps(dt);
     this.torn.update(dt, eye);
+    this.atoms.update();
     if (this.warm > 0) this.warm--;
   }
 
@@ -132,6 +136,28 @@ export class Gore {
       s.touching[i] = on;
       avatar.setBloodyHand(i, Math.max([0, 0.35, 0.65, 0.85][g.wounds], s.ink[i] / 9));
     }
+  }
+
+  // One of many quick cuts makes less of a mess than a single big hit.
+  _wound(who, heavy, dir) {
+    const now = this.blood.now, soon = now - (who.lastHit ?? -9) < 0.7, at = who.state.torsoPos;
+    who.lastHit = now;
+    if (heavy || !soon) { this.burst(at, heavy, dir, who.avatar.fur.color); return; }
+    const a = R() * 6.283, way = V().set(Math.cos(a), 0, Math.sin(a)).multiplyScalar(2.5);
+    goreSound('cut', at);
+    this.blood.spray(at, way, { n: 15, speed: 1.6, up: 2.6, size: 0.015, mark: 0.26, threads: 4, mist: 1 });
+    this._lumps([0, R() < 0.3 ? 1 : 0, R() < 0.6 ? 1 : 0, R() < 0.4 ? 1 : 0, 0, 0, 0], at, way, false, who.avatar.fur.color);
+  }
+
+  // Nothing left but dust and a red cloud
+  _atomise(who, dir) {
+    const at = who.state.torsoPos, way = V();
+    if (dir) way.set(dir.x, 0, dir.z).normalize();
+    this.atoms.scatter(who.avatar, way);
+    who.avatar.setTorn(true);
+    goreSound('atoms', at);
+    this.blood.spray(at, way, { n: 90, speed: 3.5, up: 3.5, size: 0.008, mark: 0.22, mist: 30 });
+    this.blood.pool(at, 1.3, 5);
   }
 
   // A hit that leaves them in one piece. dir: which way, if known.

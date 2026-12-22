@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.0819.6377', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.0907.1650', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -46,6 +46,16 @@ export const CONFIG = {
     purple: { speed: 14, radius: 0.6, cooldown: 8, fly: 3, push: 8, up: 6.5 },              // goes through everything
     // Domain expansion (js/domain.js): seconds to hold, size in metres, seconds to open / to last / to recharge
     domain: { hold: 5, radius: 9, grow: 0.7, time: 8, cooldown: 40 },
+  },
+
+  // The second fighter, King of Capuchins (js/king.js). No end date.
+  king: {
+    // speeds in m/s. A swing has to be this `fast` and this long (`swing`, metres) to count, and drop below `slow` before the next.
+    slash: { speed: 26, half: 0.95, fly: 0.9, cooldown: 0.3, fast: 2.4, slow: 1.3, swing: 0.24 }, // half: half its length
+    // together: how close your hands must be, hold: for how long; size: [width, height, depth] in front of you
+    barrage: { together: 0.28, hold: 0.6, size: [3.4, 2.6, 5], time: 2.5, every: 0.13, atoms: 1, cooldown: 8 }, // atoms: seconds inside until nothing is left
+    // Malevolent Shrine: seconds to hold, size in metres, seconds to open / to last / to recharge / between cuts
+    domain: { hold: 5, radius: 10, behind: 5.4, grow: 1.4, time: 10, cooldown: 40, every: 0.3 },
   },
 
   // Blood and gore when someone is hit by Red or Purple (js/gore.js).

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 
@@ -18,7 +18,7 @@ export class XRInput {
     this.headQuat = new THREE.Quaternion();
     this.hands = [null, null];
     this.handQuats = [null, null]; // which way each hand points (only for drawing)
-    this.domainHeld = false; // A + grip on the right hand
+    this.domainHands = [false, false]; // X / A + grip on that hand
     this._aAlone = [false, false];
     this.handCurls = [[0, 0, 0], [0, 0, 0]]; // index, middle, thumb
 
@@ -77,7 +77,7 @@ export class XRInput {
     if (pressed(4)) this._aAlone[s] = true;
     if ((b[1]?.value ?? 0) > 0.5) this._aAlone[s] = false;
     if (held[4] && !b[4]?.pressed && this._aAlone[s]) this.actions.toggleDebug();
-    if (s === 1) this.domainHeld = !!b[4]?.pressed && (b[1]?.value ?? 0) > 0.7;
+    this.domainHands[s] = !!b[4]?.pressed && (b[1]?.value ?? 0) > 0.7;
     if (pressed(5)) this.actions.respawn();     // B / Y
     for (let i = 0; i < b.length; i++) held[i] = b[i].pressed;
 

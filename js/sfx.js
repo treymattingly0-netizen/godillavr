@@ -149,6 +149,14 @@ const GORE = {
     squelch(o, 26, 0.75);
     for (let i = 0; i < 12; i++) air(o, 'bandpass', 700 + Math.random() * 1500, 500, 0.05, 0.25, 0.004, 5, 0.6 + Math.random() * 1.3); // pattering down
   },
+  // One of many quick cuts
+  cut: (o) => { air(o, 'highpass', 7000, 3000, 0.05, 0.35, 0.002); squelch(o, 2, 0.45); air(o, 'lowpass', 1800, 300, 0.07, 0.5, 0.002); },
+  // Cut to dust: a flurry too fast to count, then a long hiss drifting away
+  atoms: (o) => {
+    for (let i = 0; i < 22; i++) air(o, 'bandpass', 5200 - i * 90, 2400, 0.03, 0.45, 0.002, 2, i * 0.012);
+    tone(o, 'sine', 80, 26, 0.6, 0.9); squelch(o, 9, 0.6);
+    air(o, 'highpass', 2500, 7500, 2.2, 0.35, 0.25, 0.7, 0.15); air(o, 'bandpass', 900, 300, 1.4, 0.35, 0.05, 1, 0.1);
+  },
   thud: (o) => { tone(o, 'sine', 95, 38, 0.2, 0.9, 0.003); squelch(o, 4, 0.6); air(o, 'lowpass', 1100, 160, 0.16, 0.8, 0.002); },
   slap: (o) => { squelch(o, 2, 0.4); air(o, 'lowpass', 1400, 250, 0.08, 0.6, 0.002); },
 };
@@ -158,6 +166,27 @@ function squelch(o, n, vol) {
 }
 export function goreSound(what, pos) {
   if (ctx) GORE[what](placed(pos));
+}
+
+// The King of Capuchins (js/king.js, js/domain.js)
+const blade = (o, f, vol, t = 0) => { air(o, 'highpass', f, f * 0.35, 0.09, vol, 0.004, 1, t); tone(o, 'sine', f * 0.62, f * 0.55, 0.16, vol * 0.18, 0.002, t); };
+const SLASH = {
+  swing: (o) => { const p = 0.9 + Math.random() * 0.25; air(o, 'bandpass', 900 * p, 5200 * p, 0.12, 0.7, 0.05, 1.2); blade(o, 6400 * p, 0.6, 0.03); air(o, 'bandpass', 2600 * p, 500, 0.3, 0.35, 0.02, 1, 0.08); },
+  hit: (o) => { blade(o, 7500, 0.8); air(o, 'bandpass', 2400, 700, 0.06, 0.9, 0.002, 1.5); squelch(o, 3, 0.5); },
+  wall: (o) => { blade(o, 5200, 0.7); [1240, 1910, 2870].forEach((f, i) => tone(o, 'sine', f, f * 0.99, 0.35 - i * 0.08, 0.13, 0.002)); air(o, 'lowpass', 900, 120, 0.3, 0.7, 0.002); },
+  barrage: (o) => { tone(o, 'sawtooth', 70, 48, 2.7, 0.3, 0.1); for (let t = 0; t < 2.5; t += 0.05 + Math.random() * 0.035) blade(o, 4200 + Math.random() * 4200, 0.2 + Math.random() * 0.3, t); },
+  // Rises with a roar, tolls a bell, then cuts and cuts
+  shrine: (o) => {
+    tone(o, 'sawtooth', 38, 74, 1.6, 0.55, 0.7); tone(o, 'sawtooth', 57, 101, 1.7, 0.35, 0.8); air(o, 'lowpass', 160, 1100, 1.7, 1, 1, 2);
+    tone(o, 'sawtooth', 96, 44, 2.6, 0.5, 0.15, 1.3); tone(o, 'square', 71, 33, 2.4, 0.22, 0.2, 1.3); air(o, 'bandpass', 700, 240, 2.4, 1, 0.2, 1.4, 1.3); // the roar
+    [87, 131.5, 208, 277, 415].forEach((f, i) => tone(o, 'sine', f, f * 0.995, 5.5 - i * 0.6, 0.4 / (i + 1), 0.01, 1.4));
+    [49, 49.6, 73].forEach((f) => tone(o, 'triangle', f, f, 10, 0.28, 2, 1.4));
+    for (let t = 1.5; t < 11.2; t += 0.1 + Math.random() * 0.1) blade(o, 3600 + Math.random() * 4600, 0.14 + Math.random() * 0.24, t);
+  },
+  end: (o) => { tone(o, 'sine', 80, 24, 1.3, 1); air(o, 'lowpass', 1500, 80, 1.3, 0.9); blade(o, 8000, 0.8); },
+};
+export function slashSound(what, pos) {
+  if (ctx) SLASH[what](placed(pos));
 }
 
 // NPC voices: 'hoot' (hello) or 'scream' (hurt). Every call sounds a little different.

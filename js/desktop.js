@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0819.6377';
+import { CONFIG } from './config.js?v=261222.0907.1650';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
 //   W/A/S/D  run with alternating hand strokes
 //   Space    slam both hands down to jump
-//   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available)
+//   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available); as King of Capuchins Z / X slash, F is the barrage
 //   G        hold for the domain expansion
 //   Q / E    press left / right hand into the ground and hold
 export class DesktopSim {

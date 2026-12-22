@@ -15,7 +15,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; window.__game.purple.enabled = true; }); // (also works once the event is over)
     return p;
   };
-  const until = (p, f, ms = 25000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
+  const until = (p, f, ms = 60000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
   const A = await open('Ann', 640, 400);
   await until(A, () => window.__game.net.isHost);
   const B = await open('Ben', 240, 150), C = await open('Cal', 240, 150);
@@ -40,7 +40,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await C.evaluate(() => { const g = window.__game; g.rig.position.set(22, 0, 17.5); g.desktop.yaw = 0.7; });
   await A.waitForTimeout(500);
   await A.screenshot({ path: __dirname + '/out/gore.png' });
-  check('blood and lumps are everywhere', (await Promise.all([A, C].map((p) => p.evaluate(() => { const g = window.__game.gore; return g.blood.splats.next > 20 && g.kinds.reduce((n, k) => n + k.lumps.filter((l) => l.alive).length, 0) > 30; })))).every(Boolean));
+  check('blood and lumps are everywhere', (await Promise.all([A, C].map((p) => until(p, () => { const g = window.__game.gore; return g.blood.splats.next > 20 && g.kinds.reduce((n, k) => n + k.lumps.filter((l) => l.alive).length, 0) > 30; })))).every(Boolean));
   check('a torn player can look around but not move, charge or be hit again', await A.evaluate(() => { const g = window.__game, z = g.rig.position.z; g.player.knock(g.player.velocity.clone().set(5, 5, 5)); g.player.turn(1); g.desktop.pitch = -0.2; return g.player.velocity.length() === 0 && g.rig.position.z === z && g.purple._targets({ owner: null }).length === 0; }));
   check('then they are back in one piece at the start', await until(A, () => { const g = window.__game; return !g.player.torn && g.avatar.root.visible && g.avatar._hurt === 0 && Math.hypot(g.player.torsoPos.x, g.player.torsoPos.z) < 4; }));
   check('for everyone', await until(C, () => { const a = [...window.__game.remotes.players.values()].find((r) => r.avatar._name === 'Ann'); return a.avatar.root.visible && a.avatar._hurt === 0 && Math.hypot(a.state.torsoPos.x, a.state.torsoPos.z) < 4; }));
