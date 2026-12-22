@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0609.945a';
-import { World } from './world.js?v=261222.0609.945a';
-import { Player } from './player.js?v=261222.0609.945a';
-import { Avatar } from './avatar.js?v=261222.0609.945a';
-import { DesktopSim } from './desktop.js?v=261222.0609.945a';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.0609.945a';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.0609.945a';
-import { Voice } from './voice.js?v=261222.0609.945a';
-import { Computer } from './computer.js?v=261222.0609.945a';
-import { HollowPurple } from './purple.js?v=261222.0609.945a';
-import { tickFx } from './orbfx.js?v=261222.0609.945a';
-import { XRInput } from './xrinput.js?v=261222.0609.945a';
-import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261222.0609.945a';
+import { CONFIG } from './config.js?v=261222.0645.8291';
+import { World } from './world.js?v=261222.0645.8291';
+import { Player } from './player.js?v=261222.0645.8291';
+import { Avatar } from './avatar.js?v=261222.0645.8291';
+import { DesktopSim } from './desktop.js?v=261222.0645.8291';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.0645.8291';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.0645.8291';
+import { Voice } from './voice.js?v=261222.0645.8291';
+import { Computer } from './computer.js?v=261222.0645.8291';
+import { HollowPurple } from './purple.js?v=261222.0645.8291';
+import { tickFx } from './orbfx.js?v=261222.0645.8291';
+import { XRInput } from './xrinput.js?v=261222.0645.8291';
+import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261222.0645.8291';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -193,7 +193,7 @@ const xrInput = new XRInput(renderer, rig, {
 }, settings);
 
 // ---------- Blue, Red and Hollow Purple (limited time) ----------
-const purple = new HollowPurple(scene, world, player, remotes, {
+const purple = new HollowPurple(scene, world, player, avatar, remotes, {
   send: (k, o, v) => net.sendShot(k, o, v),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 });
@@ -324,4 +324,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, camera, renderer };
+window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, avatar, xrInput, camera, renderer };

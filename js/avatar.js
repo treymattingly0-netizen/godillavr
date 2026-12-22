@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0609.945a';
+import { CONFIG } from './config.js?v=261222.0645.8291';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -160,9 +160,10 @@ const HAND_GEO = [null, null]; // left, right
 // A rigidly skinned hand: one draw call, with a bone per finger joint.
 // Modelled palm-down: palm faces -Y, fingers point -Z, `inner` is the thumb side.
 const UPPER_ARM = 0.3, FOREARM = 0.3; // metres; the arm stretches past this, like GT arms
+const INDEX_TIP = 0.042;
 const FINGERS = (inner) => [
   // [x, z, width, height, [segment lengths], yaw, [max curl base, max curl tip]]
-  [inner * 0.025, -0.042, 0.034, 0.03, [0.052, 0.042], 0, [1.3, 1.5]],            // index
+  [inner * 0.025, -0.042, 0.034, 0.03, [0.052, INDEX_TIP], 0, [1.3, 1.5]],        // index
   [-inner * 0.018, -0.042, 0.046, 0.03, [0.054, 0.044], 0, [1.4, 1.6]],           // middle (wide)
   [inner * 0.046, 0.006, 0.032, 0.03, [0.042, 0.036], -inner * 0.75, [0.8, 1.0]], // thumb
 ];
@@ -385,6 +386,13 @@ export class Avatar {
     mesh.lookAt(to);
   }
 
+  // The end of the index finger, or a point `beyond` metres past it.
+  fingertip(i, beyond, out) {
+    const tip = this.handMeshes[i].userData.joints[0][1];
+    tip.updateWorldMatrix(true, false);
+    return out.set(0, 0, -INDEX_TIP - beyond).applyMatrix4(tip.matrixWorld);
+  }
+
   update(player, showHead, dt) {
     // Body faces where the head faces (yaw only).
     this._yaw.setFromAxisAngle(this._up, player.headYaw);
@@ -405,14 +413,18 @@ export class Avatar {
       arm.upper.visible = arm.fore.visible = this.handMeshes[i].visible = visible;
       if (!visible) continue;
 
-      this.handMeshes[i].position.copy(hand.pos);
+      const at = hand.view || hand.pos; // (other players send only where to draw it)
+      this.handMeshes[i].position.copy(at);
       this.handMeshes[i].quaternion.copy(hand.quat || this._yaw);
       this.handMats[i].emissive.setHex(hand.touching ? 0x553311 : 0x000000);
       // Fingers ease toward the controller's curl.
       const joints = this.handMeshes[i].userData.joints, cur = this._curl[i];
       const k = 1 - Math.exp(-25 * dt);
+      // With an orb on its tip (see ORB_* in purple.js) the index finger keeps pointing.
+      const pointing = (player.orbFlags || 0) & (i ? 32 | 64 : 16);
       for (let f = 0; f < 3; f++) {
-        cur[f] += ((hand.curl?.[f] ?? 0) - cur[f]) * k;
+        const want = (hand.curl?.[f] ?? 0) * (f === 0 && pointing ? 0.25 : 1);
+        cur[f] += (want - cur[f]) * k;
         const [base, tip, maxA, maxB] = joints[f];
         base.rotation.x = -cur[f] * maxA;
         tip.rotation.x = -cur[f] * maxB;
@@ -421,7 +433,7 @@ export class Avatar {
       this._shoulder.set(side * CONFIG.shoulderWidth, CONFIG.torsoRadius - CONFIG.shoulderDrop, 0)
         .applyQuaternion(this._yaw).add(player.torsoPos);
       // The arm ends at the wrist (behind the hand along the grip), so the whole hand shows.
-      const wrist = this._wrist.set(0, 0, 0.045).applyQuaternion(hand.quat || this._yaw).add(hand.pos);
+      const wrist = this._wrist.set(0, 0, 0.045).applyQuaternion(hand.quat || this._yaw).add(at);
       const elbow = this._elbowAt(this._shoulder, wrist, side);
       this._place(arm.upper, this._shoulder, elbow);
       this._place(arm.fore, elbow, wrist);

@@ -1,15 +1,16 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0609.945a';
-import { orbSound, OrbHum } from './sfx.js?v=261222.0609.945a';
-import { Orb, Burst, BLUE, RED, PURPLE } from './orbfx.js?v=261222.0609.945a';
+import { CONFIG } from './config.js?v=261222.0645.8291';
+import { orbSound, OrbHum } from './sfx.js?v=261222.0645.8291';
+import { Orb, Burst, BLUE, RED, PURPLE } from './orbfx.js?v=261222.0645.8291';
 
 // Limited-time powers (they switch themselves off at CONFIG.purple.until):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
 //   Red (right hand)    explodes on the first thing it meets and blasts everyone away
 //   Hollow Purple       both merged: goes through everything and throws whoever it touches
 //
-// Hold a grip to charge an orb on that hand, then press that hand's trigger to fire. With both
-// charged, bring your hands together to merge them, and press both triggers at the same time.
+// Hold a grip to charge an orb at the tip of that hand's index finger, then press that hand's trigger to fire. With both
+// charged, bring your hands together to merge them. The purple orb then stays on your right index
+// finger for as long as you hold the right grip; press both triggers at the same time to fire it.
 // None of them affect the player who fires. You can only use them after switching them on (the
 // SETTINGS page of the computer); being hit by someone else's doesn't depend on that.
 //
@@ -19,11 +20,12 @@ import { Orb, Burst, BLUE, RED, PURPLE } from './orbfx.js?v=261222.0609.945a';
 
 export const ORB_LEFT = 16, ORB_RIGHT = 32, ORB_MERGED = 64;
 const SPEC = [CONFIG.purple.blue, CONFIG.purple.red, CONFIG.purple.purple];
-const SIZES = [0.17, 0.17, 0.32];
+const SIZES = [0.08, 0.08, 0.16]; // on the finger, metres across: purple is twice the others
 
 export class HollowPurple {
   // api: { send(kind, origin, dir), pulse(hand, strength, ms) }
-  constructor(scene, world, player, remotes, api) {
+  constructor(scene, world, player, avatar, remotes, api) {
+    this.avatar = avatar;
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
     this.until = Date.parse(CONFIG.purple.until);
     this.enabled = false;  // switched on by the player?
@@ -58,10 +60,11 @@ export class HollowPurple {
     const full = [this.charge[0] === 1, this.charge[1] === 1];
     const wasMerged = this.merged, released = [false, false], pressed = [false, false];
     for (let i = 0; i < 2; i++) {
-      const h = hands[i], held = this.enabled && this.active && this.cooldown[i] === 0 && h.tracked && h.curl[1] > 0.7;
+      const h = hands[i], holding = this.merged === 1 && i === 0; // purple is on the right hand: the left is free
+      const held = !holding && this.enabled && this.active && this.cooldown[i] === 0 && h.tracked && h.curl[1] > 0.7;
       released[i] = full[i] && h.tracked && h.curl[1] <= 0.7;
       this.charge[i] = held ? Math.min(1, this.charge[i] + dt / C.chargeTime) : 0;
-      if (this.charge[i] === 1 && !full[i]) { orbSound('ready', i, this._handOrb(i)); this.api.pulse(i, 0.7, 60); }
+      if (this.charge[i] === 1 && !full[i]) { orbSound('ready', i, this._tip(this.avatar, i, 1)); this.api.pulse(i, 0.7, 60); }
       // Down past 60%, up again below 40%: only a fresh press fires, never one that was held all along.
       const down = h.curl[0] > (this._trigger[i] ? 0.4 : 0.6);
       pressed[i] = down && !this._trigger[i];
@@ -69,11 +72,10 @@ export class HollowPurple {
     }
 
     const both = this.charge[0] === 1 && this.charge[1] === 1 && this.cooldown[PURPLE] === 0;
-    const apart = L.pos.distanceTo(R.pos);
-    this._mid.addVectors(L.pos, R.pos).multiplyScalar(0.5);
-    if (both && apart < (this.merged > 0 ? 0.6 : C.mergeDistance)) this.merged = Math.min(1, this.merged + dt / C.mergeTime);
+    const apart = both ? Math.min(L.pos.distanceTo(R.pos), this._tip(this.avatar, 0, 1).distanceTo(this._tip(this.avatar, 1, 1, this._v))) : Infinity;
+    if (this.merged === 1 ? this.charge[1] === 1 : apart < (this.merged > 0 ? 0.6 : C.mergeDistance)) this.merged = Math.min(1, this.merged + dt / C.mergeTime);
     else this.merged = 0;
-    if (this.merged === 1 && wasMerged < 1) orbSound('ready', PURPLE, this._mid);
+    if (this.merged === 1 && wasMerged < 1) orbSound('ready', PURPLE, this._purpleAt(this.avatar, 1));
 
     // On a computer there's no trigger: letting go of the key fires.
     if (desktop && this.enabled && this.active && (released[0] || released[1])) {
@@ -91,14 +93,22 @@ export class HollowPurple {
       this._pulseT = 0.08;
       for (let i = 0; i < 2; i++) if (this.charge[i] > 0) this.api.pulse(i, this.merged > 0 ? 0.2 + 0.5 * this.merged : 0.12 * this.charge[i], 50);
     }
-    p.orbFlags = this.merged > 0 ? ORB_MERGED : (this.charge[0] > 0.2 ? ORB_LEFT : 0) | (this.charge[1] > 0.2 ? ORB_RIGHT : 0);
+    p.orbFlags = this.merged > 0 ? ORB_MERGED | (this.merged < 1 ? ORB_LEFT | ORB_RIGHT : 0) : (this.charge[0] > 0.2 ? ORB_LEFT : 0) | (this.charge[1] > 0.2 ? ORB_RIGHT : 0);
   }
 
-  // The orb on a hand floats just above it.
-  _handOrb(i, hands = this.player.hands) { this._pos.copy(hands[i].pos); this._pos.y += 0.13; return this._pos; }
+  // The middle of an orb that sits on the end of an index finger. level: how big it is (0-1).
+  _tip(avatar, i, level, out = this._pos, kind = i) { return avatar.fingertip(i, SIZES[kind] * 0.5 * level, out); }
+
+  // The purple orb forms between the fingers, then settles on the right one.
+  _purpleAt(avatar, merged) {
+    const t = merged * merged * (3 - 2 * merged);
+    const right = this._tip(avatar, 1, merged, this._mid, PURPLE);
+    if (t >= 1) return right;
+    return right.lerp(this._tip(avatar, 0, 1).add(this._tip(avatar, 1, 1, this._v)).multiplyScalar(0.5), 1 - t);
+  }
 
   _fire(kind) {
-    const origin = (kind === PURPLE ? this._mid : this._handOrb(kind)).clone(), dir = this._look.clone();
+    const origin = (kind === PURPLE ? this._purpleAt(this.avatar, 1) : this._tip(this.avatar, kind, 1)).clone(), dir = this._look.clone();
     dir.y = Math.max(dir.y, -0.3); // looking down at the ground still sends it forward
     dir.normalize();
     this.cooldown[kind] = SPEC[kind].cooldown;
@@ -229,14 +239,14 @@ export class HollowPurple {
   }
 
   _drawOrbs(dt) {
-    this._drawFor('me', this.player.hands, this.charge[0], this.charge[1], this.merged);
+    this._drawFor('me', this.avatar, this.charge[0], this.charge[1], this.merged);
     for (const r of this.remotes.players.values()) {
       const f = this.active ? r.state.orbFlags || 0 : 0;
       // We only hear on/off from others: ease it, so their orbs grow like ours.
       const o = this.orbs.get(r), lv = o ? o.level : [0, 0, 0];
       const want = [f & ORB_LEFT, f & ORB_RIGHT, f & ORB_MERGED];
       for (let k = 0; k < 3; k++) lv[k] = want[k] ? Math.min(1, lv[k] + dt * 1.6) : Math.max(0, lv[k] - dt * 6);
-      this._drawFor(r, r.state.hands, ...lv);
+      this._drawFor(r, r.avatar, ...lv);
       if (!o && this.orbs.has(r)) this.orbs.get(r).level = lv;
     }
     for (const [who, o] of this.orbs) {
@@ -246,7 +256,7 @@ export class HollowPurple {
     }
   }
 
-  _drawFor(who, hands, left, right, merged) {
+  _drawFor(who, avatar, left, right, merged) {
     let o = this.orbs.get(who);
     if (!o) {
       if (!left && !right && !merged) return;
@@ -256,7 +266,10 @@ export class HollowPurple {
     // As the purple orb grows, the blue and red ones shrink into it.
     const lv = [left * (1 - merged), right * (1 - merged), merged];
     for (let k = 0; k < 3; k++) {
-      const at = k === PURPLE ? this._pos.addVectors(hands[0].pos, hands[1].pos).multiplyScalar(0.5) : this._handOrb(k, hands);
+      if (lv[k] <= 0) { o.orbs[k].show(this._pos, 0); o.hums[k].level(0); continue; }
+      const middle = merged > 0 ? this._purpleAt(avatar, merged) : null;
+      const at = k === PURPLE ? middle : this._tip(avatar, k, lv[k]);
+      if (middle && k !== PURPLE) at.lerp(middle, merged);
       o.orbs[k].show(at, SIZES[k] * lv[k]);
       o.hums[k].level(lv[k], at);
     }

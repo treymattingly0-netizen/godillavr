@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0609.945a';
-import { MAX_PLAYERS } from './net.js?v=261222.0609.945a';
+import { CONFIG } from './config.js?v=261222.0645.8291';
+import { MAX_PLAYERS } from './net.js?v=261222.0645.8291';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -314,7 +314,7 @@ export class Computer {
       line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Clicking a thumbstick in also mutes / unmutes', 343, 22, '#9fb3c8');
       opt(4, `Powers: ${!info.purpleDays ? 'EVENT OVER' : info.powersOn ? 'ON' : 'OFF'}`, 385);
       line('Hold grip to charge, trigger to fire. Left BLUE, right RED.', 418, 22, '#c77dff');
-      if (!this.message) line('PURPLE: charge both, hands together, press both triggers', 448, 22, '#c77dff');
+      if (!this.message) line('PURPLE: charge both, touch hands, then press both triggers', 448, 22, '#c77dff');
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

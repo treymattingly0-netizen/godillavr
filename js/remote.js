@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261222.0609.945a';
-import { MAX_PLAYERS, validPose } from './net.js?v=261222.0609.945a';
+import { Avatar } from './avatar.js?v=261222.0645.8291';
+import { MAX_PLAYERS, validPose } from './net.js?v=261222.0645.8291';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -22,8 +22,8 @@ export function packPlayer(p) {
     p.headPos.x, p.headPos.y, p.headPos.z,
     p.headQuat.x, p.headQuat.y, p.headQuat.z, p.headQuat.w,
     p.torsoPos.x, p.torsoPos.y, p.torsoPos.z,
-    h[0].pos.x, h[0].pos.y, h[0].pos.z,
-    h[1].pos.x, h[1].pos.y, h[1].pos.z,
+    h[0].view.x, h[0].view.y, h[0].view.z,
+    h[1].view.x, h[1].view.y, h[1].view.z,
   ].map(r3).concat(flags,
     [...h[0].quat.toArray(), ...h[1].quat.toArray()].map(r3),
     [...h[0].curl, ...h[1].curl].map(r2));

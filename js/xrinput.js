@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0609.945a';
+import { CONFIG } from './config.js?v=261222.0645.8291';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 
@@ -17,11 +17,12 @@ export class XRInput {
     this.head = new THREE.Vector3();
     this.headQuat = new THREE.Quaternion();
     this.hands = [null, null];
-    this.handQuats = [null, null];
+    this.handQuats = [null, null]; // which way each hand points (only for drawing)
     this.handCurls = [[0, 0, 0], [0, 0, 0]]; // index, middle, thumb
 
     // [0] = left hand, [1] = right hand (mapped by handedness, not by index).
     this._grips = [null, null];
+    this._aims = [null, null];
     this._sources = [null, null];
     this._handLocal = [new THREE.Vector3(), new THREE.Vector3()];
     this._held = [[], []]; // buttons that were down last frame
@@ -29,10 +30,11 @@ export class XRInput {
     for (let i = 0; i < 2; i++) {
       const grip = renderer.xr.getControllerGrip(i);
       rig.add(grip);
+      const aim = renderer.xr.getController(i);
       grip.addEventListener('connected', (e) => {
         const side = e.data.handedness === 'left' ? 0 : e.data.handedness === 'right' ? 1 : null;
         if (side === null) return;
-        this._grips[side] = grip; this._sources[side] = e.data;
+        this._grips[side] = grip; this._aims[side] = aim; this._sources[side] = e.data;
       });
       grip.addEventListener('disconnected', () => {
         for (let s = 0; s < 2; s++) if (this._grips[s] === grip) { this._grips[s] = null; this._sources[s] = null; }
@@ -53,7 +55,9 @@ export class XRInput {
       const g = this._grips[s];
       if (g && g.visible) {
         this.hands[s] = this._handLocal[s].copy(HAND_OFFSET).applyQuaternion(g.quaternion).add(g.position);
-        this.handQuats[s] = g.quaternion;
+        // Quest's grip pose is tilted 45 degrees up from where you point. Hands are drawn along the
+        // pointing direction, which is how your index finger really lies on the trigger.
+        this.handQuats[s] = this._aims[s].visible ? this._aims[s].quaternion : g.quaternion;
       } else this.hands[s] = this.handQuats[s] = null;
     }
     return this;

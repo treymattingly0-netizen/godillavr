@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0609.945a';
+import { CONFIG } from './config.js?v=261222.0645.8291';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -24,6 +24,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 const FWD = new THREE.Vector3(0, 0, 1);
 const PALM_DOWN = [new THREE.Quaternion().setFromAxisAngle(FWD, -Math.PI / 2), new THREE.Quaternion().setFromAxisAngle(FWD, Math.PI / 2)];
 
+// Where the drawn hand's middle is, seen from the collision ball at its knuckles.
+const KNUCKLES_TO_HAND = 0.042;
+
 export class Player {
   constructor(world, rig) {
     this.world = world;
@@ -40,7 +43,12 @@ export class Player {
       index: i,
       pos: new THREE.Vector3(),      // where the hand actually is (GT: lastHandPosition)
       target: new THREE.Vector3(),   // where the controller is (GT: CurrentHandPosition)
-      quat: new THREE.Quaternion(),  // hand orientation in the world (from the controller grip)
+      quat: new THREE.Quaternion(),  // how the hand is drawn: which way it points ...
+      view: new THREE.Vector3(),     // ... and where (never used for collisions; see _placeHands)
+      aim: new THREE.Quaternion(),   // smoothed controller direction, in the play space
+      aimed: false,
+      slack: new THREE.Vector3(),    // how far a surface holds the hand away from the controller
+      lay: 0,                        // 0-1: how much the hand lies flat on what it touches
       curl: [0, 0, 0],               // finger curl 0-1: index, middle, thumb
       normal: new THREE.Vector3(0, 1, 0),
       touching: false,               // GT: wasHandTouching
@@ -72,6 +80,7 @@ export class Player {
     this._turnQ = new THREE.Quaternion();
     this._turnHead = new THREE.Vector3();
     this._yawQ = new THREE.Quaternion();
+    this._layQ = new THREE.Quaternion(); this._noQ = new THREE.Quaternion();
     this._hitBox = null;
     this._normals = Array.from({ length: 32 }, () => new THREE.Vector3());
     this._normalBoxes = new Array(32);
@@ -212,8 +221,15 @@ export class Player {
     this._yawQ.setFromAxisAngle(UP, this.headYaw);
     for (const hand of this.hands) {
       const q = input.handQuats?.[hand.index];
-      if (q) hand.quat.copy(q).premultiply(rig.quaternion);
+      if (q) {
+        // Take out the tiny shake of holding still, but follow real movement without any delay.
+        if (!hand.aimed) hand.aim.copy(q);
+        else hand.aim.slerp(q, Math.min(1, (0.3 + 14 * hand.aim.angleTo(q)) * dt * 72));
+        hand.aimed = true;
+        hand.quat.copy(hand.aim).premultiply(rig.quaternion);
+      }
       else hand.quat.copy(this._yawQ).multiply(PALM_DOWN[hand.index]);
+      if (!q) hand.aimed = false;
       const c = input.handCurls?.[hand.index];
       for (let k = 0; k < 3; k++) hand.curl[k] = c ? c[k] : 0;
     }
@@ -334,6 +350,32 @@ export class Player {
     // Results for rendering.
     this.headPos.copy(head);
     this._torsoFrom(head, this.torsoPos);
+    this._placeHands(dt, input, head);
     if (rig.position.y < C.killY) this.respawn();
+  }
+
+  // Where the hands are drawn. Purely for looks: movement only uses hand.pos.
+  _placeHands(dt, input, head) {
+    for (const hand of this.hands) {
+      const local = input.hands[hand.index];
+      if (!local) { hand.slack.set(0, 0, 0); hand.lay = 0; continue; }
+      // In the air, exactly at the controller (the body may have been nudged since hand.pos was
+      // worked out). On a surface, where it's held; on letting go it glides back instead of jumping.
+      const at = this._currentHand(hand, local, head);
+      if (hand.touching) hand.slack.subVectors(hand.pos, at);
+      else hand.slack.multiplyScalar(Math.exp(-30 * dt));
+      hand.view.copy(at).add(hand.slack);
+      // Touching: tip the hand so the fingers lie along the surface instead of poking into it.
+      hand.lay += ((hand.touching ? 1 : 0) - hand.lay) * (1 - Math.exp(-18 * dt));
+      if (hand.lay > 0.01) {
+        const f = this._tmp.set(0, 0, -1).applyQuaternion(hand.quat), into = f.dot(hand.normal);
+        if (into < 0 && into > -0.97) {
+          const flat = this._tmp2.copy(f).addScaledVector(hand.normal, -into).normalize();
+          this._layQ.setFromUnitVectors(f, flat);
+          hand.quat.premultiply(this._noQ.identity().slerp(this._layQ, hand.lay));
+        }
+      }
+      hand.view.add(this._tmp.set(0, 0, KNUCKLES_TO_HAND).applyQuaternion(hand.quat));
+    }
   }
 }

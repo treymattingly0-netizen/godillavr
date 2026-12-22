@@ -27,6 +27,16 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.waitForTimeout(500);
   const c = await p.evaluate(() => __game.player.hands.map(h => h.curl.slice()));
   check('trigger curls the index finger, grip the middle', c[1][0] > 0.9 && c[0][1] > 0.9, JSON.stringify(c));
+  // The drawn hand points where the controller points, and is where the controller is.
+  await p.evaluate(() => { const c = __xr.controllers; c.left.position.set(-0.25, 1.1, -0.3); c.right.position.set(0.25, 1.1, -0.3); c.right.quaternion.set(0.2, -0.15, 0.1, 0.96).normalize?.(); });
+  await p.waitForTimeout(900);
+  const fit = await p.evaluate(() => [0, 1].map((i) => {
+    const V = __game.player.headPos.constructor, h = __game.player.hands[i], aim = __game.xrInput._aims[i], grip = __game.xrInput._grips[i];
+    const f = new V(0, 0, -1).applyQuaternion(h.quat), a = new V(0, 0, -1).applyQuaternion(aim.quaternion).applyQuaternion(__game.rig.quaternion);
+    return [f.angleTo(a) * 57.3, h.view.distanceTo(grip.getWorldPosition(new V())), h.touching];
+  }));
+  check('hands point where the controllers point, right where they are', fit.every(([deg, m]) => deg < 1 && m < 0.04), JSON.stringify(fit));
+  await p.evaluate(() => { __xr.controllers.right.quaternion.set(0, 0, 0, 1); });
   // Buttons and stick
   const yaw = () => p.evaluate(() => 2 * Math.atan2(__game.rig.quaternion.y, __game.rig.quaternion.w));
   const right = (fn, ...a) => p.evaluate(([f, a]) => __xr.controllers.right[f](...a), [fn, a]);
@@ -63,6 +73,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.evaluate(() => { __game.purple.cooldown = [0, 0, 0]; }); await full();
   await hands(0.08, -0.4);
   check('hands together merge them', await until(() => __game.purple.merged === 1));
+  await hands(0.45, -0.3); await set('squeeze', 0, 1);
+  check('Purple sticks to the right index finger, with the left hand free', await p.evaluate(() => {
+    const g = __game, V = g.player.headPos.constructor, orb = g.purple.orbs.get('me').orbs[2].group;
+    return g.purple.merged === 1 && orb.visible && orb.position.distanceTo(g.avatar.fingertip(1, 0, new V())) < 0.16;
+  }));
   await set('trigger', 1, 0);
   check('one trigger does not fire Purple', await fired() === 'false,false,false' && await p.evaluate(() => __game.purple.merged === 1));
   await set('trigger', 1, 1);

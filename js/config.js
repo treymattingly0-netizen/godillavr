@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.0609.945a', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.0645.8291', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -41,8 +41,8 @@ export const CONFIG = {
     mergeDistance: 0.28,    // bring your hands this close to merge them
     mergeTime: 0.8,         // seconds until the purple orb is ready
     // speed m/s, radius of the ball, cooldown and flight time in seconds
-    blue: { speed: 9, radius: 0.45, cooldown: 5, fly: 1.0, hold: 2.2, reach: 7, pull: 7 },  // stops after `fly`, pulls for `hold`
-    red: { speed: 22, radius: 0.32, cooldown: 5, fly: 1.6, reach: 5, push: 10, up: 6 },     // explodes on the first thing it meets
-    purple: { speed: 14, radius: 0.7, cooldown: 8, fly: 3, push: 8, up: 6.5 },              // goes through everything
+    blue: { speed: 9, radius: 0.3, cooldown: 5, fly: 1.0, hold: 2.2, reach: 7, pull: 7 },  // stops after `fly`, pulls for `hold`
+    red: { speed: 22, radius: 0.3, cooldown: 5, fly: 1.6, reach: 5, push: 10, up: 6 },     // explodes on the first thing it meets
+    purple: { speed: 14, radius: 0.6, cooldown: 8, fly: 3, push: 8, up: 6.5 },              // goes through everything
   },
 };
