@@ -28,6 +28,6 @@ run() {
     echo "=== ${names[$i]}: $ok (${SECONDS}s) ==="; cat "out/${names[$i]}.log"
   done
 }
-if [ $# -gt 0 ]; then run "$@"; else run mpfull comptest; run nettest vrsmoke captest; fi
+if [ $# -gt 0 ]; then run "$@"; else run mpfull comptest; run nettest vrsmoke captest purpletest; fi
 [ $status = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $status

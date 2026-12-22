@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261221.2317.5eec';
-import { MAX_PLAYERS, validPose } from './net.js?v=261221.2317.5eec';
+import { Avatar } from './avatar.js?v=261222.0501.a8fc';
+import { MAX_PLAYERS, validPose } from './net.js?v=261222.0501.a8fc';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -8,7 +8,8 @@ import { MAX_PLAYERS, validPose } from './net.js?v=261221.2317.5eec';
 //      leftX, leftY, leftZ, rightX, rightY, rightZ, flags,                       // 0-16
 //      leftQuat(4), rightQuat(4),                                                // 17-24
 //      leftCurl(3), rightCurl(3)]                                                // 25-30
-// flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching
+// flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching,
+// bits 4-6 orbs (see purple.js)
 // (Older 17-number packets are still accepted.)
 const LEN = 31;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -16,7 +17,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 export function packPlayer(p) {
   const h = p.hands;
-  const flags = (h[0].tracked ? 1 : 0) | (h[1].tracked ? 2 : 0) | (h[0].touching ? 4 : 0) | (h[1].touching ? 8 : 0);
+  const flags = (h[0].tracked ? 1 : 0) | (h[1].tracked ? 2 : 0) | (h[0].touching ? 4 : 0) | (h[1].touching ? 8 : 0) | (p.orbFlags || 0);
   return [
     p.headPos.x, p.headPos.y, p.headPos.z,
     p.headQuat.x, p.headQuat.y, p.headQuat.z, p.headQuat.w,
@@ -67,6 +68,7 @@ class RemotePlayer {
       this.state.hands[i].tracked = !!(f & (1 << i));
       this.state.hands[i].touching = !!(f & (4 << i));
     }
+    this.state.orbFlags = f;
     if (d.length === LEN) {
       for (let i = 0; i < 2; i++) {
         t.handQuats[i].fromArray(d, 17 + i * 4).normalize();
@@ -143,6 +145,8 @@ export class RemotePlayers {
       p.update(dt);
     }
   }
+
+  has(player) { for (const p of this.players.values()) if (p === player) return true; return false; }
 
   get count() { return this.players.size; }
 }

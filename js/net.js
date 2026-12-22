@@ -14,6 +14,7 @@
 //                    k is a short number for a player; id/uid/name/color come with it only when they
 //                    change and once a second. (Clients that don't send p:2 get one 's' per player.)
 //   host -> client   { t:'leave', id }, { t:'full', max };   either way: { t:'bye' }
+//   either way       { t:'p', o:[x,y,z], v:[x,y,z] }   someone fired a Hollow Purple; the host passes it on
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -47,6 +48,13 @@ export function validPose(d) {
   if (Math.abs(d[0]) > 1000 || Math.abs(d[1]) > 1000 || Math.abs(d[2]) > 1000 || !near(7)) return false;
   // An untracked hand stays where it was last seen, so it may be far away (it isn't drawn).
   return (!(d[16] & 1) || near(10)) && (!(d[16] & 2) || near(13));
+}
+
+// A shot: where from and which way. `from` is the shooter's pose: it has to start near them.
+function validShot(m, from) {
+  const vec = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+  return vec(m.o) && vec(m.v) && Math.abs(Math.hypot(...m.v) - 1) < 0.05 && m.o.every((x) => Math.abs(x) < 1000)
+    && (!from || Math.hypot(m.o[0] - from[0], m.o[1] - from[1], m.o[2] - from[2]) < 6);
 }
 
 const validUid = (u) => typeof u === 'string' && /^[a-z0-9]{1,16}$/.test(u);
@@ -160,6 +168,15 @@ export class Net {
       conn.on('data', (msg) => {
         if (!this.clients.has(conn.peer)) return; // turned away (room full)
         if (msg && msg.t === 'bye') { this._dropClient(conn.peer); return; }
+        if (msg && msg.t === 'p') {
+          const p = this._players.get(conn.peer), now = performance.now();
+          // No faster than the game itself allows (with some slack for bad timing).
+          if (!p.state || !validShot(msg, p.state.d) || now - (p.lastShot ?? -Infinity) < 6000) return;
+          p.lastShot = now;
+          this._shoot(msg.o, msg.v, conn.peer);
+          this.onShot?.(msg.o, msg.v);
+          return;
+        }
         if (!msg || typeof msg !== 'object' || msg.t !== 's') return;
         this.lastHeard.set(conn.peer, performance.now());
         const p = this._players.get(conn.peer);
@@ -232,6 +249,7 @@ export class Net {
         this._lastHostMsg = performance.now();
         if (msg.t === 'full') { this._roomFull(msg.max); return; }
         if (msg.t === 's' || msg.t === 'w') this._lastInRoom = this._lastHostMsg;
+        if (msg.t === 'p') { if (validShot(msg)) this.onShot?.(msg.o, msg.v); return; }
         if (msg.t === 'w') this._receiveWorld(msg);
         else if (msg.t === 's' && typeof msg.id === 'string') this._receiveState(msg);
         else if (msg.t === 'bye') { this._status('Host left, reconnecting…'); this._retry(100 + Math.random() * 900); }
@@ -360,6 +378,16 @@ export class Net {
       if (now - (this.lastHeard.get(id) ?? now) > 6000) this._dropClient(id);
     }
     this._relay(msg);
+  }
+
+  // Tell everyone we fired. (onShot(origin, dir) is called when someone else does.)
+  sendShot(o, v) {
+    if (this.isHost) this._shoot(o, v, null);
+    else if (this.hostConn?.open) this.hostConn.send({ t: 'p', o, v });
+  }
+
+  _shoot(o, v, except) {
+    for (const [id, c] of this.clients) if (id !== except && c.open) c.send({ t: 'p', o, v });
   }
 
   // Host: send every client everyone else's latest state, all in one message.

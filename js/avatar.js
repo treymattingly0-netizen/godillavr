@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261221.2317.5eec';
+import { CONFIG } from './config.js?v=261222.0501.a8fc';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.

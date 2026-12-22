@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261221.2317.5eec';
+import { CONFIG } from './config.js?v=261222.0501.a8fc';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -48,6 +48,7 @@ export class Player {
       needsInit: true,
       first: new THREE.Vector3(),    // this frame's body movement from this hand
     }));
+    this.knockT = 0;           // time left in which hands can't hold on (see knock)
     this.onHandContact = null; // (handIndex, impactSpeed) => void
 
     this.history = Array.from({ length: CONFIG.velocityHistorySize }, () => new THREE.Vector3());
@@ -92,6 +93,14 @@ export class Player {
     this.rig.position.z += (Math.random() - 0.5) * 3;
     this.velocity.set(0, 0, 0);
     this.resetHands();
+  }
+
+  // Throw the player. Their hands lose their grip for a moment, or a hand resting on the ground
+  // would cancel it right away.
+  knock(velocity) {
+    this.resetHands();
+    this.velocity.copy(velocity);
+    this.knockT = 0.35;
   }
 
   // Turn the player around their head (snap or smooth turning). Like GorillaLocomotion's Turn,
@@ -202,6 +211,8 @@ export class Player {
       for (let k = 0; k < 3; k++) hand.curl[k] = c ? c[k] : 0;
     }
     const head = this._head;
+    const knocked = this.knockT > 0;
+    if (knocked) this.knockT -= dt;
     if (!this._started) { this._started = true; this.resetHands(); }
 
     // 1. Body physics (GT's rigidbody): gravity + velocity, then torso/head collision.
@@ -220,6 +231,7 @@ export class Player {
       if (!local) { hand.tracked = false; hand.touching = false; hand.needsInit = true; continue; }
       hand.tracked = true;
       const cur = this._currentHand(hand, local, head);
+      if (knocked) { hand.touching = false; hand.needsInit = true; continue; }
       if (hand.needsInit) {
         hand.needsInit = false;
         this.world.pushOut(cur, r, this._push);
@@ -258,6 +270,7 @@ export class Player {
       const local = input.hands[hand.index];
       if (!local) continue;
       const cur = this._currentHand(hand, local, head);
+      if (knocked) { hand.pos.copy(cur); continue; }
       const dist = this._tmp.subVectors(cur, hand.pos);
       if (this._iterativeCast(hand.pos, r, dist, !both, this._end)) {
         hand.pos.copy(this._end);

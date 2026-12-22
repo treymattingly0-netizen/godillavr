@@ -41,6 +41,21 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.evaluate(() => { __xr.controllers.left.position.set(-0.2, 0.9, -0.35); __xr.controllers.right.position.set(0.2, 0.9, -0.35); });
   await p.waitForTimeout(600);
   await p.screenshot({ path: S + 'out/vr_smoke.png' });
+  // Hollow Purple with real controllers: hold triggers, hands together, push.
+  const hands = (x, z) => p.evaluate(([x, z]) => { __xr.controllers.left.position.set(-x, 1.1, z); __xr.controllers.right.position.set(x, 1.1, z); }, [x, z]);
+  await p.evaluate(() => { __game.purple.until = Date.now() + 1e6; for (const c of ['left', 'right']) { __xr.controllers[c].updateButtonValue('trigger', 1); __xr.controllers[c].updateButtonValue('squeeze', 0); } });
+  await hands(0.3, -0.25);
+  const until = (f) => p.waitForFunction(f, null, { timeout: 20000 }).then(() => true, () => false);
+  const charged = await until(() => __game.purple.charge.every((c) => c === 1));
+  await p.waitForTimeout(500);
+  check('triggers charge both orbs, which wait until the hands meet', charged && await p.evaluate(() => __game.purple.merged === 0));
+  await hands(0.08, -0.25);
+  check('hands together merge them', await until(() => __game.purple.merged === 1));
+  await p.waitForTimeout(500);
+  check('it does not fire by itself', await p.evaluate(() => __game.purple.merged === 1 && !__game.purple.shots.length));
+  await hands(0.08, -0.6);
+  check('pushing forward fires', await until(() => __game.purple.shots.length === 1));
+
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});
   await p.waitForTimeout(500);

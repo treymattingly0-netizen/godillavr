@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261221.2317.5eec';
-import { MAX_PLAYERS } from './net.js?v=261221.2317.5eec';
+import { CONFIG } from './config.js?v=261222.0501.a8fc';
+import { MAX_PLAYERS } from './net.js?v=261222.0501.a8fc';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -93,7 +93,7 @@ class KeyboardMesh {
 
 export class Computer {
   // origin: [x, z] of the keyboard center on the ground.
-  // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode},
+  // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode, purpleDays},
   //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setTurnMode(mode), onKey(handIndex) }
   constructor(scene, world, origin, api) {
     this.api = api;
@@ -276,6 +276,10 @@ export class Computer {
       line('Type a code:', 225, 26, '#9fb3c8');
       field(this.roomBuf, 280);
       line('ENTER  join    DEL  erase', 350, 26, '#9fb3c8');
+      if (info.purpleDays && !this.message) {
+        line(`HOLLOW PURPLE: ${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left!`, 408, 28, '#c77dff', true);
+        line('Hold both triggers, hands together, then push forward', 446, 24, '#c77dff');
+      }
     } else if (page === 'NAME') {
       line('YOUR NAME', 115, 34, '#ffd166', true);
       line(`Current name: ${info.name}`, 165);

@@ -59,6 +59,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/voice.js` | Voice chat: a full mesh of PeerJS media calls with positional audio. |
 | `js/computer.js` | The in-world computer: a canvas texture screen and a physical keyboard. The keyboard is one mesh with one label texture (`KeyboardMesh`); separate keys cost 500+ draw calls. |
 | `js/xrinput.js` | Headset and controllers: poses, finger curls, turning, buttons, haptics. |
+| `js/purple.js` | Hollow Purple: charging, merging, firing, hits, drawing. Its settings are in `CONFIG.purple`. Hits are decided by the player who gets hit; the host checks shots and limits their rate. |
 | `js/sfx.js` | The shared AudioContext and the game sounds. |
 | `js/desktop.js` | Desktop (non-VR) controls. |
 | `js/main.js` | Wires everything together: renderer, XR session, UI panel and the game loop. Exposes `window.__game` for tests and debugging. |
@@ -100,8 +101,9 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 |---|---|---|
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
+| `purpletest.js` | Hollow Purple: seen by all, throws who it hits, cooldown, end date | 9/9 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 18/18 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start | 9/9 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, Hollow Purple with controllers | 13/13 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -124,6 +126,7 @@ Test notes:
 - **Avatar:** the original "Godilla" low-poly gorilla, with no spikes. Hands are rounded with slightly pointy fingers, and arms have elbows. Don't copy Gorilla Tag's actual art or assets.
 - **Removed features:** the ender pearl and the portal gun were added and later removed at the owner's request. Don't bring them back.
 - **Room cap:** 10 players.
+- **Hollow Purple is a limited-time power.** It ends by itself at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring it back, set a later date. It throws whoever it hits, and doesn't change how the shooter moves.
 
 ## Known weaknesses and ideas
 

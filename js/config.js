@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261221.2317.5eec', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.0501.a8fc', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -33,4 +33,16 @@ export const CONFIG = {
   spawn: [0, 0.2, 0],
   snapTurnDegrees: 45,
   smoothTurnSpeed: 120,     // degrees per second at full stick
+
+  // Hollow Purple (js/purple.js), a limited-time power.
+  purple: {
+    until: '2026-12-30T08:00:00Z', // switches itself off then (set a later date to bring it back)
+    chargeTime: 0.7,        // seconds holding a trigger to fill a blue / red orb
+    mergeDistance: 0.28,    // bring your hands this close to merge them
+    mergeTime: 0.8,         // seconds until the purple orb is ready
+    pushSpeed: 1.3,         // push your hands forward this fast to fire
+    cooldown: 8,            // seconds before you can charge again
+    speed: 14, flyTime: 3, radius: 0.7,
+    knockSpeed: 8, knockUp: 6.5, // how hard it throws whoever it hits
+  },
 };

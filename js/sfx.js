@@ -37,3 +37,38 @@ export function thump(strength) {
   src.connect(f).connect(g).connect(ctx.destination);
   src.start();
 }
+
+// The deep hum of a purple orb building up. level 0 = off. Call every frame.
+let humNode = null;
+export function hum(level) {
+  if (!ctx) return;
+  if (level <= 0) {
+    if (humNode) {
+      const { g, os } = humNode;
+      g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      for (const o of os) o.stop(ctx.currentTime + 0.3);
+      humNode = null;
+    }
+    return;
+  }
+  if (!humNode) {
+    const g = ctx.createGain(); g.gain.value = 0;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const os = [55, 55.8, 110.5].map((hz) => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(); return o; });
+    f.connect(g).connect(ctx.destination);
+    humNode = { g, os };
+  }
+  humNode.g.gain.setTargetAtTime(0.14 * level, ctx.currentTime, 0.05);
+  humNode.os.forEach((o, i) => o.frequency.setTargetAtTime([55, 55.8, 110.5][i] * (1 + 0.6 * level), ctx.currentTime, 0.1));
+}
+
+// Firing it, or being hit by it. level 0-1: quieter from far away.
+export function boom(level) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(28, t + 0.7);
+  const g = ctx.createGain(); g.gain.setValueAtTime(0.7 * level, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.95);
+  thump(level);
+}
