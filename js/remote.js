@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261222.0645.8291';
-import { MAX_PLAYERS, validPose } from './net.js?v=261222.0645.8291';
+import { Avatar } from './avatar.js?v=261222.0722.83f5';
+import { MAX_PLAYERS, validPose } from './net.js?v=261222.0722.83f5';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -9,7 +9,7 @@ import { MAX_PLAYERS, validPose } from './net.js?v=261222.0645.8291';
 //      leftQuat(4), rightQuat(4),                                                // 17-24
 //      leftCurl(3), rightCurl(3)]                                                // 25-30
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching,
-// bits 4-6 orbs (see purple.js)
+// bits 4-7 orbs (see purple.js)
 // (Older 17-number packets are still accepted.)
 const LEN = 31;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -109,8 +109,8 @@ class RemotePlayer {
 }
 
 export class RemotePlayers {
-  constructor(scene) {
-    this.scene = scene;
+  constructor(scene, world) {
+    this.scene = scene; this.world = world;
     this.players = new Map();
   }
 
@@ -143,6 +143,7 @@ export class RemotePlayers {
     for (const [id, p] of this.players) {
       if (now - p.lastSeen > 5000) { this._delete(id); continue; } // timed out
       p.update(dt);
+      for (const h of p.state.hands) if (h.touching && h.tracked) h.surface = this.world.surfaceAt(h.pos);
     }
   }
 

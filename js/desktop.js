@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0645.8291';
+import { CONFIG } from './config.js?v=261222.0722.83f5';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
 //   W/A/S/D  run with alternating hand strokes
 //   Space    slam both hands down to jump
 //   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available)
+//   G        hold for the domain expansion
 //   Q / E    press left / right hand into the ground and hold
 export class DesktopSim {
   constructor(dom) {
@@ -81,6 +82,7 @@ export class DesktopSim {
       if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = g - 0.15;
       if (slamY !== null) y = slamY;
       this.curls[i][1] = k.has('KeyF') || k.has(i ? 'KeyX' : 'KeyZ') ? 1 : 0;
+      this.curls[i][2] = i === 1 && k.has('KeyG') ? 1 : 0;
       if (k.has('KeyF')) { x = side * 0.09; y = -0.2; z = -0.45; }
 
       // Real hands move smoothly; ease toward the scripted pose so they never teleport.

@@ -32,7 +32,8 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 - **Finger controls:**
   - Index follows the trigger.
   - Middle follows the grip.
-  - Thumb follows touching the A, B, X or Y buttons or the thumbstick.
+  - Fingers light up in the color of the surface they touch, and each surface has its own sound (`SURFACES` in `world.js`, `TOUCH` in `sfx.js`; pass `surface` to `addBox`).
+  - The thumb swings in against the index finger. It follows touching the A, B, X or Y buttons or the thumbstick.
 - **Multiplayer:** rooms by code, joined with `?room=` links or the in-world computer. Up to **10 players per room**. Name tags, color, and voice chat.
 - **The in-world computer:** a big screen with a keyboard you press with your hands. It has these pages:
   - Room: type a code and press Enter.
@@ -60,6 +61,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/computer.js` | The in-world computer: a canvas texture screen and a physical keyboard. The keyboard is one mesh with one label texture (`KeyboardMesh`); separate keys cost 500+ draw calls. |
 | `js/xrinput.js` | Headset and controllers: poses, finger curls, turning, buttons, haptics. |
 | `js/purple.js` | Blue, Red and Hollow Purple: charging, merging, firing and what they do. Settings are in `CONFIG.purple`. Every player simulates the same flight and applies only its effect on themselves; the host checks shots and limits their rate. |
+| `js/domain.js` | Infinite Void: the hold, the freeze and the sky inside. Sent as shot kind 3. |
 | `js/orbfx.js` | How the orbs, trails and explosions look (shaders). |
 | `js/sfx.js` | The shared AudioContext and the game sounds. |
 | `js/desktop.js` | Desktop (non-VR) controls. |
@@ -102,9 +104,10 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 |---|---|---|
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
+| `domaintest.js` | Infinite Void: hold time, freezing, cooldown, end date; surfaces light the fingers | 16/16 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts, Purple throws, cooldown, end date | 15/15 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 19/19 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers with controllers | 19/19 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers with controllers | 22/22 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -128,7 +131,8 @@ Test notes:
 - **Avatar:** the owner's own block model (they sent a picture): faceted barrel body, floating head, thick two-part arms, blocky jointed hands, with the fur, face and chest textures painted on. It's built in code from `barrel()` in `avatar.js`. No spikes. Don't copy Gorilla Tag's actual art or assets.
 - **Removed features:** the ender pearl and the portal gun were added and later removed at the owner's request. Don't bring them back.
 - **Room cap:** 10 players.
-- **Blue, Red and Hollow Purple are limited-time powers.** They end by themselves at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring them back, set a later date. Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple throws whoever it touches. None of them affect the shooter. Grip charges, trigger fires, both triggers at once fire Purple. Orbs sit on the tip of the index finger; Purple sticks to the right one while the right grip is held. Using them is switched on per player (OPT 4 on the SETTINGS page) and is off by default; players with it off can still be hit.
+- **Blue, Red and Hollow Purple are limited-time powers.** They end by themselves at `CONFIG.purple.until` (30 December 2026, 08:00 UTC). To bring them back, set a later date. Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple throws whoever it touches. None of them affect the shooter. Grip charges, trigger fires, the right trigger alone fires Purple. Orbs sit on the tip of the index finger; Purple sticks to the right one while the right grip is held. Using them is switched on per player (OPT 4 on the SETTINGS page) and is off by default; players with it off can still be hit.
+- **Infinite Void (domain expansion):** hold A + right grip for 5 seconds. Everyone within 9 m except the caster is frozen for 8 seconds. Same switch and end date as the other powers. Frozen players can always still look around: never lock the headset view. A knock they take while frozen lands when they thaw.
 
 ## Known weaknesses and ideas
 

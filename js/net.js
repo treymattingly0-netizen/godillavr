@@ -14,10 +14,11 @@
 //                    k is a short number for a player; id/uid/name/color come with it only when they
 //                    change and once a second. (Clients that don't send p:2 get one 's' per player.)
 //   host -> client   { t:'leave', id }, { t:'full', max };   either way: { t:'bye' }
-//   either way       { t:'p', k, o:[x,y,z], v:[x,y,z], id? }   someone fired (k: 0 blue, 1 red, 2 purple);
+//   either way       { t:'p', k, o:[x,y,z], v:[x,y,z], id? }   someone fired (k: 0 blue, 1 red, 2 purple,
+//                    3 domain expansion);
 //                    the host passes it on and fills in who
 
-import { CONFIG } from './config.js?v=261222.0645.8291';
+import { CONFIG } from './config.js?v=261222.0722.83f5';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -54,11 +55,11 @@ export function validPose(d) {
 }
 
 // Shortest time between shots of each kind, with some slack for bad timing.
-const SHOT_GAP = ['blue', 'red', 'purple'].map((k) => CONFIG.purple[k].cooldown * 750);
+const SHOT_GAP = ['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purple[k].cooldown * 750);
 // A shot: where from and which way. `from` is the shooter's pose: it has to start near them.
 function validShot(m, from) {
   const vec = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
-  return (m.k === 0 || m.k === 1 || m.k === 2) && vec(m.o) && vec(m.v) && Math.abs(Math.hypot(...m.v) - 1) < 0.05 && m.o.every((x) => Math.abs(x) < 1000)
+  return (m.k === 0 || m.k === 1 || m.k === 2 || m.k === 3) && vec(m.o) && vec(m.v) && Math.abs(Math.hypot(...m.v) - 1) < 0.05 && m.o.every((x) => Math.abs(x) < 1000)
     && (!from || Math.hypot(m.o[0] - from[0], m.o[1] - from[1], m.o[2] - from[2]) < 6);
 }
 
@@ -176,7 +177,7 @@ export class Net {
         if (msg && msg.t === 'p') {
           const p = this._players.get(conn.peer), now = performance.now();
           // No faster than the game itself allows (with some slack for bad timing).
-          if (!p.state || !validShot(msg, p.state.d) || now - ((p.lastShot ??= [-1e9, -1e9, -1e9])[msg.k]) < SHOT_GAP[msg.k]) return;
+          if (!p.state || !validShot(msg, p.state.d) || now - ((p.lastShot ??= [-1e9, -1e9, -1e9, -1e9])[msg.k]) < SHOT_GAP[msg.k]) return;
           p.lastShot[msg.k] = now;
           this._shoot(msg.k, msg.o, msg.v, conn.peer);
           this.onShot?.(msg.k, msg.o, msg.v, conn.peer);

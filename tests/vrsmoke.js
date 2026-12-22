@@ -79,9 +79,29 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     return g.purple.merged === 1 && orb.visible && orb.position.distanceTo(g.avatar.fingertip(1, 0, new V())) < 0.16;
   }));
   await set('trigger', 1, 0);
-  check('one trigger does not fire Purple', await fired() === 'false,false,false' && await p.evaluate(() => __game.purple.merged === 1));
-  await set('trigger', 1, 1);
-  check('both triggers fire Purple', await p.evaluate(() => __game.purple.cooldown[2] > 0 && __game.purple.shots.some((s) => s.kind === 2)));
+  check('the left trigger does not fire Purple', await fired() === 'false,false,false' && await p.evaluate(() => __game.purple.merged === 1));
+  await set('trigger', 0, 1);
+  check('the right trigger alone fires Purple', await p.evaluate(() => __game.purple.cooldown[2] > 0 && __game.purple.shots.some((s) => s.kind === 2)));
+
+  // Domain expansion: A + grip on the right hand
+  await set('trigger', 0, 0); await set('squeeze', 0, 0);
+  const a = (v) => p.evaluate((v) => __xr.controllers.right.updateButtonValue('a-button', v), v);
+  await p.evaluate(() => { __game.purple.cooldown = [0, 0, 0]; });
+  await a(1); await p.waitForTimeout(500);
+  check('A alone does not start the domain, and curls the thumb in', await p.evaluate(() => {
+    const g = __game, [base, , , , yaw] = g.avatar.handMeshes[1].userData.joints[2];
+    return g.domain.charge === 0 && g.player.hands[1].curl[2] === 1 && Math.sign(yaw) !== Math.sign(base.rotation.y);
+  }));
+  await a(0); await p.waitForTimeout(400);
+  const shown = await p.evaluate(() => { const v = __game.avatar.debug.visible; __game.avatar.debug.visible = false; return v; });
+  await set('squeeze', 0, 1); await a(1);
+  const began = await until(() => __game.domain.charge > 0.05);
+  await p.evaluate(() => { __game.domain.charge = Math.max(__game.domain.charge, 0.9); }); // (domaintest times the full five seconds)
+  const open = began && await until(() => __game.domain.spheres.length === 1 && __game.domain.spheres[0].radius > 8.9);
+  check('A + grip held opens the domain, without charging Red', open && await p.evaluate(() => __game.purple.charge[1] === 0 && !__game.player.frozen));
+  await p.waitForTimeout(700); await p.screenshot({ path: S + 'out/vr_domain.png' });
+  await a(0); await set('squeeze', 0, 0);
+  check('A still shows the colliders, but not after the domain', shown && await p.evaluate(() => !__game.avatar.debug.visible));
 
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});

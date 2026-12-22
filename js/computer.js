@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0645.8291';
-import { MAX_PLAYERS } from './net.js?v=261222.0645.8291';
+import { CONFIG } from './config.js?v=261222.0722.83f5';
+import { MAX_PLAYERS } from './net.js?v=261222.0722.83f5';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -125,9 +125,9 @@ export class Computer {
 
     // Screen on a stand behind the desk (solid too).
     const sw = 2.4, sh = 1.35, sy = 1.02, sz = oz - 0.75;
-    world.addBox([ox, sy, sz - 0.05], [sw + 0.12, sh + 0.12, 0.08], dark);
-    world.addBox([ox - 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark);
-    world.addBox([ox + 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark);
+    world.addBox([ox, sy, sz - 0.05], [sw + 0.12, sh + 0.12, 0.08], dark, { surface: 'metal' });
+    world.addBox([ox - 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
+    world.addBox([ox + 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
     this.canvas = document.createElement('canvas');
     this.canvas.width = 1024; this.canvas.height = 576;
     this.tex = new THREE.CanvasTexture(this.canvas);
@@ -313,8 +313,11 @@ export class Computer {
       opt(3, `Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 310);
       line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Clicking a thumbstick in also mutes / unmutes', 343, 22, '#9fb3c8');
       opt(4, `Powers: ${!info.purpleDays ? 'EVENT OVER' : info.powersOn ? 'ON' : 'OFF'}`, 385);
-      line('Hold grip to charge, trigger to fire. Left BLUE, right RED.', 418, 22, '#c77dff');
-      if (!this.message) line('PURPLE: charge both, touch hands, then press both triggers', 448, 22, '#c77dff');
+      line('Hold grip to charge, trigger to fire. Left BLUE, right RED.', 413, 21, '#c77dff');
+      if (!this.message) {
+        line('PURPLE: charge both, touch hands, then right trigger', 438, 21, '#c77dff');
+        line('INFINITE VOID: hold A + right grip for 5 seconds', 463, 21, '#8fd0ff');
+      }
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

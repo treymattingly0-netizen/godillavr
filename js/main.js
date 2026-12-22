@@ -1,17 +1,18 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0645.8291';
-import { World } from './world.js?v=261222.0645.8291';
-import { Player } from './player.js?v=261222.0645.8291';
-import { Avatar } from './avatar.js?v=261222.0645.8291';
-import { DesktopSim } from './desktop.js?v=261222.0645.8291';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.0645.8291';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.0645.8291';
-import { Voice } from './voice.js?v=261222.0645.8291';
-import { Computer } from './computer.js?v=261222.0645.8291';
-import { HollowPurple } from './purple.js?v=261222.0645.8291';
-import { tickFx } from './orbfx.js?v=261222.0645.8291';
-import { XRInput } from './xrinput.js?v=261222.0645.8291';
-import { getAudio, unlockAudio, resumeAudio, keyClick, thump } from './sfx.js?v=261222.0645.8291';
+import { CONFIG } from './config.js?v=261222.0722.83f5';
+import { World } from './world.js?v=261222.0722.83f5';
+import { Player } from './player.js?v=261222.0722.83f5';
+import { Avatar } from './avatar.js?v=261222.0722.83f5';
+import { DesktopSim } from './desktop.js?v=261222.0722.83f5';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.0722.83f5';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.0722.83f5';
+import { Voice } from './voice.js?v=261222.0722.83f5';
+import { Computer } from './computer.js?v=261222.0722.83f5';
+import { HollowPurple } from './purple.js?v=261222.0722.83f5';
+import { Domain } from './domain.js?v=261222.0722.83f5';
+import { tickFx } from './orbfx.js?v=261222.0722.83f5';
+import { XRInput } from './xrinput.js?v=261222.0722.83f5';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.0722.83f5';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -52,13 +53,13 @@ function gridTexture(base, line) {
 const plateTex = gridTexture('#6aa84f', '#5b9443');
 plateTex.repeat.set(100, 100); // 2 m squares
 const world = new World(scene);
-world.addBox([0, -1, 0], [200, 2, 200], new THREE.MeshStandardMaterial({ map: plateTex, roughness: 1 }), { castShadow: false });
+world.addBox([0, -1, 0], [200, 2, 200], new THREE.MeshStandardMaterial({ map: plateTex, roughness: 1 }), { castShadow: false, surface: 'grass' });
 
 // A few test blocks off to the side for climbing / wall practice. Delete freely.
 const blockMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
 world.addBox([0, 0.25, -8], [3, 0.5, 3], blockMat(0xc9a27e));   // low step
 world.addBox([5, 0.75, -9], [2.5, 1.5, 2.5], blockMat(0xb08968)); // waist-high block
-const ice = { slip: CONFIG.iceSlip };
+const ice = { slip: CONFIG.iceSlip, surface: 'ice' };
 world.addBox([-6, 2, -10], [6, 4, 1], blockMat(0x8d99ae), ice);  // slippery grey wall
 world.addBox([-6, 0.05, -4], [5, 0.1, 5], blockMat(0x9aa5b8), ice); // slippery grey ice patch
 world.addBox([9, 3, -3], [1.2, 6, 1.2], blockMat(0x9c6644));     // pillar
@@ -95,7 +96,7 @@ ui.name.addEventListener('keydown', (e) => { if (e.key === 'Enter') ui.name.blur
 ui.name.addEventListener('change', () => store.set('name', ui.name.value.trim().slice(0, 16) || 'Gorilla'));
 ui.color.addEventListener('input', () => { avatar.setColor(ui.color.value); store.set('color', ui.color.value); });
 
-const remotes = new RemotePlayers(scene);
+const remotes = new RemotePlayers(scene, world);
 let netText = 'Offline';
 const net = new Net({
   getState: () => ({ name: ui.name.value.trim().slice(0, 16) || 'Gorilla', color: ui.color.value, d: packPlayer(player) }),
@@ -198,14 +199,19 @@ const purple = new HollowPurple(scene, world, player, avatar, remotes, {
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 });
 purple.enabled = store.get('powers', '0') === '1'; // off until you switch it on
-net.onShot = (k, o, v, id) => purple.receive(k, o, v, id);
+const domain = new Domain(scene, player, remotes, purple, {
+  send: (k, o, v) => net.sendShot(k, o, v),
+  pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
+});
+net.onShot = (k, o, v, id) => (k === 3 ? domain.receive(o, v, id) : purple.receive(k, o, v, id));
 document.getElementById('purple').hidden = !purple.active;
 
 // ---------- Sound + haptics on hand contact ----------
-player.onHandContact = (i, speed) => {
+player.onHandContact = (i, speed, at) => {
+  const surface = player.hands[i].surface = world.surfaceAt(at);
   const s = Math.min(1, speed / 4);
   if (s < 0.05) return;
-  thump(s);
+  touchSound(surface, s);
   xrInput.pulse(i, 0.2 + 0.6 * s, 25);
 };
 
@@ -264,6 +270,7 @@ let hudTimer = 0;
 // ---------- Main loop ----------
 const SUN_OFFSET = new THREE.Vector3(8, 15, 6);
 const clock = new THREE.Clock();
+const ear = new THREE.Vector3(), earQuat = new THREE.Quaternion();
 
 renderer.setAnimationLoop((time, frame) => {
   const dt = Math.min(clock.getDelta(), 1 / 30);
@@ -277,13 +284,15 @@ renderer.setAnimationLoop((time, frame) => {
     camera.quaternion.copy(input.headQuat);
   }
 
+  domain.update(dt, renderer.xr.isPresenting ? xrInput.domainHeld : desktop.keys.has('KeyG'));
   player.update(dt, input);
   const firstPerson = renderer.xr.isPresenting || !thirdPerson;
   avatar.update(player, !firstPerson, dt);
   remotes.update(dt);
   tickFx(renderer);
   purple.update(dt, { desktop: !renderer.xr.isPresenting });
-  voice.update(player.headPos, player.headQuat);
+  // You hear from where you really look, also while your body is frozen.
+  voice.update(ear.copy(input.head).applyMatrix4(rig.matrixWorld), earQuat.copy(input.headQuat).premultiply(rig.quaternion));
   computer.update(dt, player);
 
   // Keep the shadow area centred on the player.
@@ -324,4 +333,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, avatar, xrInput, camera, renderer };
+window.__game = { player, desktop, world, rig, net, remotes, voice, computer, settings, purple, domain, avatar, xrInput, camera, renderer };

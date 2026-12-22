@@ -1,13 +1,15 @@
 // Sound: the shared AudioContext (voice chat uses it too) and the little game sounds.
 let ctx = null;
-let noise = null;
 
 export const getAudio = () => ctx;
 
 // Browsers only allow sound after a click or key press, so call this from one. It also wakes
 // sound up again: browsers pause it when the headset sleeps or the page is in the background.
 export function unlockAudio() {
-  ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    orbBus(); // made here, so the first step you take doesn't stutter
+  }
   resumeAudio();
 }
 
@@ -23,25 +25,27 @@ export function keyClick() {
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.06);
 }
 
-// A hand hitting something. strength 0-1.
-export function thump(strength) {
-  if (!ctx) return;
-  if (!noise) { // made once: this plays on every step
-    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.12), ctx.sampleRate);
-    const d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
-  }
-  const src = ctx.createBufferSource(); src.buffer = noise;
-  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + 900 * strength;
-  const g = ctx.createGain(); g.gain.value = 0.15 + 0.6 * strength;
-  src.connect(f).connect(g).connect(ctx.destination);
-  src.start();
+// A hand hitting something. surface: see SURFACES in world.js. strength 0-1.
+// The pitch differs a little every time, so running doesn't sound like a machine.
+const TOUCH = {
+  // Soft pat and a rustle of blades
+  grass: (o, s, p) => { air(o, 'lowpass', 420 * p, 160, 0.09, 0.9 * s); air(o, 'bandpass', 3200 * p, 5200 * p, 0.13, 0.3 * s, 0.02, 0.8); air(o, 'bandpass', 4300 * p, 2600, 0.09, 0.14 * s, 0.01, 1.5, 0.05); },
+  // Hollow knock
+  wood: (o, s, p) => { tone(o, 'sine', 215 * p, 185 * p, 0.16, 0.9 * s, 0.002); tone(o, 'triangle', 540 * p, 500 * p, 0.07, 0.4 * s, 0.002); air(o, 'bandpass', 1300, 700, 0.03, 0.7 * s, 0.002, 1.5); },
+  // Glassy tick with a scrape
+  ice: (o, s, p) => { tone(o, 'sine', 1850 * p, 1820 * p, 0.28, 0.22 * s, 0.002); tone(o, 'sine', 3130 * p, 3100 * p, 0.18, 0.14 * s, 0.002); tone(o, 'sine', 4720 * p, 4700 * p, 0.1, 0.09 * s, 0.002); tone(o, 'sine', 190, 120, 0.05, 0.6 * s, 0.002); air(o, 'highpass', 5500, 7500, 0.14, 0.12 * s, 0.03); },
+  // Clank
+  metal: (o, s, p) => { [320, 873, 1467, 2210].forEach((f, i) => tone(o, 'sine', f * p, f * p, 0.3 - i * 0.05, (0.4 / (i + 1)) * s, 0.002)); air(o, 'bandpass', 2500, 1500, 0.03, 0.5 * s, 0.002); },
+};
+export function touchSound(surface, strength) {
+  if (ctx) TOUCH[surface](dry, 0.2 + 0.8 * strength, 0.92 + Math.random() * 0.16);
 }
 
 // ---------- Orb sounds ----------
 // Everything is placed in 3D (voice.js keeps the listener on your head), with a bit of echo,
 // and a limiter so several at once don't crackle.
-let bus = null;
+let bus = null; // with echo
+let dry = null; // without
 let hiss = null;
 function orbBus() {
   if (bus) return bus;
@@ -52,6 +56,7 @@ function orbBus() {
   for (let c = 0; c < 2; c++) { const d = room.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
   const echo = ctx.createConvolver(); echo.buffer = room;
   const wet = ctx.createGain(); wet.gain.value = 0.28;
+  dry = limiter;
   bus = ctx.createGain();
   bus.connect(limiter); bus.connect(echo).connect(wet).connect(limiter);
   hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -86,7 +91,7 @@ function air(out, filter, f0, f1, dur, vol, attack = 0.005, q = 1, delay = 0) {
   n.connect(f).connect(g).connect(out); n.start(t, Math.random()); n.stop(t + dur + 0.05);
 }
 
-// kind: 0 blue, 1 red, 2 purple. what: 'ready' | 'fire' | 'hit'
+// kind: 0 blue, 1 red, 2 purple, 3 infinite void. what: 'ready' | 'fire' | 'hit'
 const SOUNDS = {
   ready: [
     (o) => { tone(o, 'sine', 660, 990, 0.35, 0.16); tone(o, 'sine', 1320, 1980, 0.5, 0.07, 0.01, 0.06); },
@@ -105,6 +110,14 @@ const SOUNDS = {
       air(o, 'lowpass', 7000, 120, 2, 0.9, 0.01, 0.7, 0.2);
       for (let i = 0; i < 9; i++) air(o, 'highpass', 4000, 2500, 0.05, 0.3, 0.003, 1, 0.25 + Math.random() * 1.1);
     },
+    // The void opens: a rush inwards, a huge bell, then a long empty shimmer
+    (o) => {
+      air(o, 'bandpass', 150, 3500, 0.7, 0.9, 0.6, 2);
+      tone(o, 'sine', 70, 28, 3.5, 1, 0.02, 0.65);
+      [98, 147.6, 233, 311, 466].forEach((f, i) => tone(o, 'sine', f, f * 0.995, 5 - i * 0.5, 0.4 / (i + 1), 0.01, 0.68));
+      [55, 55.7, 82.6].forEach((f) => tone(o, 'triangle', f, f, 8, 0.3, 2, 0.7));
+      for (let i = 0; i < 16; i++) { const f = 1400 + Math.random() * 2600; tone(o, 'sine', f, f * 1.02, 1.4, 0.05, 0.3, 1 + Math.random() * 6); }
+    },
   ],
   hit: [
     // Blue collapsing
@@ -112,6 +125,8 @@ const SOUNDS = {
     // Red exploding
     (o) => { air(o, 'lowpass', 9000, 90, 1.4, 1); tone(o, 'sine', 125, 26, 1.1, 1); tone(o, 'square', 90, 30, 0.35, 0.4); for (let i = 0; i < 5; i++) air(o, 'bandpass', 1800, 700, 0.07, 0.3, 0.003, 2, 0.12 + Math.random() * 0.6); },
     (o) => { tone(o, 'sine', 110, 22, 1.4, 1); air(o, 'lowpass', 5000, 100, 1.2, 0.9); tone(o, 'sawtooth', 240, 40, 0.5, 0.3); },
+    // The void breaks like glass
+    (o) => { air(o, 'highpass', 6000, 2500, 0.5, 0.5); tone(o, 'sine', 90, 30, 0.8, 0.8); for (let i = 0; i < 22; i++) { const f = 2000 + Math.random() * 5000; tone(o, 'sine', f, f * 0.98, 0.15 + Math.random() * 0.3, 0.12, 0.002, Math.random() * 0.7); } },
   ],
 };
 export function orbSound(what, kind, pos) {
@@ -134,8 +149,8 @@ export class OrbHum {
     }
     if (!this.n) this._start(pos);
     const n = this.n, k = this.kind;
-    n.gain.gain.setTargetAtTime([0.2, 0.17, 0.42][k] * v, t, 0.06);
-    n.filter.frequency.setTargetAtTime([500, 700, 260][k] * (1 + 2.5 * v), t, 0.1);
+    n.gain.gain.setTargetAtTime([0.2, 0.17, 0.42, 0.5][k] * v, t, 0.06);
+    n.filter.frequency.setTargetAtTime([500, 700, 260, 180][k] * (1 + 2.5 * v), t, 0.1);
     n.tones.forEach((o, i) => o.frequency.setTargetAtTime(n.hz[i] * (0.75 + 0.35 * v), t, 0.1));
     n.out.positionX.setTargetAtTime(pos.x, t, 0.02); n.out.positionY.setTargetAtTime(pos.y, t, 0.02); n.out.positionZ.setTargetAtTime(pos.z, t, 0.02);
   }
@@ -144,14 +159,14 @@ export class OrbHum {
     const k = this.kind, out = placed(pos), gain = ctx.createGain(), filter = ctx.createBiquadFilter();
     gain.gain.value = 0; filter.type = 'lowpass'; filter.Q.value = 4;
     filter.connect(gain).connect(out);
-    const hz = [[174, 261.6, 349], [82, 123.5, 87], [41, 41.6, 82.4, 123]][k];
+    const hz = [[174, 261.6, 349], [82, 123.5, 87], [41, 41.6, 82.4, 123], [36.7, 55, 55.6, 77.8]][k];
     const tones = hz.map((f) => { const o = ctx.createOscillator(); o.type = k === 0 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.connect(filter); o.start(); return o; });
     // Blue wavers slowly, red crackles fast, purple throbs.
     const lfo = ctx.createOscillator(), depth = ctx.createGain();
-    lfo.type = k === 1 ? 'square' : 'sine'; lfo.frequency.value = [5, 27, 8][k]; depth.gain.value = [160, 420, 170][k];
+    lfo.type = k === 1 ? 'square' : 'sine'; lfo.frequency.value = [5, 27, 8, 3][k]; depth.gain.value = [160, 420, 170, 110][k];
     lfo.connect(depth).connect(filter.frequency); lfo.start();
     const n = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
-    n.buffer = hiss; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = [1500, 3200, 700][k]; nf.Q.value = [6, 1, 2][k]; ng.gain.value = [0.5, 0.25, 0.4][k];
+    n.buffer = hiss; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = [1500, 3200, 700, 2400][k]; nf.Q.value = [6, 1, 2, 9][k]; ng.gain.value = [0.5, 0.25, 0.4, 0.6][k];
     n.connect(nf).connect(ng).connect(gain); n.start();
     this.n = { out, gain, filter, tones, hz, all: [...tones, lfo, n] };
   }

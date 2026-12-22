@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0645.8291';
+import { SURFACES } from './world.js?v=261222.0722.83f5';
+import { CONFIG } from './config.js?v=261222.0722.83f5';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -155,6 +156,9 @@ function prefab(name, mats, build) {
   }
   return group;
 }
+// Which parts of the hand light up when it touches something: not the palm, mostly the fingertips.
+const FINGER_GLOW = new THREE.DataTexture(new Uint8Array([0, 110, 255, 255].flatMap((v) => [v, v, v, 255])), 4, 1);
+FINGER_GLOW.needsUpdate = true;
 const HAND_GEO = [null, null]; // left, right
 
 // A rigidly skinned hand: one draw call, with a bone per finger joint.
@@ -165,7 +169,7 @@ const FINGERS = (inner) => [
   // [x, z, width, height, [segment lengths], yaw, [max curl base, max curl tip]]
   [inner * 0.025, -0.042, 0.034, 0.03, [0.052, INDEX_TIP], 0, [1.3, 1.5]],        // index
   [-inner * 0.018, -0.042, 0.046, 0.03, [0.054, 0.044], 0, [1.4, 1.6]],           // middle (wide)
-  [inner * 0.046, 0.006, 0.032, 0.03, [0.042, 0.036], -inner * 0.75, [0.8, 1.0]], // thumb
+  [inner * 0.046, 0.006, 0.032, 0.03, [0.042, 0.036], -inner * 0.75, [0.32, 0.1]], // thumb
 ];
 // A chunky block with cut corners, narrower at both ends, from z = 0 to z = -len.
 const block = (w, h, len) => barrel([[0, w * 0.42, h * 0.42], [len * 0.2, w / 2, h / 2], [len * 0.75, w / 2, h / 2], [len, w * 0.38, h * 0.38]], BLOCK).rotateX(-Math.PI / 2);
@@ -186,7 +190,7 @@ function buildHand(side, material) {
     root.add(base); base.add(tip);
     bones.push(base, tip);
     parts.push([block(w, h, la + 0.004), base], [block(w * 0.94, h * 0.94, lb), tip]);
-    joints.push([base, tip, ma, mb]);
+    joints.push([base, tip, ma, mb, yaw]);
   }
   root.updateMatrixWorld(true);
   // Bake each part into hand space and tie all its vertices to its bone (once per side).
@@ -208,8 +212,9 @@ function bakeHand(parts, bones) {
   for (const [geo, bone] of parts) {
     const gg = geo.clone().applyMatrix4(bone.matrixWorld);
     const bi = bones.indexOf(bone);
-    pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array); uv.push(...gg.attributes.uv.array);
-    for (let v = 0; v < gg.attributes.position.count; v++) { si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0); }
+    pos.push(...gg.attributes.position.array); nor.push(...gg.attributes.normal.array);
+    const glow = bi === 0 ? 0 : bone.children.length ? 1 : 2; // palm, first finger joint, fingertip (see FINGER_GLOW)
+    for (let v = 0; v < gg.attributes.position.count; v++) { uv.push((glow + 0.5) / 4, 0.5); si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0); }
     gg.dispose();
   }
   const geo = new THREE.BufferGeometry();
@@ -246,7 +251,8 @@ export class Avatar {
       chest: flat(0xc9c6c2, { map: CHEST_TEX, alphaTest: 0.5 }),
       face: flat(0xffffff, { map: FACE_TEX, alphaTest: 0.5 }),
     };
-    this.handMats = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0x55504d, roughness: 0.75, emissive: 0x000000, flatShading: true }));
+    this.handMats = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: 0x55504d, roughness: 0.75, emissive: 0x000000, emissiveMap: FINGER_GLOW, flatShading: true }));
+    this._glow = [0, 0];
     this.setColor(furColor);
 
     // Torso: the collider sphere sits at the centre.
@@ -416,18 +422,25 @@ export class Avatar {
       const at = hand.view || hand.pos; // (other players send only where to draw it)
       this.handMeshes[i].position.copy(at);
       this.handMeshes[i].quaternion.copy(hand.quat || this._yaw);
-      this.handMats[i].emissive.setHex(hand.touching ? 0x553311 : 0x000000);
+      // Fingers light up in the color of what they touch, and fade when they let go.
+      this._glow[i] = hand.touching ? 1 : this._glow[i] * Math.exp(-9 * dt);
+      this.handMats[i].emissive.setHex(SURFACES[hand.surface] ?? SURFACES.wood);
+      this.handMats[i].emissiveIntensity = this._glow[i] * 1.3;
       // Fingers ease toward the controller's curl.
       const joints = this.handMeshes[i].userData.joints, cur = this._curl[i];
       const k = 1 - Math.exp(-25 * dt);
       // With an orb on its tip (see ORB_* in purple.js) the index finger keeps pointing.
-      const pointing = (player.orbFlags || 0) & (i ? 32 | 64 : 16);
+      const pointing = (player.orbFlags || 0) & (i ? 32 | 64 | 128 : 16);
       for (let f = 0; f < 3; f++) {
         const want = (hand.curl?.[f] ?? 0) * (f === 0 && pointing ? 0.25 : 1);
         cur[f] += (want - cur[f]) * k;
-        const [base, tip, maxA, maxB] = joints[f];
+        const [base, tip, maxA, maxB, yaw] = joints[f];
         base.rotation.x = -cur[f] * maxA;
         tip.rotation.x = -cur[f] * maxB;
+        if (f === 2) { // the thumb also swings in, to lie against the index finger
+          base.rotation.y = yaw - Math.sign(yaw) * cur[f] * 0.8;
+          tip.rotation.y = -Math.sign(yaw) * cur[f] * 0.3;
+        }
       }
 
       this._shoulder.set(side * CONFIG.shoulderWidth, CONFIG.torsoRadius - CONFIG.shoulderDrop, 0)

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+// What things are made of: how they sound (see TOUCH in sfx.js) and how your fingers glow on them.
+export const SURFACES = { grass: 0x5dff6a, wood: 0xffa63d, ice: 0x59c8ff, metal: 0xd9b3ff };
+
 // Static world made of axis-aligned boxes. Every visible box is also a collider.
 export class World {
   constructor(scene) {
@@ -14,7 +17,7 @@ export class World {
 
   // slip: how much a hand slides on this surface (0-1, like Gorilla Tag's Surface.slipPercentage).
   // Leave it null for normal surfaces; set it to make ice.
-  addBox(center, size, material, { receiveShadow = true, castShadow = true, slip = null } = {}) {
+  addBox(center, size, material, { receiveShadow = true, castShadow = true, slip = null, surface = 'wood' } = {}) {
     const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
     const mesh = new THREE.Mesh(geo, material);
     mesh.position.set(center[0], center[1], center[2]);
@@ -26,6 +29,7 @@ export class World {
       new THREE.Vector3(center[0] + size[0] / 2, center[1] + size[1] / 2, center[2] + size[2] / 2),
     );
     box.slip = slip;
+    box.surface = surface;
     this.boxes.push(box);
     return mesh;
   }
@@ -69,6 +73,9 @@ export class World {
     }
     return best;
   }
+
+  // What the nearest thing to p is made of.
+  surfaceAt(p) { this.signedDistance(p); return this.nearest.surface; }
 
   // Push a sphere out of all boxes. Writes the push into outPush and returns
   // { count, normals }: the contact normals (reused vectors, valid until the next call).
