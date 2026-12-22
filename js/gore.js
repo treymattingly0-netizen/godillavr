@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0938.eba6';
-import { goreSound } from './sfx.js?v=261222.0938.eba6';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.0938.eba6';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.0938.eba6';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.0938.eba6';
-import { TornBodies } from './ragdoll.js?v=261222.0938.eba6';
-import { Atoms } from './atoms.js?v=261222.0938.eba6';
-import { SHAPES } from './avatar.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
+import { goreSound } from './sfx.js?v=261222.2002.447c';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261222.2002.447c';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261222.2002.447c';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261222.2002.447c';
+import { TornBodies } from './ragdoll.js?v=261222.2002.447c';
+import { Atoms } from './atoms.js?v=261222.2002.447c';
+import { SHAPES } from './avatar.js?v=261222.2002.447c';
 
 // What happens when someone is hit: Red wounds them, Purple tears them apart. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),

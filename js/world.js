@@ -14,7 +14,7 @@ export class World {
     this._res = { count: 0, normals: Array.from({ length: 16 }, () => new THREE.Vector3()), boxes: new Array(16) };
     this.nearest = null;
     this.ground = null; // the box you run on ...
-    this.pits = [];     // ... and holes in it: { x, z, h, R }, each a ball cut out of it (see ruin.js)
+    this.pits = [];     // ... and holes in it: { x, z, h, R }, each a ball (or trench) cut out of it (see ruin.js)
   }
 
   // slip: how much a hand slides on this surface (0-1, like Gorilla Tag's Surface.slipPercentage).
@@ -60,13 +60,26 @@ export class World {
     return -best;
   }
 
-  // The same, but for the ground with its holes.
+  // The same, but for the ground with its holes and blocks with cuts (see ruin.js and carve.js).
   distanceTo(p, box, outNormal) {
     let d = World.boxDistance(p, box, outNormal);
-    if (box !== this.ground) return d;
+    if (box !== this.ground) return box.cuts ? this._cut(p, box.cuts, d, outNormal) : d;
     for (const c of this.pits) {
-      const dx = c.x - p.x, dy = c.h - p.y, dz = c.z - p.z, l = Math.sqrt(dx * dx + dy * dy + dz * dz), e = c.R - l;
+      // (a trench is a ball that was pulled along a line)
+      const k = c.len ? Math.max(0, Math.min(c.len, (p.x - c.x) * c.dx + (p.z - c.z) * c.dz)) : 0;
+      const dx = c.x + (c.dx ?? 0) * k - p.x, dy = c.h - p.y, dz = c.z + (c.dz ?? 0) * k - p.z, l = Math.sqrt(dx * dx + dy * dy + dz * dz), e = c.R - l;
       if (e > d) { d = e; if (outNormal) outNormal.set(dx, dy, dz).divideScalar(l || 1); }
+    }
+    return d;
+  }
+
+  _cut(p, cuts, d, outNormal) {
+    for (const c of cuts) {
+      if (!c.o) { const e = p.x * c.x + p.y * c.y + p.z * c.z - c.c; if (e > d) { d = e; if (outNormal) outNormal.set(c.x, c.y, c.z); } continue; }
+      let x = c.o.x - p.x, y = c.o.y - p.y, z = c.o.z - p.z; // to the middle of the tunnel
+      const t = x * c.x + y * c.y + z * c.z; x -= c.x * t; y -= c.y * t; z -= c.z * t;
+      const l = Math.sqrt(x * x + y * y + z * z), e = c.r - l;
+      if (e > d) { d = e; if (outNormal && l > 1e-6) outNormal.set(x / l, y / l, z / l); }
     }
     return d;
   }

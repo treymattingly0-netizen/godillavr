@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0938.eba6';
-import { fistSound } from './sfx.js?v=261222.0938.eba6';
-import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261222.0938.eba6';
-import { Ruin } from './ruin.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
+import { fistSound } from './sfx.js?v=261222.2002.447c';
+import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261222.2002.447c';
+import { Ruin } from './ruin.js?v=261222.2002.447c';
 
 // One Hit Kill, the third fighter. There is only one move: a punch. Make a fist (grip + trigger)
 // and keep it closed; the longer, the stronger. Each hand charges on its own.
-//   5 s   on fire: hurts and throws whoever it hits
-//   10 s  glowing red: splits the ground open in a cone, and everyone in it is hit harder
-//   15 s  air whirls around it: whatever it hits is gone, and so is the ground
+//   2.5 s on fire: hurts and throws whoever it hits
+//   5 s   glowing red: splits the ground open in a cone, and everyone in it is hit harder
+//   7.5 s air whirls around it: whatever it hits is gone, and so is the ground
 //
 // A punch is one message (see SHOTS in net.js; `r` is the stage). Every device works out the same
 // result, and applies it only to the gorillas it moves itself.
@@ -39,7 +39,7 @@ export class OneHit {
   get on() { return this.powers.enabled && this.powers.fighter === 'onehit'; }
 
   // One of everything, for the graphics chip to prepare (see Gore.warmUp).
-  samples() { return [new Wind(this.scene).mesh, new Shock(this.scene, V(), null, 1, 1e6).mesh]; }
+  samples() { return [new Wind(this.scene).mesh, new Shock(this.scene, V(), null, 1, 1e6).mesh, this.ruin.carver.sample()]; }
 
   // input: where the hands are in the play space (so running doesn't count as punching)
   update(dt, input, { desktop = false } = {}) {
@@ -48,7 +48,7 @@ export class OneHit {
     for (const who of [this.remotes.locals[0], ...this.remotes.players.values()]) this._drawFists(who, dt);
     for (const [who, f] of this.fists) if (!who.me && !this.remotes.has(who)) { for (const x of f) x.wind.dispose(); this.fists.delete(who); }
     this.shocks = this.shocks.filter((s) => s.update());
-    this.ruin.update();
+    this.ruin.update(dt);
     this.puffs.update(this.warm > 0);
     if (this.warm > 0) this.warm--;
   }

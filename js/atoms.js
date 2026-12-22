@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261222.0938.eba6';
+import { sharedFx } from './orbfx.js?v=261222.2002.447c';
 
 // A gorilla cut so finely that only dust is left: thousands of grains, first in the shape of the
 // body, then drifting apart and fading.

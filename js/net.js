@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -62,7 +62,7 @@ const SHOT_GAP = [...['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purpl
 SHOT_GAP[4] /= 2.2; // (one from each hand)
 SHOT_GAP[7] = CONFIG.hero.punch.between * 500; // punches also have to be paid for, see punchOk
 
-// A punch takes 5, 10 or 15 seconds of holding a fist, and people have two: everyone saves up two
+// A punch takes 2.5, 5 or 7.5 seconds of holding a fist, and people have two: everyone saves up two
 // seconds per second (and a bit), and a punch uses up what it took.
 function punchOk(p, stage, now) {
   const T = CONFIG.hero.stages, cost = T[stage - 1], full = T[2] * 2;

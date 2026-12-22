@@ -68,6 +68,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/atoms.js` | Someone cut to atoms: their body as thousands of drifting grains. |
 | `js/hero.js` | The third fighter, One Hit Kill: charging fists, recognising a punch, what each stage does (shot kind 7, `r` = stage). Settings in `CONFIG.hero`. |
 | `js/fistfx.js` | How it looks: fire, dust, sparks and wind (one draw call), the wind around a fist, shock waves. |
+| `js/carve.js` | Cutting blocks: slicing off the smaller piece (which tumbles down), Purple's tunnels, and growing back. Shapes are cut on the graphics chip, and `World.distanceTo` matches them. |
 | `js/ruin.js` | Destruction: real holes in the ground (`world.pits`), shattering blocks, flying rocks, slabs, and everything growing back. |
 | `js/domain.js` | Both domains: the hold, who is frozen (Infinite Void, shot kind 3) or cut (Malevolent Shrine, kind 6), and the sky inside the void. |
 | `js/gore.js` | Decides what to show when Red or Purple hits a gorilla (you, others, NPCs). Hits, wounds and "torn apart" travel in pose flag bits 8-13. `CONFIG.gore.on = false` removes it all (Purple then throws people instead). |
@@ -121,6 +122,7 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `domaintest.js` | Infinite Void: hold time, freezing, cooldown, end date; surfaces light the fingers | 16/16 |
 | `kingtest.js` | King of Capuchins: swings, slash, barrage to atoms, Malevolent Shrine, cooldowns, remembered choice | 24/24 |
 | `herotest.js` | One Hit Kill: three stages, punches, wounds and knockback, cone split, crater, blocks, ground closing, host limits | 18/18 |
+| `carvetest.js` | Cutting blocks: the smaller piece falls off, Purple's tunnels and trench, the same for everyone, solid in the new shape, growing back | 12/12 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts and wounds, Purple tears apart, cooldown, end date; gore, healing, coming back | 21/21 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, host leaving | 19/19 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
@@ -153,7 +155,9 @@ Test notes:
 - **NPC gorillas:** the owner asked for a spawner for NPCs that move like regular gorillas, so they use the players' own hand physics, not an animation. At most 6 (`CONFIG.npc.max`). They're never counted, listed or called as players. `remotes.locals` is every gorilla this device moves and so decides hits for; `remotes.others()` is everyone else's.
 - **Fighters:** picked on the FIGHTER page (saved per player, default Strongest Gorilla of Today = Blue/Red/Purple/Infinite Void). The OPT 4 powers switch covers both and is off by default. King of Capuchins has no end date; only the first fighter's powers are limited-time.
 - **King of Capuchins:** grip + swing = slash (one wound; a fourth takes them apart). Both grips, hands together 0.6 s = a box of slashes for 2.5 s; one second inside turns you to atoms. Both grips + X + A for 5 s = Malevolent Shrine: 10 s, 10 m, everyone but the caster is cut every 0.3 s but never killed; they can run out.
-- **One Hit Kill:** the owner's idea: one punch in three stages, by how long the fist (grip + trigger) is held. 5 s fire: two wounds and a knock. 10 s glowing red: splits the ground in a cone. 15 s wind: kills whoever it hits, a 4 m crater, blocks shatter. No end date. Holes are real for hands and bodies: `World.distanceTo` cuts them out of the ground box, and `js/player.js` is unchanged. They close after about 30 s, and are never dug under the computer or the gorilla machine. Someone who joins while there's a hole doesn't see it.
+- **One Hit Kill:** the owner's idea: one punch in three stages, by how long the fist (grip + trigger) is held. 2.5 s fire: two wounds and a knock. 5 s glowing red: splits the ground in a cone. 7.5 s wind: kills whoever it hits, a 4 m crater, blocks shatter. No end date. Holes are real for hands and bodies: `World.distanceTo` cuts them out of the ground box, and `js/player.js` is unchanged. They close after about 30 s, and are never dug under the computer or the gorilla machine. Someone who joins while there's a hole doesn't see it. (The owner had the times halved from 5 / 10 / 15.)
+- **Cutting the map:** the owner asked for slashes to cut the smaller piece off whatever block they hit, and for Hollow Purple to carve holes. Only blocks marked `breakable` in `main.js`, and the ground. The loose piece is only for looks (you can't stand on it); what stays is solid in its new shape and grows back.
+- **No limited-time notice on the computer** (owner's wish). The first fighter's end date is still there, in `CONFIG.purple.until`.
 - **Infinite Void (domain expansion):** hold A + right grip for 5 seconds. Everyone within 9 m except the caster is frozen for 8 seconds. Same switch and end date as the other powers. Frozen players can always still look around: never lock the headset view. A knock they take while frozen lands when they thaw.
 
 ## Known weaknesses and ideas

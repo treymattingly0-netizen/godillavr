@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0938.eba6';
-import { orbSound, OrbHum } from './sfx.js?v=261222.0938.eba6';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
+import { orbSound, OrbHum } from './sfx.js?v=261222.2002.447c';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.2002.447c';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // Limited-time powers (they switch themselves off at CONFIG.purple.until):
@@ -29,6 +29,7 @@ export class HollowPurple {
     this.avatar = avatar;
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
     this.until = Date.parse(CONFIG.purple.until);
+    this.ruin = null;      // set by main.js: digs and drills (js/ruin.js)
     this.enabled = false;  // powers switched on by the player? (for every fighter)
     this.fighter = 'strongest'; // the player's fighter: this one, 'king' (king.js) or 'onehit' (hero.js)
     this.charge = [0, 0];
@@ -169,6 +170,7 @@ export class HollowPurple {
       if (s.kind === PURPLE) {
         if (t > S.fly) { this._end(i); continue; }
         s.dist = to;
+        this._bore(s, to);
         for (const who of this._targets(s)) {
           const p = who.state;
           if (s.hit.has(who) || !this._passes(s, from, to, p.torsoPos)) continue;
@@ -206,6 +208,26 @@ export class HollowPurple {
       s.orb.show(at, size);
       s.orb.showTrail((n) => this._shotAt(s, Math.max(0, s.dist - n * S.speed * 0.022), this._ghost), s.stopped ? 0 : size * 0.7);
       s.hum.level(1, at);
+    }
+  }
+
+  // Purple leaves nothing where it has been: tunnels through blocks, a trench in the ground.
+  // It looks every 20 cm of the way, so every device finds the same.
+  _bore(s, to) {
+    const at = this._mid, S = SPEC[PURPLE];
+    for (s.bored ??= 0; s.bored + 0.2 <= to; ) {
+      s.bored = Math.round((s.bored + 0.2) * 10) / 10;
+      this._shotAt(s, s.bored, at);
+      for (const b of [...this.world.boxes]) if (b.breakable && !s.hit.has(b) && this.world.distanceTo(at, b, null) < S.radius) {
+        s.hit.add(b);
+        const way = this._shotAt(s, s.bored + 0.4, new THREE.Vector3()).sub(at).normalize();
+        if (this.ruin.carver.drill(b, at, way, S.radius)) this._burst(PURPLE, at, 1.5, 0.4);
+      }
+      if (s.bored % 1 > 0.05 || s.bored < 2) continue;
+      if (at.y > 0.8 || this.ruin._room(at.x, at.z, 0.75) < 0.75) { s.trench = null; continue; }
+      if (s.trench) this.ruin.extend(s.trench, Math.hypot(at.x - s.trench.x, at.z - s.trench.z));
+      else { const l = Math.hypot(s.dir.x, s.dir.z); if (l > 0.3) s.trench = this.ruin.trench(at.x, at.z, s.dir.x / l, s.dir.z / l, 0.75, 0.36); }
+      if (s.trench) for (let i = 0; i < 2; i++) this.ruin.rock(this._w.set(at.x, 0.2, at.z), new THREE.Vector3((Math.random() - 0.5) * 5, 2 + Math.random() * 3, (Math.random() - 0.5) * 5), 0.05 + Math.random() * 0.14);
     }
   }
 

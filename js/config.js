@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.0938.eba6', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.2002.447c', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -60,7 +60,7 @@ export const CONFIG = {
 
   // The third fighter, One Hit Kill (js/hero.js): one punch, stronger the longer the fist is closed. No end date.
   hero: {
-    stages: [5, 10, 15], // seconds until the fist burns / glows red / has wind around it
+    stages: [2.5, 5, 7.5], // seconds until the fist burns / glows red / has wind around it
     // A punch has to be this `fast` (m/s) and this long (`swing`, metres), and drop below `slow` before the next. between: seconds between two fists
     punch: { fast: 3.2, slow: 1.4, swing: 0.24, between: 0.3 },
     // fist: how far a punch reaches straight ahead, wide: how close to that line counts; wounds: steps of three; push / up: how hard it throws (m/s)

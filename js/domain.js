@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0938.eba6';
-import { SHRINE } from './king.js?v=261222.0938.eba6';
-import { ShrineView } from './shrine.js?v=261222.0938.eba6';
-import { orbSound, slashSound } from './sfx.js?v=261222.0938.eba6';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
+import { SHRINE } from './king.js?v=261222.2002.447c';
+import { ShrineView } from './shrine.js?v=261222.2002.447c';
+import { orbSound, slashSound } from './sfx.js?v=261222.2002.447c';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2002.447c';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -197,7 +197,7 @@ export class Domain {
     centre.y = Math.min(Math.max(centre.y, 0.3), C.radius * 0.7);
     const color = owner === 'me' ? this.remotes.locals[0].avatar.fur.color : owner?.avatar.fur.color ?? new THREE.Color(0x3b2f2a);
     const view = kind === SHRINE ? new ShrineView(this.scene, centre, dir, color) : new VoidSphere(this.scene, centre, dir);
-    this.spheres.push({ kind, owner, centre, view, start: performance.now(), radius: 0, ending: false, next: 0 });
+    this.spheres.push({ kind, owner, centre, view, start: performance.now(), radius: 0, ending: false, next: 0, cuts: 0 });
     if (kind === SHRINE) slashSound('shrine', centre); else orbSound('fire', VOID, centre);
   }
 
@@ -216,6 +216,7 @@ export class Domain {
       if (shrine) {
         if (t > KD.grow && t >= s.next) {
           s.next = t + KD.every;
+          if (++s.cuts % 5 === 1) this.king.ruin.carver.shred(s.centre, this._look.set(KD.radius * 0.7, 6, KD.radius * 0.7), s.centre.x * 2.3 + s.centre.z * 4.1 + s.cuts);
           this.king.cutGround(s.centre, KD.radius * 0.6, KD.radius * 0.6);
           for (const who of this.remotes.targets(s.owner)) if (who.state.torsoPos.distanceTo(s.centre) < s.radius) {
             const a = Math.random() * 6.283;

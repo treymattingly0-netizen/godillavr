@@ -174,6 +174,10 @@ const SLASH = {
   swing: (o) => { const p = 0.9 + Math.random() * 0.25; air(o, 'bandpass', 900 * p, 5200 * p, 0.12, 0.7, 0.05, 1.2); blade(o, 6400 * p, 0.6, 0.03); air(o, 'bandpass', 2600 * p, 500, 0.3, 0.35, 0.02, 1, 0.08); },
   hit: (o) => { blade(o, 7500, 0.8); air(o, 'bandpass', 2400, 700, 0.06, 0.9, 0.002, 1.5); squelch(o, 3, 0.5); },
   wall: (o) => { blade(o, 5200, 0.7); [1240, 1910, 2870].forEach((f, i) => tone(o, 'sine', f, f * 0.99, 0.35 - i * 0.08, 0.13, 0.002)); air(o, 'lowpass', 900, 120, 0.3, 0.7, 0.002); },
+  // A block sliced through; a heavy piece landing; a tunnel ripped out of a block
+  slice: (o) => { blade(o, 6200, 0.9); air(o, 'bandpass', 3200, 700, 0.28, 0.9, 0.004, 1.2); tone(o, 'sine', 160, 55, 0.25, 0.7, 0.003); air(o, 'lowpass', 800, 150, 0.5, 0.6, 0.05, 1, 0.1); },
+  crash: (o) => { tone(o, 'sine', 95, 34, 0.4, 1, 0.002); air(o, 'lowpass', 1100, 110, 0.35, 1, 0.002); for (let i = 0; i < 5; i++) air(o, 'bandpass', 900 + Math.random() * 900, 400, 0.05, 0.35, 0.002, 2, 0.03 + Math.random() * 0.3); },
+  drill: (o) => { tone(o, 'sawtooth', 210, 38, 0.7, 0.4, 0.01); tone(o, 'sine', 80, 26, 0.9, 0.9, 0.005); air(o, 'bandpass', 2600, 240, 0.8, 0.9, 0.01, 1.5); },
   barrage: (o) => { tone(o, 'sawtooth', 70, 48, 2.7, 0.3, 0.1); for (let t = 0; t < 2.5; t += 0.05 + Math.random() * 0.035) blade(o, 4200 + Math.random() * 4200, 0.2 + Math.random() * 0.3, t); },
   // Rises with a roar, tolls a bell, then cuts and cuts
   shrine: (o) => {

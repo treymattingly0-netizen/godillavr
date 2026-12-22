@@ -1,4 +1,4 @@
-// One Hit Kill: a fist gets stronger at 5, 10 and 15 seconds; what each punch does to gorillas, the
+// One Hit Kill: a fist gets stronger at 2.5, 5 and 7.5 seconds; what each punch does to gorillas, the
 // ground and blocks; real holes that close again; and that nobody can punch faster than that.
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
@@ -36,7 +36,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     g.player.hands = [0, 1].map((i) => ({ tracked: true, touching: false, curl: [i === 1 && !o.open ? 1 : 0, i, 0], pos: new V(), view: new V() }));
     const input = { head: new V(0, 1.6, 0), headQuat: new Q(), hands: [new V(-0.3, 1, -0.3), new V()] }, a = new V(...o.a), e = new V(...o.b), dt = 1 / 72;
     const step = (t) => { g.player.hands[1].touching = !!o.touching; input.hands[1].lerpVectors(a, e, t); k.cooldown = Math.max(0, k.cooldown - dt); k._charge(dt, input, false); };
-    k.time = [0, o.held ?? 6]; k.cooldown = 0;
+    k.time = [0, o.held ?? 3]; k.cooldown = 0;
     for (let i = 0; i < 10; i++) step(0);
     for (let t = 0; t < 1; t += dt / o.t) step(o.repeat ? Math.round(t * 6) / 6 : t);
     for (let i = 0; i < 40; i++) step(1);
@@ -44,19 +44,19 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     return out;
   }, o);
   const jab = { a: [0.2, 1.3, -0.15], b: [0.15, 1.45, -0.7], t: 0.13 };
-  const s = []; for (const held of [3, 6, 11, 16]) s.push(...await punch({ ...jab, held }));
-  check('5, 10 and 15 seconds make three stages, less makes none', s.map((x) => x[1]).join() === '1,2,3' && s.every((x) => x[0] === 1 && x[4] < -0.8), JSON.stringify(s));
+  const s = []; for (const held of [2, 3, 5.5, 8]) s.push(...await punch({ ...jab, held }));
+  check('2.5, 5 and 7.5 seconds make three stages, less makes none', s.map((x) => x[1]).join() === '1,2,3' && s.every((x) => x[0] === 1 && x[4] < -0.8), JSON.stringify(s));
   const down = await punch({ a: [0.2, 1.4, -0.4], b: [0.2, 0.7, -0.4], t: 0.14 });
   check('you can punch the ground too', down.length === 1 && down[0][3] < -0.7, JSON.stringify(down));
   const none = [await punch({ ...jab, open: true }), await punch({ ...jab, t: 0.6 }), await punch({ ...jab, touching: true }), await punch({ a: jab.b, b: jab.a, t: 0.13 })];
   check('but not with an open hand, slowly, while running on your hands, or pulling back', none.every((n) => !n.length), JSON.stringify(none));
 
   // Stage 1. Ben punches Ann, for real.
-  const fists = (t) => B.evaluate((t) => { window.__game.hero.time = [t, 0]; }, t);
-  const hit = async (t, stage) => { await key(B, 'KeyZ', true); await until(B, () => window.__game.hero.time[0] > 0); await fists(t); const seen = await until(A, (stage) => [...window.__game.remotes.players.values()].some((r) => ((r.state.orbFlags >> 15) & 3) === stage), stage); await key(B, 'KeyZ', false); return seen; };
+  const fists = (t) => B.evaluate((t) => { const h = window.__game.hero; clearInterval(window.__pin); window.__pin = setInterval(() => { if (h.time[0] > 0) h.time[0] = t; }, 5); h.time = [t, 0]; }, t);
+  const hit = async (t, stage) => { await key(B, 'KeyZ', true); await until(B, () => window.__game.hero.time[0] > 0); await fists(t); const seen = await until(A, (stage) => [...window.__game.remotes.players.values()].some((r) => ((r.state.orbFlags >> 15) & 3) === stage), stage); await key(B, 'KeyZ', false); await until(B, () => window.__game.hero.time[0] === 0); await B.evaluate(() => clearInterval(window.__pin)); return seen; };
   await A.evaluate(() => { const g = window.__game, k = g.player.knock.bind(g.player); window.__v = null; g.player.knock = (v) => { window.__v = Math.hypot(v.x, v.z); k(v); }; });
   await place(A, 20, 18.7, Math.PI); await place(B, 20, 20); await A.waitForTimeout(1200);
-  const seen1 = await hit(5.1, 1);
+  const seen1 = await hit(2.6, 1);
   check('others see the fist on fire', seen1);
   check('stage 1 wounds twice and throws them', await until(A, () => window.__v !== null && window.__game.player.gore.wounds === 2 && !window.__game.player.torn));
   const v1 = await A.evaluate(() => window.__v), clean = await A.evaluate(() => window.__game.world.pits.length === 0);
@@ -65,7 +65,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // Stage 2, from further away
   await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); window.__v = null; });
   await place(A, 20, 14.5, Math.PI); await place(B, 20, 20); await A.waitForTimeout(1200);
-  await hit(10.1, 2);
+  await hit(5.1, 2);
   check('stage 2 hurts and throws harder, from further away', await until(A, () => window.__v !== null && window.__game.player.gore.wounds === 3 && !window.__game.player.torn) && await A.evaluate(() => window.__v) > v1, `${v1.toFixed(1)} -> ${(await A.evaluate(() => window.__v ?? 0)).toFixed(1)} m/s`);
   const cone = (p) => p.evaluate(() => window.__game.world.pits.map((q) => [q.r, q.x, q.z].map((x) => +x.toFixed(1)).join(':')).join(' '));
   const c = [await cone(A), await cone(B)], r = c[0].split(' ').map((q) => +q.split(':')[0]);
@@ -78,7 +78,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // Stage 3, next to the pillar at (9, -3)
   await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); });
   await place(A, 11, 1.8, Math.PI); await place(B, 11, 3.5); await A.waitForTimeout(1200);
-  await hit(15.1, 3);
+  await hit(7.6, 3);
   check('stage 3 kills in one punch', await until(A, () => window.__game.player.torn) && await until(B, () => window.__game.gore.torn.bodies.length === 1));
   const crater = await B.evaluate(() => { const w = window.__game.world, V = window.__game.player.headPos.constructor, n = new V(), q = w.pits[0]; return { r: q.r, floor: w.signedDistance(new V(q.x, 0, q.z), n), up: n.y, pillar: w.boxes.some((x) => x.max.y > 5 && x.breakable), away: w.boxes.length }; });
   check('it leaves a real, deep crater', crater.r > 3 && crater.floor > 1 && crater.up > 0.9, JSON.stringify(crater));
@@ -91,7 +91,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('Ann comes back whole, Ben was never hurt', await until(A, () => !window.__game.player.torn && window.__game.avatar.root.visible) && await B.evaluate(() => !(window.__game.player.gore?.wounds > 0)));
   check('the computer and the gorilla machine stay on solid ground', await A.evaluate(() => { const g = window.__game, u = g.hero.ruin, made = u.dig([{ x: 1, z: -1.5, r: 4.2, depth: 1.2 }, { x: 3.4, z: -2.6, r: 2, depth: 1 }]), ok = made.every((q) => g.world.boxes.every((b) => b === g.world.ground || b.breakable || Math.hypot(Math.max(b.min.x - q.x, 0, q.x - b.max.x), Math.max(b.min.z - q.z, 0, q.z - b.max.z)) > q.r)); for (const q of u.pits) q.born -= 60000; return ok; }));
 
-  // Cheating: a full punch takes 15 seconds, with two hands
+  // Cheating: a full punch takes 7.5 seconds, with two hands
   await A.evaluate(() => { window.__got = 0; const h = window.__game.hero; h.receive = () => { window.__got++; }; });
   for (let i = 0; i < 6; i++) { await B.evaluate(() => { const g = window.__game, h = g.player.headPos; g.net.sendShot(7, h.toArray(), [0, 0, -1], 3); }); await B.waitForTimeout(350); }
   await A.waitForTimeout(600);

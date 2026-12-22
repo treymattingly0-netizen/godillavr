@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0938.eba6';
-import { slashSound } from './sfx.js?v=261222.0938.eba6';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
+import { slashSound } from './sfx.js?v=261222.2002.447c';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.2002.447c';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -30,6 +30,7 @@ export class King {
     this.domainHeld = false; this.domainCharge = 0; // set by js/domain.js
     this.auras = new Map(); // gorilla -> { storm, level }
     this.marks = new CutMarks(scene, world);
+    this.ruin = null;    // set by main.js: cuts blocks (js/ruin.js, js/carve.js)
     this._swing = [0, 1].map(() => ({ last: V(), v: V(), path: V(), peak: 0, ready: false, known: false, still: 0 }));
     this._held = [false, false]; this._spent = false; this._pulseT = 0; this._tilt = 1; this._markT = 0;
     this._look = V(); this._p = V(); this._q = V(); this._d = V();
@@ -129,12 +130,12 @@ export class King {
     if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
     right.normalize();
     const along = right.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(V().crossVectors(right, dir), Math.sin(tilt));
-    this.waves.push({ view: new SlashWave(this.scene, along, dir), origin, dir, along, start: performance.now(), dist: 0, marked: 0, owner, hit: new Set() });
+    this.waves.push({ view: new SlashWave(this.scene, along, dir), origin, dir, along, start: performance.now(), dist: 0, marked: 0, owner, hit: new Set(), cut: new Set() });
     slashSound('swing', origin);
   }
 
   _barrage(centre, dir, owner) {
-    this.barrages.push({ view: new SlashStorm(this.scene, 110, { rate: 7, len: 1.7 }), centre, dir, yaw: Math.atan2(-dir.x, -dir.z), start: performance.now(), owner, inside: new Map() });
+    this.barrages.push({ view: new SlashStorm(this.scene, 110, { rate: 7, len: 1.7 }), centre, dir, yaw: Math.atan2(-dir.x, -dir.z), start: performance.now(), owner, inside: new Map(), cuts: 0 });
     slashSound('barrage', centre);
   }
 
@@ -148,13 +149,16 @@ export class King {
   _moveWaves() {
     const now = performance.now(), S = K.slash;
     for (let i = this.waves.length - 1; i >= 0; i--) {
-      const w = this.waves[i], t = (now - w.start) / 1000, from = w.dist, to = Math.min(t, S.fly) * S.speed, size = S.half * (0.45 + 0.55 * Math.min(1, t * 9)), at = this._p;
+      const w = this.waves[i], t = (now - w.start) / 1000, from = w.dist, to = Math.min(t, S.fly) * S.speed, at = this._p;
+      let size = S.half * 0.45;
       let over = t > S.fly;
       // Small steps, so it stops at the first wall and nobody is skipped when frames are slow.
       while (!over && w.dist < to) {
         w.dist = Math.min(to, w.dist + 0.2);
         at.copy(w.origin).addScaledVector(w.dir, w.dist);
-        if (this.world.signedDistance(at) < 0.12) { over = true; if (this.marks.add(at, w.along, S.half * 1.9, 0.1, 0.4)) slashSound('wall', at); }
+        size = S.half * (0.45 + 0.55 * Math.min(1, (w.dist / S.speed) * 9));
+        this._slice(w, at, size);
+        if (this.world.signedDistance(at) < 0.12 && !this.world.nearest.breakable) { over = true; if (this.marks.add(at, w.along, S.half * 1.9, 0.1, 0.4)) slashSound('wall', at); }
         // The low end cuts the ground (or a block) along the way.
         if (w.dist - w.marked > 0.9) {
           w.marked = w.dist;
@@ -170,6 +174,18 @@ export class King {
       }
       if (over) { w.view.dispose(); this.waves.splice(i, 1); continue; }
       w.view.show(at.copy(w.origin).addScaledVector(w.dir, w.dist), size, Math.min(1, (S.fly - t) * 5));
+    }
+  }
+
+  // Blocks the edge meets are cut in two, and it flies on.
+  _slice(w, at, size) {
+    for (const b of [...this.world.boxes]) {
+      if (!b.breakable || w.cut.has(b)) continue;
+      let met = false;
+      for (let k = -2; k <= 2 && !met; k++) met = this.world.distanceTo(this._q.copy(at).addScaledVector(w.along, (k / 2) * size * 0.95), b, null) < 0.05;
+      if (!met) continue;
+      w.cut.add(b);
+      this.ruin.carver.slice(b, w.origin, V().crossVectors(w.dir, w.along).normalize(), w.dir);
     }
   }
 
@@ -189,6 +205,8 @@ export class King {
       if (t > B.time + 0.3) { b.view.dispose(); this.barrages.splice(i, 1); continue; }
       b.view.show(b.centre, half, Math.min(1, t * 8, (B.time + 0.3 - t) / 0.3), b.yaw);
       if (t > B.time) continue;
+      // Blocks inside are cut again and again.
+      for (; b.cuts < 5 && t > 0.3 + b.cuts * 0.45; b.cuts++) this.ruin.carver.shred(b.centre, half, b.centre.x * 3.1 + b.centre.z * 5.7 + b.cuts);
       const dt = Math.min(0.4, t - (b.t ?? 0)); b.t = t;
       for (const who of this.remotes.targets(b.owner)) {
         const d = this._d.subVectors(who.state.torsoPos, b.centre).applyAxisAngle(UP, -b.yaw);

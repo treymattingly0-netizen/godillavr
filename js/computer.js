@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0938.eba6';
-import { MAX_PLAYERS } from './net.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
+import { MAX_PLAYERS } from './net.js?v=261222.2002.447c';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -11,7 +11,7 @@ const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER'];
 const FIGHTERS = [
   ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip to charge, trigger to fire. Left BLUE, right RED', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
   ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: hold a grip and swing that hand', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
-  ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '5 s FIRE: big hit.   10 s RED: splits the ground in a cone', '15 s WIND: destroys the ground and whatever you punch']],
+  ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys the ground and whatever you punch']],
 ];
 const MAX_TEXT = 12;
 const TURN_MODES = ['snap', 'smooth', 'off'];
@@ -288,10 +288,6 @@ export class Computer {
       line('Type a code:', 225, 26, '#9fb3c8');
       field(this.roomBuf, 280);
       line('ENTER  join    DEL  erase', 350, 26, '#9fb3c8');
-      if (info.purpleDays && !this.message) {
-        line(`BLUE, RED + HOLLOW PURPLE: ${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left!`, 408, 28, '#c77dff', true);
-        line(info.powersOn ? 'Pick your fighter and see the moves on the FIGHTER page' : 'Off for you: switch them on in SETTINGS with OPT 4', 446, 24, '#c77dff');
-      }
     } else if (page === 'NAME') {
       line('YOUR NAME', 115, 34, '#ffd166', true);
       line(`Current name: ${info.name}`, 165);
@@ -335,7 +331,7 @@ export class Computer {
       const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
       moves.forEach((m, i) => line(m, 310 + i * 34, 24, color));
       if (over) line('This event is over: these powers no longer work', 422, 26, '#ff8a7a', true);
-      else line(info.powersOn ? 'Powers are ON' + (id === 'strongest' ? `   (${info.purpleDays} day${info.purpleDays > 1 ? 's' : ''} left)` : '') : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
+      else line(info.powersOn ? 'Powers are ON' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

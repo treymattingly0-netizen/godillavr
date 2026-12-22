@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.0938.eba6';
-import { sharedFx } from './orbfx.js?v=261222.0938.eba6';
+import { CONFIG } from './config.js?v=261222.2002.447c';
+import { Carver } from './carve.js?v=261222.2002.447c';
+import { sharedFx } from './orbfx.js?v=261222.2002.447c';
 
 // Destruction: real holes in the ground (you can climb into them), blocks that shatter, flying
 // rocks and slabs of earth pushed up around the edge. After a while the ground closes and the
@@ -89,7 +90,8 @@ export class Ruin {
   // clearMarks(gone(x, y, z)): wipe blood and other marks off places that no longer exist
   constructor(scene, world, clearMarks) {
     this.scene = scene; this.world = world; this.clearMarks = clearMarks;
-    this.pits = world.pits;  // { x, z, r, depth, born, s: how open 0-1, R, h }
+    this.pits = world.pits;  // { x, z, r, depth, born, s: how open 0-1, R, h }, and for a trench { dx, dz, len }
+    this.carver = new Carver(scene, world, this);
     this.broken = [];        // blocks: { box, at }
     const ground = this.ground = world.ground.mesh;
     this.whole = ground.geometry;
@@ -127,6 +129,25 @@ export class Ruin {
     return made;
   }
 
+  // A trench that starts here and grows with `extend`. null if there's no room.
+  trench(x, z, dx, dz, r, depth) {
+    if (this._room(x, z, r) < r || this.pits.length >= Q.most) return null;
+    const p = { x, z, dx, dz, len: 0, r, depth, born: performance.now(), s: 1 };
+    this._shape(p); this.pits.push(p); this.dirty = true;
+    return p;
+  }
+
+  extend(p, len) {
+    const from = p.len; p.len = len; p.born = performance.now(); this.dirty = true;
+    this.clearMarks((x, y, z) => { if (y > 0.06) return false; const k = (x - p.x) * p.dx + (z - p.z) * p.dz; return k > from - p.r && k < len + p.r && Math.abs((x - p.x) * p.dz - (z - p.z) * p.dx) < p.r; });
+  }
+
+  // From (x, z) to the nearest point of the middle line of a hole
+  _to(p, x, z) {
+    const k = p.len ? Math.max(0, Math.min(p.len, (x - p.x) * p.dx + (z - p.z) * p.dz)) : 0;
+    return [x - p.x - (p.dx ?? 0) * k, z - p.z - (p.dz ?? 0) * k];
+  }
+
   // A hole is where a big ball cuts the ground: its middle is h above ground, its radius R.
   _shape(p) { const d = Math.max(0.004, p.depth * p.s); p.R = (p.r * p.r + d * d) / (2 * d); p.h = p.R - d; }
 
@@ -134,6 +155,7 @@ export class Ruin {
   shatter(box, dir) {
     const i = this.world.boxes.indexOf(box);
     if (i < 0 || !box.breakable) return;
+    this.carver.restore(box);
     this.world.boxes.splice(i, 1);
     box.mesh.visible = false;
     this.broken.push({ box, at: performance.now() });
@@ -183,7 +205,7 @@ export class Ruin {
   _height(x, z, out, n) {
     let y = 0; out.x = 9; out.y = 0; n.set(0, 1, 0);
     for (const c of this.pits) {
-      const dx = x - c.x, dz = z - c.z, d2 = dx * dx + dz * dz, rho = Math.sqrt(d2) / c.r;
+      const [dx, dz] = this._to(c, x, z), d2 = dx * dx + dz * dz, rho = Math.sqrt(d2) / c.r;
       if (rho > CRACKS) continue;
       if (rho < out.x) { out.x = rho; out.y = c.s; }
       if (rho >= 1) continue;
@@ -198,9 +220,9 @@ export class Ruin {
     const tiles = new Set();
     let x0 = 99, x1 = -99, z0 = 99, z1 = -99;
     for (const p of this.pits) {
-      const reach = p.r * CRACKS, lo = (v) => Math.max(-HALF, Math.floor((v - reach) / TILE)), hi = (v) => Math.min(HALF - 1, Math.floor((v + reach) / TILE));
-      for (let i = lo(p.x); i <= hi(p.x); i++) for (let j = lo(p.z); j <= hi(p.z); j++) {
-        if (Math.hypot((i + 0.5) * TILE - p.x, (j + 0.5) * TILE - p.z) > reach + TILE * 0.71) continue;
+      const reach = p.r * CRACKS, ex = (p.dx ?? 0) * (p.len ?? 0), ez = (p.dz ?? 0) * (p.len ?? 0), lo = (v, e) => Math.max(-HALF, Math.floor((v + Math.min(0, e) - reach) / TILE)), hi = (v, e) => Math.min(HALF - 1, Math.floor((v + Math.max(0, e) + reach) / TILE));
+      for (let i = lo(p.x, ex); i <= hi(p.x, ex); i++) for (let j = lo(p.z, ez); j <= hi(p.z, ez); j++) {
+        if (Math.hypot(...this._to(p, (i + 0.5) * TILE, (j + 0.5) * TILE)) > reach + TILE * 0.71) continue;
         tiles.add(i * 1000 + j); x0 = Math.min(x0, i); x1 = Math.max(x1, i); z0 = Math.min(z0, j); z1 = Math.max(z1, j);
       }
     }
@@ -256,7 +278,8 @@ export class Ruin {
     P.needsUpdate = N.needsUpdate = H.needsUpdate = true;
   }
 
-  update() {
+  update(dt = 1 / 60) {
+    this.carver.update(dt);
     const now = performance.now(), warm = this.warm > 0;
     if (warm) this.warm--;
     // Holes close slowly, so the ground lifts whoever is in them.
@@ -268,7 +291,7 @@ export class Ruin {
       p.s = 1 - u * u * (3 - 2 * u); this._shape(p); closing = true;
       if (u >= 1) { this.pits.splice(i, 1); gone = true; }
     }
-    if (gone) this._rebuild(); else if (closing) this._lift();
+    if (gone || this.dirty) { this.dirty = false; this._rebuild(); } else if (closing) this._lift();
     // Blocks grow back out of the ground, and are solid again once they're done.
     for (let i = this.broken.length - 1; i >= 0; i--) {
       const { box, at } = this.broken[i], u = ((now - at) / 1000 - Q.stay) / Q.close, h = box.max.y - box.min.y;
