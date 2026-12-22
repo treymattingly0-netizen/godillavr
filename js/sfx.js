@@ -215,6 +215,20 @@ export function fistSound(what, pos) {
   if (ctx) FIST[what](placed(pos));
 }
 
+// Super Saiyan Gorilla (js/saiyan.js)
+const KI_SOUND = {
+  charge: (o) => { tone(o, 'sine', 70, 280, 1.7, 0.6, 0.8); tone(o, 'sawtooth', 140, 620, 1.6, 0.13, 1); air(o, 'bandpass', 500, 4200, 1.6, 0.5, 1.1, 3); for (let i = 0; i < 12; i++) tone(o, 'sine', 900 + i * 120, 1500 + i * 160, 0.12, 0.07, 0.02, 0.2 + i * 0.11); },
+  beam: (o) => { air(o, 'highpass', 5000, 900, 0.16, 1, 0.002); tone(o, 'sine', 120, 36, 2.8, 1, 0.01); tone(o, 'sawtooth', 190, 82, 2.7, 0.35, 0.02); tone(o, 'sawtooth', 286, 121, 2.6, 0.16, 0.02); air(o, 'lowpass', 6500, 700, 2.8, 1, 0.02, 1); air(o, 'bandpass', 1700, 900, 2.6, 0.5, 0.1, 2); },
+  hit: (o) => { tone(o, 'sine', 130, 28, 0.9, 1, 0.002); air(o, 'lowpass', 5500, 120, 0.9, 1, 0.003); air(o, 'highpass', 4000, 1500, 0.09, 0.8, 0.002); },
+  port: (o) => { tone(o, 'square', 1500, 2600, 0.05, 0.12, 0.002); tone(o, 'sine', 2400, 900, 0.16, 0.35, 0.003, 0.03); air(o, 'bandpass', 5200, 1100, 0.18, 0.6, 0.003, 2); },
+  punch: (o) => { air(o, 'bandpass', 700, 2600, 0.12, 0.8, 0.03, 1); tone(o, 'sine', 190, 40, 0.4, 1, 0.002, 0.03); air(o, 'lowpass', 4200, 180, 0.5, 0.9, 0.003, 0.7, 0.03); },
+  fly: (o) => { air(o, 'bandpass', 250, 2200, 0.7, 0.8, 0.12, 1); tone(o, 'sine', 90, 260, 0.6, 0.6, 0.05); },
+  land: (o) => { air(o, 'bandpass', 1500, 200, 0.45, 0.6, 0.02, 1); tone(o, 'sine', 220, 80, 0.35, 0.4, 0.02); },
+};
+export function kiSound(what, pos) {
+  if (ctx) KI_SOUND[what](placed(pos));
+}
+
 // NPC voices: 'hoot' (hello) or 'scream' (hurt). Every call sounds a little different.
 export function apeSound(what, pos) {
   if (!ctx) return;

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2144.72f2';
-import { fistSound } from './sfx.js?v=261222.2144.72f2';
-import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261222.2144.72f2';
-import { Ruin } from './ruin.js?v=261222.2144.72f2';
+import { CONFIG } from './config.js?v=261222.2206.0e49';
+import { fistSound } from './sfx.js?v=261222.2206.0e49';
+import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261222.2206.0e49';
+import { PunchSwing } from './swing.js?v=261222.2206.0e49';
+import { Ruin } from './ruin.js?v=261222.2206.0e49';
 
 // One Hit Kill, the third fighter. There is only one move: a punch. Make a fist (grip + trigger)
 // and keep it closed; the longer, the stronger. Each hand charges on its own.
@@ -31,7 +32,7 @@ export class OneHit {
     this.shocks = [];
     this.recent = [];       // { at, dir, t }: for wayAt
     this.fists = new Map(); // gorilla -> [{ wind, heat, red, last, emit }, same for the right]
-    this._swing = [0, 1].map(() => ({ last: V(), v: V(), path: V(), peak: 0, ready: false, known: false, still: 0 }));
+    this.swing = new PunchSwing(player);
     this._held = [false, false]; this._pulseT = 0;
     this._p = V(); this._d = V(); this._q = V();
   }
@@ -66,33 +67,9 @@ export class OneHit {
       const was = this.stage[i], now = this.stage[i] = stageOf(this.time[i]);
       if (now > was) { fistSound('ready' + now, h.view); this.api.pulse(i, 1, 120 + 100 * now); if (now === 3) this._shock(h.view, null, 0.7, 0.35); }
       if (fist && this._pulseT === 0.1) this.api.pulse(i, [0.06, 0.18, 0.35, 0.6][now], 60);
-      if (!desktop && this._swung(i, dt, input)) this._punch(i, this._d);
+      if (!desktop && this.swing.update(i, dt, input, this.stage[i] > 0 && this.cooldown === 0, this._d)) this._punch(i, this._d);
       p.orbFlags |= this.stage[i] << (FIST_BIT + 2 * i);
     }
-  }
-
-  // Did this fist just punch? Leaves the direction in this._d.
-  _swung(i, dt, input) {
-    const s = this._swing[i], local = input.hands[i], h = this.player.hands[i];
-    if (!local) { s.known = false; return false; }
-    if (s.known) s.v.subVectors(local, s.last).divideScalar(Math.max(dt, 1e-3));
-    s.last.copy(local);
-    if (!s.known) { s.known = true; return false; }
-    const speed = s.v.length(), begun = s.ready && s.path.length() > H.punch.swing * 0.6 && s.peak > H.punch.fast;
-    s.still = speed < H.punch.slow ? s.still + dt : 0; // (one slow frame can be a late tracking update)
-    if (s.still > 0 && s.still < 0.03 && !h.touching) return false;
-    if (s.still || (h.touching && !begun)) { s.ready = !h.touching && speed < H.punch.slow; s.path.set(0, 0, 0); s.peak = 0; if (!begun || !h.touching) return false; }
-    else { s.path.addScaledVector(s.v, dt); s.peak = Math.max(s.peak, speed); }
-    if (!this.stage[i] || !s.ready || this.cooldown > 0) return false;
-    // (a fist that meets the ground counts a little early)
-    if (s.peak < H.punch.fast || s.path.length() < H.punch.swing * (h.touching ? 0.6 : 1)) return false;
-    const way = this._d.copy(s.path).normalize();
-    // Away from you: pulling your arm back isn't a punch.
-    const out = this._q.copy(local).sub(input.head); out.y += 0.25;
-    if (way.dot(out.normalize()) < 0.25) return false;
-    s.ready = false;
-    way.addScaledVector(this._q.set(0, 0, -1).applyQuaternion(input.headQuat), 0.45).normalize().applyQuaternion(this.player.rig.quaternion);
-    return true;
   }
 
   _punch(i, dir) {

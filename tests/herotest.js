@@ -40,7 +40,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     for (let i = 0; i < 10; i++) step(0);
     for (let t = 0; t < 1; t += dt / o.t) step(o.repeat ? Math.round(t * 6) / 6 : t);
     for (let i = 0; i < 40; i++) step(1);
-    k._punch = was; g.player.hands = real; k.time = [0, 0]; k.stage = [0, 0]; k.cooldown = 0; k._swing.forEach((s) => { s.known = false; });
+    k._punch = was; g.player.hands = real; k.time = [0, 0]; k.stage = [0, 0]; k.cooldown = 0; k.swing.hands.forEach((s) => { s.known = false; });
     return out;
   }, o);
   const jab = { a: [0.2, 1.3, -0.15], b: [0.15, 1.45, -0.7], t: 0.13 };

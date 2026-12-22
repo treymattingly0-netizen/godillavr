@@ -95,8 +95,9 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await tap('OPT 2'); picked.push(await fighter()); await p.waitForTimeout(400);
   require('fs').writeFileSync(__dirname + '/out/fighter.png', Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
   await tap('OPT 3'); picked.push(await fighter()); await p.waitForTimeout(400);
+  await tap('OPT 4'); picked.push(await fighter()); await p.waitForTimeout(400);
   await tap('OPT 1'); picked.push(await fighter());
-  check('FIGHTER page switches between the three fighters', picked.join() === '4,strongest,king,onehit,strongest', picked.join());
+  check('FIGHTER page switches between the four fighters', picked.join() === '4,strongest,king,onehit,saiyan,strongest', picked.join());
 
   await tap('▼');
   check('▼ wraps back to ROOM', (await st()).page === 0);

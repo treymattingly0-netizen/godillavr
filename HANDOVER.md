@@ -40,13 +40,13 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Color: OPT 1, 2 and 3 pick the R, G or B channel.
   - Name.
   - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute, OPT 4 powers on/off.
-  - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, with how to use each.
+  - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, OPT 4 Super Saiyan Gorilla, with how to use each.
   - The status bar shows the room, connection status, players (n/10) and the build version.
 - **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
   - Button 3 mutes.
-  - Button 4 toggles debug.
-  - Button 5 respawns.
+  - A twice (button 4, right hand): Super Saiyan Gorilla flies. A and X are also part of the domains. (The button that showed the hitboxes was removed at the owner's request.)
+  - Button 5 (B / Y) respawns, but only when held for 5 seconds (`CONFIG.respawnHold`).
 
 ## Files
 
@@ -67,6 +67,8 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/shrine.js` | How Malevolent Shrine looks: the giant toothed head, bones, blood lake and red sky. |
 | `js/atoms.js` | Someone cut to atoms: their body as thousands of drifting grains. |
 | `js/hero.js` | The third fighter, One Hit Kill: charging fists, recognising a punch, what each stage does (shot kind 7, `r` = stage). Settings in `CONFIG.hero`. |
+| `js/saiyan.js` | The fourth fighter, Super Saiyan Gorilla: Kamehameha, teleport, far punch, flight (shot kinds 8, 9, 10). Settings in `CONFIG.saiyan`. |
+| `js/swing.js` | Notices a punch (used by both fighters who punch). |
 | `js/fistfx.js` | How it looks: fire, dust, sparks and wind (one draw call), the wind around a fist, shock waves. |
 | `js/carve.js` | Cutting blocks: slicing off the smaller piece (which tumbles down), Purple's tunnels, and growing back. Shapes are cut on the graphics chip, and `World.distanceTo` matches them. |
 | `js/ruin.js` | Destruction: real holes in the ground (`world.pits`), shattering blocks, flying rocks, slabs, and everything growing back. |
@@ -124,10 +126,11 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `herotest.js` | One Hit Kill: three stages, punches, wounds and knockback, cone split, crater, blocks, ground closing, host limits | 18/18 |
 | `carvetest.js` | Cutting blocks: the smaller piece falls off, Purple's tunnels and trench, the same for everyone, solid in the new shape, growing back | 12/12 |
 | `voicetest.js` | Measures voices with fake microphones: nobody goes quiet by dying, both ways; muting while dead | 9/9 |
+| `saiyantest.js` | Super Saiyan Gorilla: beam, carving, atoms, teleport, far knockback, flight, what others see | 16/16 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts and wounds, Purple tears apart, cooldown, end date; gore, healing, coming back | 22/22 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of all fighters with controllers | 25/25 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of all fighters with controllers | 27/27 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -157,6 +160,7 @@ Test notes:
 - **Fighters:** picked on the FIGHTER page (saved per player, default Strongest Gorilla of Today = Blue/Red/Purple/Infinite Void). The OPT 4 powers switch covers both and is off by default. No fighter has an end date.
 - **King of Capuchins:** grip + swing = slash (one wound; a fourth takes them apart). Both grips, hands together 0.6 s = a box of slashes for 2.5 s; one second inside turns you to atoms. Both grips + X + A for 5 s = Malevolent Shrine: 10 s, 10 m, everyone but the caster is cut every 0.3 s but never killed; they can run out.
 - **One Hit Kill:** the owner's idea: one punch in three stages, by how long the fist (grip + trigger) is held. 2.5 s fire: two wounds and a knock. 5 s glowing red: splits the ground in a cone. 7.5 s wind: kills whoever it hits, a 4 m crater, blocks shatter. No end date. Holes are real for hands and bodies: `World.distanceTo` cuts them out of the ground box, and `js/player.js` is unchanged. They close after about 30 s, and are never dug under the computer or the gorilla machine. Someone who joins while there's a hole doesn't see it. (The owner had the times halved from 5 / 10 / 15.)
+- **Super Saiyan Gorilla:** the owner asked for a DBZ fighter. Both triggers with hands together 1.5 s = Kamehameha: a beam that follows your hands and eyes for 2.6 s, carries people off and turns them to atoms after a second. Hand at the side of the head marks the spot you look at; gripping teleports you there. A punch does one wound but throws very far. **Flight is a first version** (A twice, left stick flies where you look): the owner said they will work on the mechanic later. It only sets the body's velocity before `js/player.js` runs, which is unchanged.
 - **Cutting the map:** the owner asked for slashes to cut the smaller piece off whatever block they hit, and for Hollow Purple to carve holes. Only blocks marked `breakable` in `main.js`, and the ground. The loose piece is only for looks (you can't stand on it); what stays is solid in its new shape and grows back.
 - **No limited-time notice on the computer** (owner's wish).
 - **Nobody is muted when they die** (owner's wish). Dead players come back at the start, where distance made them all but silent. While someone is dead and for 12 s after, they and the others hear each other well at any distance (`DEAD` in `js/voice.js`). While dead, a thumbstick click can unmute but not mute.

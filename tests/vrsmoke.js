@@ -37,6 +37,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   }));
   check('hands point where the controllers point, right where they are', fit.every(([deg, m]) => deg < 1 && m < 0.04), JSON.stringify(fit));
   await p.evaluate(() => { __xr.controllers.right.quaternion.set(0, 0, 0, 1); });
+  const until = (f) => p.waitForFunction(f, null, { timeout: 20000 }).then(() => true, () => false);
   // Buttons and stick
   const yaw = () => p.evaluate(() => 2 * Math.atan2(__game.rig.quaternion.y, __game.rig.quaternion.w));
   const right = (fn, ...a) => p.evaluate(([f, a]) => __xr.controllers.right[f](...a), [fn, a]);
@@ -46,15 +47,16 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await right('updateAxes', 'thumbstick', 0, 0); await p.waitForTimeout(300);
   check('right stick snap-turns once', Math.abs(y0 - y1 - Math.PI / 4) < 0.01, `${y0} -> ${y1}`);
   await p.evaluate(() => { __game.rig.position.x += 20; });
-  await right('updateButtonValue', 'b-button', 1); await p.waitForTimeout(400); await right('updateButtonValue', 'b-button', 0);
-  check('B respawns', await p.evaluate(() => Math.abs(__game.rig.position.x) < 6));
+  await right('updateButtonValue', 'b-button', 1); await p.waitForTimeout(3000);
+  const early = await p.evaluate(() => Math.abs(__game.rig.position.x) < 6);
+  const back = await until(() => Math.abs(__game.rig.position.x) < 6); await right('updateButtonValue', 'b-button', 0);
+  check('B respawns, but only when held for five seconds', !early && back);
   await p.evaluate(() => { __xr.controllers.left.position.set(-0.2, 0.9, -0.35); __xr.controllers.right.position.set(0.2, 0.9, -0.35); });
   await p.waitForTimeout(600);
   await p.screenshot({ path: S + 'out/vr_smoke.png' });
   // The powers with real controllers: grip charges, trigger fires.
   const hands = (x, z) => p.evaluate(([x, z]) => { __xr.controllers.left.position.set(-x, 1.1, z); __xr.controllers.right.position.set(x, 1.1, z); }, [x, z]);
   const set = async (what, l, r) => { await p.evaluate(([w, l, r]) => { __xr.controllers.left.updateButtonValue(w, l); __xr.controllers.right.updateButtonValue(w, r); }, [what, l, r]); await p.waitForTimeout(400); };
-  const until = (f) => p.waitForFunction(f, null, { timeout: 20000 }).then(() => true, () => false);
   const fired = () => p.evaluate(() => __game.purple.cooldown.map((c) => c > 0).join());
   await p.evaluate(() => { __game.purple.until = Date.now() + 1e6; });
   await set('trigger', 0, 0); await hands(0.3, -0.25);
@@ -93,7 +95,6 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     return g.domain.charge === 0 && g.player.hands[1].curl[2] === 1 && Math.sign(yaw) !== Math.sign(base.rotation.y);
   }));
   await a(0); await p.waitForTimeout(400);
-  const shown = await p.evaluate(() => { const v = __game.avatar.debug.visible; __game.avatar.debug.visible = false; return v; });
   await set('squeeze', 0, 1); await a(1);
   const began = await until(() => __game.domain.charge > 0.05);
   await p.evaluate(() => { __game.domain.charge = Math.max(__game.domain.charge, 0.9); }); // (domaintest times the full five seconds)
@@ -101,7 +102,6 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('A + grip held opens the domain, without charging Red', open && await p.evaluate(() => __game.purple.charge[1] === 0 && !__game.player.frozen));
   await p.waitForTimeout(700); await p.screenshot({ path: S + 'out/vr_domain.png' });
   await a(0); await set('squeeze', 0, 0);
-  check('A still shows the colliders, but not after the domain', shown && await p.evaluate(() => !__game.avatar.debug.visible));
 
   // King of Capuchins: swing a hand with its grip held; and his domain needs both hands.
   await p.evaluate(() => { const g = __game; g.computer.api.setFighter('king'); for (const s of g.domain.spheres) s.start -= 60000; g.domain.cooldown = 0; });
@@ -133,6 +133,27 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('grip + trigger charges a fist, and punching lets it go', half === 0 && fist && punched && await p.evaluate(() => window.__punch[0] === 3 && window.__punch[1] > 0.8), JSON.stringify(await p.evaluate(() => window.__punch)));
   await p.waitForTimeout(500); await p.screenshot({ path: S + 'out/vr_punch.png' });
   await set('trigger', 0, 0); await set('squeeze', 0, 0);
+  // Super Saiyan Gorilla: hands together + triggers, a hand at the head + grip, and A twice
+  await p.evaluate(() => { const g = __game; g.computer.api.setFighter('saiyan'); g.rig.position.set(15, 0, 15); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); });
+  await hands(0.09, -0.35); await p.waitForTimeout(500); await set('trigger', 1, 1);
+  check('both triggers with hands together fire a Kamehameha', await until(() => __game.saiyan.beams.length === 1 && __game.saiyan.beams[0].len > 3));
+  await p.waitForTimeout(300); await p.screenshot({ path: S + 'out/vr_kame.png' });
+  await set('trigger', 0, 0); await until(() => !__game.saiyan.beams.length);
+  const head = await p.evaluate(() => { const h = __xr.position, c = __xr.controllers.right; __xr.quaternion.set(-0.1, 0, 0, 0.995); c.position.set(h.x + 0.15, h.y, h.z + 0.02); return __game.player.torsoPos.toArray(); });
+  const marked = await until(() => __game.saiyan.spot && __game.saiyan.mark.group.visible);
+  const goal = marked && await p.evaluate(() => __game.saiyan.spot.toArray());
+  await set('squeeze', 0, 1);
+  const moved = await until(() => __game.saiyan._ported);
+  await until(() => __game.saiyan.cooldown.port === 0); await p.waitForTimeout(800); // (still holding)
+  const now = await p.evaluate(() => __game.player.torsoPos.toArray());
+  check('a hand at your head marks the spot you look at, and gripping takes you there', marked && moved && Math.hypot(now[0] - goal[0], now[2] - goal[2]) < 1 && Math.hypot(now[0] - head[0], now[2] - head[2]) > 1, JSON.stringify([head, goal, now].map((v) => v && v.map((x) => +x.toFixed(1)))));
+  await p.evaluate(() => __xr.quaternion.set(0, 0, 0, 1));
+  await set('squeeze', 0, 0); await hands(0.3, -0.3); await p.waitForTimeout(400);
+  await a(1); await p.waitForTimeout(80); await a(0); await p.waitForTimeout(700);
+  const single = await p.evaluate(() => __game.saiyan.flying);
+  // (both presses from inside the page, or this slow computer makes them too far apart)
+  await p.evaluate(async () => { const c = __xr.controllers.right, w = (ms) => new Promise((r) => setTimeout(r, ms)), seen = async (v) => { const t = performance.now(); while (!!__game.xrInput._held[1][4] !== v && performance.now() - t < 3000) await w(4); }; for (let i = 0; i < 2; i++) { c.updateButtonValue('a-button', 1); await seen(true); c.updateButtonValue('a-button', 0); await seen(false); } });
+  check('A twice makes you fly, once does not', !single && await until(() => __game.saiyan.flying && !__game.player.grounded && __game.player.torsoPos.y > 0.5));
 
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});

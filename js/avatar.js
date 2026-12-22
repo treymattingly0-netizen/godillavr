@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.2144.72f2';
-import { SURFACES } from './world.js?v=261222.2144.72f2';
-import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.2206.0e49';
+import { SURFACES } from './world.js?v=261222.2206.0e49';
+import { CONFIG } from './config.js?v=261222.2206.0e49';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -292,19 +292,6 @@ export class Avatar {
     this._hurt = 0;
     this._bloody = [0, 0];
 
-    // Debug: wireframe of the actual collision spheres (your own avatar only).
-    this.debug = null;
-    if (name === null) {
-      const wire = new THREE.MeshBasicMaterial({ color: 0x00ffaa, wireframe: true, transparent: true, opacity: 0.5 });
-      this.debug = new THREE.Group();
-      this.debugTorso = new THREE.Mesh(new THREE.SphereGeometry(CONFIG.torsoRadius, 16, 10), wire);
-      this.debugHead = new THREE.Mesh(new THREE.SphereGeometry(CONFIG.headRadius, 12, 8), wire);
-      this.debugHands = [0, 1].map(() => new THREE.Mesh(new THREE.SphereGeometry(CONFIG.handRadius, 10, 6), wire));
-      this.debug.add(this.debugTorso, this.debugHead, ...this.debugHands);
-      this.debug.visible = false;
-      scene.add(this.debug);
-    }
-
     // Name tag floating above the head (other players only).
     this.nameTag = null;
     this._tagTex = [null, null]; // quiet, talking
@@ -401,7 +388,6 @@ export class Avatar {
     this.wounds?.dispose();
     for (const s of this._open ?? []) { s.open.dispose(); s.whole.dispose(); }
     this.scene.remove(this.root);
-    if (this.debug) this.scene.remove(this.debug);
     this._freeTags();
     this.root.traverse((o) => {
       if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
@@ -498,10 +484,5 @@ export class Avatar {
       this._place(arm.upper, this._shoulder, elbow);
       this._place(arm.fore, elbow, wrist);
     }
-
-    if (!this.debug?.visible) return;
-    this.debugTorso.position.copy(player.torsoPos);
-    this.debugHead.position.copy(player.headPos);
-    for (let i = 0; i < 2; i++) this.debugHands[i].position.copy(player.hands[i].pos);
   }
 }

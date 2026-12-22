@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { CONFIG } from './config.js?v=261222.2206.0e49';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -60,6 +60,7 @@ export function validPose(d) {
 // Shortest time between shots of each kind, with some slack for bad timing.
 const SHOT_GAP = [...['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purple[k]), ...['slash', 'barrage', 'domain'].map((k) => CONFIG.king[k])].map((c) => c.cooldown * 750);
 SHOT_GAP[4] /= 2.2; // (one from each hand)
+for (const [k, m] of [[8, 'kame'], [9, 'port'], [10, 'punch']]) SHOT_GAP[k] = CONFIG.saiyan[m].cooldown * 750; // (js/saiyan.js)
 SHOT_GAP[7] = CONFIG.hero.punch.between * 500; // punches also have to be paid for, see punchOk
 
 // A punch takes 2.5, 5 or 7.5 seconds of holding a fist, and people have two: everyone saves up two

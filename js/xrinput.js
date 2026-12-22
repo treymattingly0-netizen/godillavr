@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { CONFIG } from './config.js?v=261222.2206.0e49';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 
@@ -7,7 +7,7 @@ import { CONFIG } from './config.js?v=261222.2144.72f2';
 const HAND_OFFSET = new THREE.Vector3(0, -0.01, -0.05);
 
 export class XRInput {
-  // actions: { turn(radians), toggleDebug(), toggleMute(), respawn() }
+  // actions: { turn(radians), toggleMute(), doubleA() }
   // settings: { turnMode: 'snap' | 'smooth' | 'off' }
   constructor(renderer, rig, actions, settings) {
     this.renderer = renderer;
@@ -19,7 +19,9 @@ export class XRInput {
     this.hands = [null, null];
     this.handQuats = [null, null]; // which way each hand points (only for drawing)
     this.domainHands = [false, false]; // X / A + grip on that hand
-    this._aAlone = [false, false];
+    this.stick = [0, 0];          // left thumbstick: right, back
+    this.respawnHeld = false;     // B or Y down
+    this._lastA = -1e9;
     this.handCurls = [[0, 0, 0], [0, 0, 0]]; // index, middle, thumb
 
     // [0] = left hand, [1] = right hand (mapped by handedness, not by index).
@@ -46,6 +48,7 @@ export class XRInput {
 
   // Call once per XR frame.
   read(frame, dt) {
+    this.respawnHeld = false; this.stick.fill(0);
     for (let s = 0; s < 2; s++) this._buttons(s, dt);
     const pose = frame.getViewerPose(this.renderer.xr.getReferenceSpace());
     if (pose) {
@@ -68,17 +71,18 @@ export class XRInput {
   _buttons(s, dt) {
     const gp = this._sources[s]?.gamepad;
     if (!gp) return;
+    if (s === 0) { this.stick[0] = gp.axes[2] ?? 0; this.stick[1] = gp.axes[3] ?? 0; }
     if (s === 1) this._turn(gp.axes[2] ?? 0, dt);
 
     const b = gp.buttons, held = this._held[s];
     const pressed = (i) => b[i]?.pressed && !held[i];
     if (pressed(3)) this.actions.toggleMute();  // thumbstick click
-    // A / X shows the colliders when let go, unless the grip was held too: that's the domain.
-    if (pressed(4)) this._aAlone[s] = true;
-    if ((b[1]?.value ?? 0) > 0.5) this._aAlone[s] = false;
-    if (held[4] && !b[4]?.pressed && this._aAlone[s]) this.actions.toggleDebug();
+    if (s === 1 && pressed(4)) { // A twice, quickly
+      const now = performance.now();
+      if (now - this._lastA < 450) { this._lastA = -1e9; this.actions.doubleA(); } else this._lastA = now;
+    }
     this.domainHands[s] = !!b[4]?.pressed && (b[1]?.value ?? 0) > 0.7;
-    if (pressed(5)) this.actions.respawn();     // B / Y
+    this.respawnHeld ||= !!b[5]?.pressed;       // B / Y (see js/main.js: it has to be held)
     for (let i = 0; i < b.length; i++) held[i] = b[i].pressed;
 
     // Fingers: trigger curls the index finger, grip the middle, a thumb on the buttons the thumb.

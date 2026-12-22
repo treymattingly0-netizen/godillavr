@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { CONFIG } from './config.js?v=261222.2206.0e49';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
 //   W/A/S/D  run with alternating hand strokes
 //   Space    slam both hands down to jump
 //   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available); as King of Capuchins Z / X slash, F is the barrage; as One Hit Kill Z / X are your fists
+//   As Super Saiyan Gorilla Z / X punch when let go, F is the Kamehameha, T teleports, H flies (W/A/S/D steer)
 //   G        hold for the domain expansion
+//   R        hold for five seconds to respawn
 //   Q / E    press left / right hand into the ground and hold
 export class DesktopSim {
   constructor(dom) {
@@ -42,6 +44,9 @@ export class DesktopSim {
       this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch - e.movementY * 0.0025));
     });
   }
+
+  // Which way the arrow of W/A/S/D points, like a thumbstick: right, back
+  get stick() { const k = this.keys, on = (c) => (k.has(c) ? 1 : 0); return [on('KeyD') - on('KeyA'), on('KeyS') - on('KeyW')]; }
 
   update(dt) {
     const k = this.keys;

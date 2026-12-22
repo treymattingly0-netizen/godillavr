@@ -3,13 +3,14 @@ import * as THREE from 'three';
 // How the three orbs, their trails and their explosions look. All movement is worked out on the
 // graphics chip from a time value, so an orb costs a handful of draw calls and almost no CPU.
 
-export const BLUE = 0, RED = 1, PURPLE = 2, VOID = 3;
+export const BLUE = 0, RED = 1, PURPLE = 2, VOID = 3, KI = 4;
 const LOOK = [
   // core: brightest, body: the ball, rim: glowing edge, flow: particles in (-1) or out (+1)
   { core: 0xe8fbff, body: 0x0b3dff, rim: 0x59d4ff, flow: -1, spin: 2.6 },
   { core: 0xfff0d8, body: 0xe00618, rim: 0xff7a3c, flow: 1, spin: -3.4 },
   { core: 0xffeaff, body: 0x5a08c8, rim: 0xd86bff, flow: -1, spin: 4.2 },
   { core: 0x000000, body: 0x101a5c, rim: 0xc4e6ff, flow: -1, spin: 6 }, // a little black hole
+  { core: 0xffffff, body: 0x1a86ff, rim: 0x9fe8ff, flow: -1, spin: 5 }, // the Kamehameha
 ];
 const time = { value: 0 };
 const viewH = { value: 1000 }; // picture height in pixels, to size the particles
