@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2126.5f71';
-import { SHRINE } from './king.js?v=261222.2126.5f71';
-import { ShrineView } from './shrine.js?v=261222.2126.5f71';
-import { orbSound, slashSound } from './sfx.js?v=261222.2126.5f71';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2126.5f71';
+import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { SHRINE } from './king.js?v=261222.2144.72f2';
+import { ShrineView } from './shrine.js?v=261222.2144.72f2';
+import { orbSound, slashSound } from './sfx.js?v=261222.2144.72f2';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2144.72f2';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -20,6 +20,7 @@ import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2126.5f71';
 // and same end date (none now) as js/purple.js.
 
 const C = CONFIG.purple.domain, KD = CONFIG.king.domain;
+const npcNumber = (id) => +id.slice(3) + 1; // 'npc12' -> 13 (0 means: a player's)
 const BREAK = 0.8; // seconds the sphere takes to fall apart
 
 // Everything around you is drawn by direction only, as if it were endlessly far away.
@@ -186,10 +187,20 @@ export class Domain {
     this.api.send(kind, p.torsoPos.toArray(), dir.toArray());
   }
 
-  // Someone else's (the network layer has checked the numbers).
-  receive(kind, origin, dir, peerId) {
+  // An NPC (which this device moves) opens one: either kind, whatever anyone's fighter is.
+  castFor(npc) {
+    if (this.spheres.length >= 4) return false;
+    const kind = Math.random() < 0.5 && this.powers.active ? VOID : SHRINE, p = npc.state, at = p.torsoPos.clone(), dir = new THREE.Vector3(0, 0, -1).applyQuaternion(p.headQuat).setY(0).normalize();
+    this._open(at, dir, npc, kind);
+    this.api.send(kind, p.torsoPos.toArray(), dir.toArray(), npcNumber(npc.id));
+    return true;
+  }
+
+  // Someone else's (the network layer has checked the numbers). npc: its number, if one of the host's NPCs did it.
+  receive(kind, origin, dir, peerId, npc = 0) {
     if ((kind === VOID && !this.powers.active) || this.spheres.length >= 4) return;
-    const owner = this.remotes.byPeer(peerId);
+    let owner = this.remotes.byPeer(peerId);
+    if (npc) { owner = null; for (const [id, r] of this.remotes.npcs) if (npcNumber(id) === npc) owner = r; }
     this._open(new THREE.Vector3().fromArray(origin), new THREE.Vector3().fromArray(dir), owner, kind);
   }
 
@@ -203,7 +214,7 @@ export class Domain {
 
   _run() {
     const now = performance.now(), locals = this.remotes.locals, frozen = new Set();
-    let immune = false;
+    const immune = new Set(); // your own void protects you from someone else's
     for (let i = this.spheres.length - 1; i >= 0; i--) {
       const s = this.spheres[i], shrine = s.kind === SHRINE, Q = shrine ? KD : C, t = (now - s.start) / 1000, end = Q.grow + Q.time;
       if (t >= end + BREAK || (!shrine && !this.powers.active)) { s.view.dispose(); this.spheres.splice(i, 1); continue; }
@@ -212,7 +223,7 @@ export class Domain {
       s.radius = Math.max(0.01, Q.radius * g * g * (3 - 2 * g));
       s.view.update(s.radius, t, Math.max(0, (t - end) / BREAK));
       if (s.ending) continue;
-      if (s.owner === 'me') immune = true; // your own void protects you from someone else's
+      immune.add(s.owner);
       if (shrine) {
         if (t > KD.grow && t >= s.next) {
           s.next = t + KD.every;
@@ -220,16 +231,17 @@ export class Domain {
           this.king.cutGround(s.centre, KD.radius * 0.6, KD.radius * 0.6);
           for (const who of this.remotes.targets(s.owner)) if (who.state.torsoPos.distanceTo(s.centre) < s.radius) {
             const a = Math.random() * 6.283;
-            this.api.hurt(who, { dir: this._look.set(Math.cos(a), 0, Math.sin(a)) });
+            this.api.hurt(who, { dir: this._look.set(Math.cos(a), 0, Math.sin(a)), by: s });
             if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.8, 70);
           }
         }
         continue;
       }
-      for (const who of locals) if (!(who.me && s.owner === 'me') && who.state.torsoPos.distanceTo(s.centre) < s.radius) frozen.add(who);
+      for (const who of locals) if (!(who.me && s.owner === 'me') && who !== s.owner && who.state.torsoPos.distanceTo(s.centre) < s.radius) frozen.add(who);
     }
     for (const who of locals) {
-      const on = frozen.has(who) && !(who.me && immune);
+      const on = frozen.has(who) && !immune.has(who.me ? 'me' : who);
+      if (on && !who.state.frozen && who.npc) this.api.attacked(who, null);
       if (on && who.me && !who.state.frozen) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 500);
       who.state.freeze(on);
     }

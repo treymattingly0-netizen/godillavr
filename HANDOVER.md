@@ -123,8 +123,9 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `kingtest.js` | King of Capuchins: swings, slash, barrage to atoms, Malevolent Shrine, cooldowns, remembered choice | 24/24 |
 | `herotest.js` | One Hit Kill: three stages, punches, wounds and knockback, cone split, crater, blocks, ground closing, host limits | 18/18 |
 | `carvetest.js` | Cutting blocks: the smaller piece falls off, Purple's tunnels and trench, the same for everyone, solid in the new shape, growing back | 12/12 |
+| `voicetest.js` | Measures voices with fake microphones: nobody goes quiet by dying, both ways; muting while dead | 9/9 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts and wounds, Purple tears apart, cooldown, end date; gore, healing, coming back | 22/22 |
-| `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, host leaving | 19/19 |
+| `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
 | `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of all fighters with controllers | 25/25 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
@@ -158,6 +159,8 @@ Test notes:
 - **One Hit Kill:** the owner's idea: one punch in three stages, by how long the fist (grip + trigger) is held. 2.5 s fire: two wounds and a knock. 5 s glowing red: splits the ground in a cone. 7.5 s wind: kills whoever it hits, a 4 m crater, blocks shatter. No end date. Holes are real for hands and bodies: `World.distanceTo` cuts them out of the ground box, and `js/player.js` is unchanged. They close after about 30 s, and are never dug under the computer or the gorilla machine. Someone who joins while there's a hole doesn't see it. (The owner had the times halved from 5 / 10 / 15.)
 - **Cutting the map:** the owner asked for slashes to cut the smaller piece off whatever block they hit, and for Hollow Purple to carve holes. Only blocks marked `breakable` in `main.js`, and the ground. The loose piece is only for looks (you can't stand on it); what stays is solid in its new shape and grows back.
 - **No limited-time notice on the computer** (owner's wish).
+- **Nobody is muted when they die** (owner's wish). Dead players come back at the start, where distance made them all but silent. While someone is dead and for 12 s after, they and the others hear each other well at any distance (`DEAD` in `js/voice.js`). While dead, a thumbstick click can unmute but not mute.
+- **NPC domains** (owner's wish): each attack on an NPC gives a 1 in 20 chance (`CONFIG.npc.domain`) that it opens Infinite Void or the Malevolent Shrine. The host rolls, and sends it as a shot with `r` = the NPC's number + 1.
 - **Infinite Void (domain expansion):** hold A + right grip for 5 seconds. Everyone within 9 m except the caster is frozen for 8 seconds. Same switch as the other powers. Frozen players can always still look around: never lock the headset view. A knock they take while frozen lands when they thaw.
 
 ## Known weaknesses and ideas

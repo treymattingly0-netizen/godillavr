@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.2126.5f71';
+import { CONFIG } from './config.js?v=261222.2144.72f2';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -198,6 +198,7 @@ export class Net {
           if (!p.state || !validShot(msg, p.state.d) || now - ((p.lastShot ??= SHOT_GAP.map(() => -1e9))[msg.k]) < SHOT_GAP[msg.k]) return;
           if (msg.k === 7 && !punchOk(p, msg.r, now)) return;
           p.lastShot[msg.k] = now;
+          if (msg.k === 3 || msg.k === 6) msg.r = 0; // (only the host speaks for the NPCs)
           this._shoot(msg.k, msg.o, msg.v, conn.peer, msg.r);
           this.onShot?.(msg.k, msg.o, msg.v, conn.peer, msg.r);
           return;

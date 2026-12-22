@@ -7,6 +7,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   require('fs').mkdirSync(__dirname + '/out', { recursive: true });
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const errs = [];
+  let usual = null; // the real chance of a domain; here they only get one when asked
   const open = async (name, w, h) => {
     const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
@@ -14,6 +15,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=npcs');
     await p.fill('#name', name); await p.press('#name', 'Enter');
     await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; });
+    usual = await p.evaluate(() => { const h = window.__game.herd, c = h.chance; h.chance = 0; return c; });
     return p;
   };
   const until = (p, f, arg = null, ms = 60000) => p.waitForFunction(f, arg, { timeout: ms }).then(() => true, () => false);
@@ -83,6 +85,36 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await shoot(B, 2);
   check('Purple tears one apart, for everyone', await until(A, () => window.__game.herd.list[0]?.player.torn && window.__game.gore.torn.bodies.length === 1) && await until(C, () => window.__game.gore.torn.bodies.length === 1));
   check('and then it is gone', await until(A, () => window.__game.herd.list.length === 0 && window.__game.herd.count === 0) && await until(C, () => window.__game.remotes.npcs.size === 0));
+
+  // Attacked, one in twenty answers with a domain expansion.
+  await A.evaluate(() => window.__game.herd.add());
+  await still(); await A.waitForTimeout(500);
+  const odds = await A.evaluate((usual) => {
+    const g = window.__game, h = g.herd, n = h.list[0], real = h.onDomain; let casts = 0;
+    h.onDomain = () => { casts++; return false; }; h.chance = usual;
+    for (let i = 0; i < 20000; i++) h.attacked(n, {});
+    const each = casts / 20000; casts = 0; h.chance = 1;
+    const one = {}; for (let i = 0; i < 30; i++) h.attacked(n, one);
+    const same = casts; casts = 0;
+    n.player.torn = true; h.attacked(n, {}); n.player.torn = false;
+    h.onDomain = real; return { each, same, dead: casts };
+  }, usual);
+  check('one attack in twenty makes it open a domain; a barrage is one attack, and the dead never do', Math.abs(odds.each - 0.05) < 0.008 && odds.same === 1 && odds.dead === 0, JSON.stringify(odds));
+  for (const [kind, name] of [[3, 'Infinite Void'], [6, 'Malevolent Shrine']]) {
+    await still();
+    for (const [p, z] of [[A, 17], [B, 11.5]]) await p.evaluate((z) => { const g = window.__game; g.rig.position.set(20, 0, z); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); }, z);
+    await A.waitForTimeout(900);
+    await A.evaluate((kind) => { const g = window.__game, n = g.herd.list[0], r = Math.random; n.rest = 0; g.herd.chance = 1; Math.random = () => (kind === 3 ? 0.1 : 0.9); try { g.purple.api.attacked(n, {}); } finally { Math.random = r; g.herd.chance = 0; } }, kind);
+    const sees = await until(B, (kind) => { const g = window.__game, s = g.domain.spheres[0]; return s?.kind === kind && s.owner === [...g.remotes.npcs.values()][0]; }, kind);
+    const caught = (p) => until(p, (kind) => { const s = window.__game.player; return kind === 3 ? s.frozen : s.gore?.wounds > 0; }, kind);
+    check(`${name}: everyone sees whose it is, and it catches the players, host or not`, sees && await caught(A) && await caught(B));
+    check('but not the gorilla itself', await A.evaluate(() => { const p = window.__game.herd.list[0].player; return !p.frozen && !p.torn && !(p.gore?.wounds > 0); }));
+    if (kind === 6) await A.screenshot({ path: __dirname + '/out/npc_shrine.png' });
+    for (const p of [A, B, C]) await p.evaluate(() => { const g = window.__game; for (const s of g.domain.spheres) s.start -= 60000; });
+    for (const p of [A, B]) { await until(p, () => !window.__game.domain.spheres.length && !window.__game.player.frozen); await p.evaluate(() => { const g = window.__game; g.gore.clean(g.player); }); }
+  }
+  await A.evaluate(() => window.__game.herd.clear());
+  await until(B, () => window.__game.remotes.npcs.size === 0);
 
   // The host leaves: someone else carries on with the same gorillas.
   await A.evaluate(() => { for (let i = 0; i < 3; i++) window.__game.herd.add(); });

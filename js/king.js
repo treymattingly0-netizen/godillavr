@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2126.5f71';
-import { slashSound } from './sfx.js?v=261222.2126.5f71';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.2126.5f71';
+import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { slashSound } from './sfx.js?v=261222.2144.72f2';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.2144.72f2';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -169,7 +169,7 @@ export class King {
       for (const who of this.remotes.targets(w.owner)) if (!w.hit.has(who) && (this._cuts(w, from, w.dist, size, who.state.torsoPos, 0.2) || this._cuts(w, from, w.dist, size, who.state.headPos, 0.12))) {
         w.hit.add(who);
         slashSound('hit', who.state.torsoPos);
-        this.api.hurt(who, { torn: (who.state.gore?.wounds ?? 0) >= 3, dir: w.dir });
+        this.api.hurt(who, { torn: (who.state.gore?.wounds ?? 0) >= 3, dir: w.dir, by: w });
         if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.9, 120);
       }
       if (over) { w.view.dispose(); this.waves.splice(i, 1); continue; }
@@ -217,7 +217,7 @@ export class King {
         if (s.t < s.next) continue;
         s.next = s.t + B.every;
         const atoms = s.t >= B.atoms;
-        this.api.hurt(who, { torn: atoms, atoms, dir: b.dir });
+        this.api.hurt(who, { torn: atoms, atoms, dir: b.dir, by: b });
         if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, atoms ? 600 : 70);
       }
       if (now > this._markT) { // the ground inside is cut to pieces too

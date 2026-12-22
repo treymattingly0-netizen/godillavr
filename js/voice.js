@@ -9,6 +9,11 @@
 // and PeerJS doesn't tell the caller, so unanswered calls are hung up and placed again.
 const ANSWER_TIMEOUT = 5000;
 
+// Dying never makes anyone go quiet. You come back far from your friends, where distance would all
+// but mute you; so while someone is dead and for a while after, they and everyone else hear each
+// other at least this loud, wherever they are.
+const DEAD = { loud: 0.55, after: 12, near: 1.2, fade: 1.3 }; // after: seconds; near, fade: how distance works
+
 const MIC_CONSTRAINTS = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 
 export class Voice {
@@ -26,6 +31,7 @@ export class Voice {
     this.error = null;
     this.enabled = true; // voice chat on/off (off: you neither hear nor are heard)
     this.master = null;
+    this._diedAt = -Infinity; // when you were last dead
   }
 
   get micState() {
@@ -133,7 +139,7 @@ export class Voice {
     entry.el = el;
     entry.source = ac.createMediaStreamSource(stream);
     entry.panner = new PannerNode(ac, {
-      panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.2, maxDistance: 60, rolloffFactor: 1.3,
+      panningModel: 'HRTF', distanceModel: 'inverse', refDistance: DEAD.near, maxDistance: 60, rolloffFactor: DEAD.fade,
     });
     entry.analyser = ac.createAnalyser();
     entry.analyser.fftSize = 256;
@@ -145,6 +151,8 @@ export class Voice {
       this.master.connect(ac.destination);
     }
     entry.source.connect(entry.panner).connect(this.master);
+    entry.direct = ac.createGain(); entry.direct.gain.value = 0; // makes up for the distance, see DEAD
+    entry.source.connect(entry.direct).connect(this.master);
   }
 
   _close(peerId) {
@@ -154,6 +162,7 @@ export class Voice {
     try { e.call.close(); } catch {}
     e.source?.disconnect();
     e.panner?.disconnect();
+    e.direct?.disconnect();
     if (e.el) { e.el.srcObject = null; }
   }
 
@@ -181,8 +190,10 @@ export class Voice {
   }
 
   // Every frame: move each voice to its player's head, move the listener to ours,
-  // and light up the name tags of whoever is talking.
-  update(headPos, headQuat) {
+  // and light up the name tags of whoever is talking. dead: are you in pieces?
+  update(headPos, headQuat, dead = false) {
+    const now = performance.now() / 1000;
+    if (dead) this._diedAt = now;
     const ac = this.getAudio();
     if (!ac) return;
     const L = ac.listener, t = ac.currentTime;
@@ -203,11 +214,16 @@ export class Voice {
     for (const p of this.getPlayers().values()) {
       const e = p.peerId && this.calls.get(p.peerId);
       let speaking = false;
+      if (p.state.orbFlags & 8192) p.diedAt = now; // (see gore.js)
       if (e && e.panner) {
         const h = p.state.headPos;
         if (e.panner.positionX) {
           e.panner.positionX.setValueAtTime(h.x, t); e.panner.positionY.setValueAtTime(h.y, t); e.panner.positionZ.setValueAtTime(h.z, t);
         } else e.panner.setPosition(h.x, h.y, h.z);
+        const close = now - Math.max(this._diedAt, p.diedAt ?? -Infinity) < DEAD.after;
+        const heard = DEAD.near / (DEAD.near + DEAD.fade * Math.max(0, h.distanceTo(headPos) - DEAD.near));
+        const direct = close ? Math.max(0, DEAD.loud - heard) : 0;
+        if (Math.abs(direct - (e.goal ?? 0)) > 0.01 || (!direct && e.goal)) { e.goal = direct; e.direct.gain.setTargetAtTime(direct, t, close ? 0.05 : 1); }
         e.analyser.getByteTimeDomainData(e.data);
         let peak = 0;
         for (let i = 0; i < e.data.length; i++) peak = Math.max(peak, Math.abs(e.data[i] - 128));

@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.2126.5f71', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.2144.72f2', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -84,5 +84,7 @@ export const CONFIG = {
     range: 11,          // they wander about this far from the middle
     gone: 4,            // seconds a torn one is remembered (its remains stay for gore.stay)
     machine: [3.4, -2.6], // x, z
+    // When attacked, the chance that it opens a domain expansion (either kind); seconds until it can again; seconds it poses
+    domain: { chance: 1 / 20, rest: 20, proud: 4 },
   },
 };

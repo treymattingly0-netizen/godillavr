@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2126.5f71';
-import { World } from './world.js?v=261222.2126.5f71';
-import { Player } from './player.js?v=261222.2126.5f71';
-import { Avatar } from './avatar.js?v=261222.2126.5f71';
-import { DesktopSim } from './desktop.js?v=261222.2126.5f71';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.2126.5f71';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.2126.5f71';
-import { Voice } from './voice.js?v=261222.2126.5f71';
-import { Computer } from './computer.js?v=261222.2126.5f71';
-import { HollowPurple } from './purple.js?v=261222.2126.5f71';
-import { King } from './king.js?v=261222.2126.5f71';
-import { OneHit } from './hero.js?v=261222.2126.5f71';
-import { ShrineView } from './shrine.js?v=261222.2126.5f71';
-import { Domain } from './domain.js?v=261222.2126.5f71';
-import { Gore } from './gore.js?v=261222.2126.5f71';
-import { Herd, Spawner } from './npc.js?v=261222.2126.5f71';
-import { tickFx } from './orbfx.js?v=261222.2126.5f71';
-import { XRInput } from './xrinput.js?v=261222.2126.5f71';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2126.5f71';
+import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { World } from './world.js?v=261222.2144.72f2';
+import { Player } from './player.js?v=261222.2144.72f2';
+import { Avatar } from './avatar.js?v=261222.2144.72f2';
+import { DesktopSim } from './desktop.js?v=261222.2144.72f2';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.2144.72f2';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.2144.72f2';
+import { Voice } from './voice.js?v=261222.2144.72f2';
+import { Computer } from './computer.js?v=261222.2144.72f2';
+import { HollowPurple } from './purple.js?v=261222.2144.72f2';
+import { King } from './king.js?v=261222.2144.72f2';
+import { OneHit } from './hero.js?v=261222.2144.72f2';
+import { ShrineView } from './shrine.js?v=261222.2144.72f2';
+import { Domain } from './domain.js?v=261222.2144.72f2';
+import { Gore } from './gore.js?v=261222.2144.72f2';
+import { Herd, Spawner } from './npc.js?v=261222.2144.72f2';
+import { tickFx } from './orbfx.js?v=261222.2144.72f2';
+import { XRInput } from './xrinput.js?v=261222.2144.72f2';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2144.72f2';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -204,18 +204,22 @@ const desktop = new DesktopSim(renderer.domElement);
 const xrInput = new XRInput(renderer, rig, {
   turn: (radians) => player.turn(radians),
   toggleDebug: () => { avatar.debug.visible = !avatar.debug.visible; },
-  toggleMute: () => { voice.toggleMute(); updateMicUi(); },
+  // Clicking a stick is easy to do by accident while dying: then it can only unmute you.
+  toggleMute: () => { if (player.torn && !voice.muted) return; voice.toggleMute(); updateMicUi(); },
   respawn: () => respawn(),
 }, settings);
 
 // ---------- Blue, Red and Hollow Purple ----------
 const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.purpleWay(at) ?? king.wayAt(at) ?? hero.wayAt(at) });
 const powerApi = {
+  // hit.by: the attack. Many cuts of the same barrage are one attack.
   hurt: (who, hit) => {
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
     if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) tornT = CONFIG.gore.dead; }
+    if (who.npc) herd.attacked(who, hit.by);
   },
+  attacked: (who, by) => { if (who.npc) herd.attacked(who, by); }, // without a wound
   send: (k, o, v, tilt) => net.sendShot(k, o, v, tilt),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 };
@@ -228,6 +232,7 @@ king.ruin = purple.ruin = hero.ruin;
 let tornT = 0; // seconds until you're back in one piece
 const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
 const domain = new Domain(scene, player, remotes, purple, king, powerApi);
+herd.onDomain = (npc) => domain.castFor(npc);
 { // Prepare how all of that looks now, so it doesn't stutter the first time (see Gore.warmUp).
   const shrine = new ShrineView(scene, new THREE.Vector3(), new THREE.Vector3(0, 0, -1), avatar.fur.color);
   shrine.storm.show(new THREE.Vector3(), new THREE.Vector3(), 0);
@@ -237,7 +242,7 @@ const domain = new Domain(scene, player, remotes, purple, king, powerApi);
   king.warm = hero.warm = hero.ruin.warm = 20;
 }
 net.onShot = (k, o, v, id, tilt) => {
-  if (k === 3 || k === 6) domain.receive(k, o, v, id);
+  if (k === 3 || k === 6) domain.receive(k, o, v, id, tilt);
   else if (k === 7) hero.receive(o, v, id, tilt);
   else if (k > 3) king.receive(k, o, v, id, tilt);
   else purple.receive(k, o, v, id);
@@ -341,7 +346,7 @@ renderer.setAnimationLoop((time, frame) => {
   hero.update(dt, input, { desktop: !renderer.xr.isPresenting });
   spawner.update(dt, player);
   // You hear from where you really look, also while your body is frozen.
-  voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion));
+  voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion), player.torn);
   computer.update(dt, player);
 
   // Keep the shadow area centred on the player.

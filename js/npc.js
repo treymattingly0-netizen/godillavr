@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2126.5f71';
-import { Player } from './player.js?v=261222.2126.5f71';
-import { Avatar } from './avatar.js?v=261222.2126.5f71';
-import { packPlayer } from './remote.js?v=261222.2126.5f71';
-import { apeSound, keyClick, touchSound } from './sfx.js?v=261222.2126.5f71';
+import { CONFIG } from './config.js?v=261222.2144.72f2';
+import { Player } from './player.js?v=261222.2144.72f2';
+import { Avatar } from './avatar.js?v=261222.2144.72f2';
+import { packPlayer } from './remote.js?v=261222.2144.72f2';
+import { apeSound, keyClick, touchSound } from './sfx.js?v=261222.2144.72f2';
 
 // NPC gorillas, and the machine that makes them.
 //
@@ -125,6 +125,7 @@ class Npc {
     this.brain = new Brain(this.player, herd.world, herd);
     this.avatar = new Avatar(herd.scene, { furColor: color, name });
     this.goneT = N.gone; this.q = 0; this.wounds = 0;
+    this.hitBy = new WeakSet(); this.rest = 0; this.proud = 0; // see Herd.attacked
   }
 }
 
@@ -134,6 +135,8 @@ export class Herd {
     this.list = []; // the ones this device moves
     this._sendT = 0; this._nextId = Math.floor(R() * 1e6);
     this._was = false;
+    this.chance = N.domain.chance;
+    this.onDomain = null; // (npc) => opens a domain expansion around it (see domain.js); true if it did
     net.onNpc = (add) => (add ? this._spawn() : this._clear());
     net.onNpcs = (list) => { if (!this.mine) this.remotes.receiveNpcs(list); };
   }
@@ -141,6 +144,15 @@ export class Herd {
   // Do we move them? The host does; so does anyone who isn't connected (yet).
   get mine() { return this.net.isHost || !this.net.connected; }
   get count() { return this.list.filter((n) => !n.player.torn).length + this.remotes.npcs.size; }
+
+  // One we move was attacked: now and then it answers with a domain expansion. Every attack
+  // counts once (by: which one), however often it cuts.
+  attacked(n, by) {
+    if (n.player.torn || n.player.frozen) return; // (it can't any more)
+    if (by) { if (n.hitBy.has(by)) return; n.hitBy.add(by); }
+    if (n.rest > 0 || R() >= this.chance) return;
+    if (this.onDomain?.(n)) { n.rest = N.domain.rest; n.proud = N.domain.proud; }
+  }
 
   // The buttons
   add() { if (this.mine) this._spawn(); else this.net.sendNpc(1); }
@@ -198,7 +210,8 @@ export class Herd {
       const p = n.player, wounds = p.gore?.wounds ?? 0;
       if (p.torn) { if ((n.goneT -= dt) <= 0) this._drop(n); continue; }
       if (wounds > n.wounds) n.brain.scare(n.hitFrom ?? p.torsoPos);
-      n.wounds = wounds;
+      n.wounds = wounds; n.rest -= dt;
+      if ((n.proud -= dt) > 0) { n.brain.mode = 'idle'; n.brain.act = 'chest'; n.brain.modeT = 0.3; } // it stands there drumming on its chest
       if (!p.frozen) p.update(dt, n.brain.update(dt, wounds));
       n.avatar.update(p, true, dt);
       this._sounds(n, wounds);
