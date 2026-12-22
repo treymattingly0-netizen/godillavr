@@ -1,18 +1,20 @@
 // Blue pulls, Red blasts, Hollow Purple tears apart whoever it hits. Everyone sees them, and they only
-// work until their end date.
+// work until their end date, if they have one.
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (d ? '  — ' + d : '')); };
 (async () => {
   require('fs').mkdirSync(__dirname + '/out', { recursive: true });
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  const forever = [];
   const errs = [];
   const open = async (name, w, h) => {
     const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=purple');
     await p.fill('#name', name); await p.press('#name', 'Enter');
-    await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; window.__game.purple.enabled = true; }); // (also works once the event is over)
+    forever.push(await p.evaluate(() => window.__game.purple.active && window.__game.purple.until === Infinity));
+    await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; window.__game.purple.enabled = true; });
     return p;
   };
   const until = (p, f, ms = 60000) => p.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
@@ -86,7 +88,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // ... and on a block (the grey wall at z -10)
   await B.evaluate(() => { const g = window.__game, V = g.player.headPos.clone(); g.purple.shots.length || g.purple._launch(1, V.clone().set(-6, 1, -5), V.clone().set(0, 0, -1), 'me'); window.__at = null; const e = g.purple._explode.bind(g.purple); g.purple._explode = (s, S) => { window.__at = s.origin.z - s.dist; e(s, S); }; });
   check('Red explodes on walls', await until(B, () => window.__at !== null && window.__at > -9.6 && window.__at < -8.5), String(await B.evaluate(() => window.__at)));
-  // The event ends
+  check('the powers have no end date', forever.length > 0 && forever.every(Boolean));
+  // But they can be given one
   await C.evaluate(() => { const g = window.__game; g.purple.cooldown = [0, 0, 0]; g.purple.until = Date.now() - 1; g.desktop.keys.add('KeyF'); });
   await C.waitForTimeout(2500);
   check('after the end date it no longer works', await C.evaluate(() => { const g = window.__game; return g.purple.charge.join() === '0,0' && !g.player.orbFlags && g.computer.api.getInfo().purpleDays === 0; }));

@@ -1,23 +1,23 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2002.447c';
-import { World } from './world.js?v=261222.2002.447c';
-import { Player } from './player.js?v=261222.2002.447c';
-import { Avatar } from './avatar.js?v=261222.2002.447c';
-import { DesktopSim } from './desktop.js?v=261222.2002.447c';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.2002.447c';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.2002.447c';
-import { Voice } from './voice.js?v=261222.2002.447c';
-import { Computer } from './computer.js?v=261222.2002.447c';
-import { HollowPurple } from './purple.js?v=261222.2002.447c';
-import { King } from './king.js?v=261222.2002.447c';
-import { OneHit } from './hero.js?v=261222.2002.447c';
-import { ShrineView } from './shrine.js?v=261222.2002.447c';
-import { Domain } from './domain.js?v=261222.2002.447c';
-import { Gore } from './gore.js?v=261222.2002.447c';
-import { Herd, Spawner } from './npc.js?v=261222.2002.447c';
-import { tickFx } from './orbfx.js?v=261222.2002.447c';
-import { XRInput } from './xrinput.js?v=261222.2002.447c';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2002.447c';
+import { CONFIG } from './config.js?v=261222.2126.5f71';
+import { World } from './world.js?v=261222.2126.5f71';
+import { Player } from './player.js?v=261222.2126.5f71';
+import { Avatar } from './avatar.js?v=261222.2126.5f71';
+import { DesktopSim } from './desktop.js?v=261222.2126.5f71';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.2126.5f71';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.2126.5f71';
+import { Voice } from './voice.js?v=261222.2126.5f71';
+import { Computer } from './computer.js?v=261222.2126.5f71';
+import { HollowPurple } from './purple.js?v=261222.2126.5f71';
+import { King } from './king.js?v=261222.2126.5f71';
+import { OneHit } from './hero.js?v=261222.2126.5f71';
+import { ShrineView } from './shrine.js?v=261222.2126.5f71';
+import { Domain } from './domain.js?v=261222.2126.5f71';
+import { Gore } from './gore.js?v=261222.2126.5f71';
+import { Herd, Spawner } from './npc.js?v=261222.2126.5f71';
+import { tickFx } from './orbfx.js?v=261222.2126.5f71';
+import { XRInput } from './xrinput.js?v=261222.2126.5f71';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2126.5f71';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -208,7 +208,7 @@ const xrInput = new XRInput(renderer, rig, {
   respawn: () => respawn(),
 }, settings);
 
-// ---------- Blue, Red and Hollow Purple (limited time) ----------
+// ---------- Blue, Red and Hollow Purple ----------
 const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.purpleWay(at) ?? king.wayAt(at) ?? hero.wayAt(at) });
 const powerApi = {
   hurt: (who, hit) => {

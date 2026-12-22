@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.2002.447c';
-import { SURFACES } from './world.js?v=261222.2002.447c';
-import { CONFIG } from './config.js?v=261222.2002.447c';
+import { Wounds, wrapUvs, openMaterial } from './wounds.js?v=261222.2126.5f71';
+import { SURFACES } from './world.js?v=261222.2126.5f71';
+import { CONFIG } from './config.js?v=261222.2126.5f71';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.

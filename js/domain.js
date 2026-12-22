@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2002.447c';
-import { SHRINE } from './king.js?v=261222.2002.447c';
-import { ShrineView } from './shrine.js?v=261222.2002.447c';
-import { orbSound, slashSound } from './sfx.js?v=261222.2002.447c';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2002.447c';
+import { CONFIG } from './config.js?v=261222.2126.5f71';
+import { SHRINE } from './king.js?v=261222.2126.5f71';
+import { ShrineView } from './shrine.js?v=261222.2126.5f71';
+import { orbSound, slashSound } from './sfx.js?v=261222.2126.5f71';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2126.5f71';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -16,8 +16,8 @@ import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261222.2002.447c';
 // everyone in it but you is frozen until it breaks.
 //
 // They're sent like a shot (kind 3 or 6: where, and which way the caster looks). Every player then runs
-// the same sphere and freezes only themselves (and the host the NPCs). The void belongs to the limited-time powers: same switch
-// and same end date as js/purple.js.
+// the same sphere and freezes only themselves (and the host the NPCs). The void belongs to the first fighter's powers: same switch
+// and same end date (none now) as js/purple.js.
 
 const C = CONFIG.purple.domain, KD = CONFIG.king.domain;
 const BREAK = 0.8; // seconds the sphere takes to fall apart

@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261222.2002.447c', // set by tools/stamp.py, shown on the computer screen
+  version: '261222.2126.5f71', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -34,9 +34,9 @@ export const CONFIG = {
   snapTurnDegrees: 45,
   smoothTurnSpeed: 120,     // degrees per second at full stick
 
-  // Blue, Red and Hollow Purple (js/purple.js), limited-time powers.
+  // Blue, Red and Hollow Purple (js/purple.js).
   purple: {
-    until: '2026-12-30T08:00:00Z', // they switch off then (set a later date to bring them back)
+    until: null,            // stay forever (or a date like '2027-01-31T08:00:00Z', to switch them off then)
     chargeTime: 0.7,        // seconds holding a grip to fill a blue / red orb
     mergeDistance: 0.28,    // bring your hands this close to merge them
     mergeTime: 0.8,         // seconds until the purple orb is ready

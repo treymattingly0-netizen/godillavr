@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2002.447c';
-import { orbSound, OrbHum } from './sfx.js?v=261222.2002.447c';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.2002.447c';
+import { CONFIG } from './config.js?v=261222.2126.5f71';
+import { orbSound, OrbHum } from './sfx.js?v=261222.2126.5f71';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261222.2126.5f71';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
-// Limited-time powers (they switch themselves off at CONFIG.purple.until):
+// The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
 //   Red (right hand)    explodes on the first thing it meets and blasts everyone away
 //   Hollow Purple       both merged: goes through everything and tears apart whoever it touches
@@ -28,7 +28,7 @@ export class HollowPurple {
   constructor(scene, world, player, avatar, remotes, api) {
     this.avatar = avatar;
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
-    this.until = Date.parse(CONFIG.purple.until);
+    this.until = CONFIG.purple.until ? Date.parse(CONFIG.purple.until) : Infinity;
     this.ruin = null;      // set by main.js: digs and drills (js/ruin.js)
     this.enabled = false;  // powers switched on by the player? (for every fighter)
     this.fighter = 'strongest'; // the player's fighter: this one, 'king' (king.js) or 'onehit' (hero.js)
