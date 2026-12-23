@@ -43,7 +43,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await key(B, 'KeyF', false);
   check('let go, it becomes a beam, for everyone', await until(B, () => window.__game.saiyan.beams[0]?.len > 2) && await until(A, () => window.__game.saiyan.beams.length === 1));
   await B.screenshot({ path: __dirname + '/out/kamehameha.png' });
-  check('one beam hurts badly, but does not kill', await until(A, () => window.__game.player.gore?.wounds === 2) && await until(B, () => !window.__game.saiyan.beams.length) && await A.evaluate(() => !window.__game.player.torn));
+  check('it hurts at once, but does not kill at once', await until(A, () => window.__game.player.gore?.wounds >= 1) && await A.evaluate(() => !window.__game.player.torn));
   await key(B, 'KeyF', true);
   check('it ends by itself, and needs a rest', await until(B, () => !window.__game.saiyan.beams.length) && await B.evaluate(() => window.__game.saiyan.charge === 0 && window.__game.saiyan.cooldown.kame > 0));
   await key(B, 'KeyF', false);
@@ -51,14 +51,23 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await until(A, () => window.__game.world.pits.length > 0);
   const h = [await holes(A), await holes(B)];
   check('where it met the ground there is a crater, the same for everyone', h[0] && h[0] === h[1], h.join(' | '));
-  // The second doesn't either, the third does. One short touch is enough, also when they're out of it again at once
-  const beam = () => A.evaluate(() => { const g = window.__game, t = g.player.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.player.gore.healT = 60; g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); window.b = g.saiyan.beams.at(-1); });
-  await place(A, 18, 14); await beam();
-  check('nor does the second', await until(A, () => window.b.inside.size && window.b.t > 1.2) && await A.evaluate(() => { window.b.time = 0; return !window.__game.player.torn && window.__game.player.gore.wounds === 3 && window.__game.player.gore.tally.kame === 2; }));
+  // How long in the beam: three seconds in a row kill, two shorter ones don't
   await until(A, () => !window.__game.saiyan.beams.length);
-  await until(A, () => !window.__game.player.torn && window.__game.player.grounded);
-  await A.evaluate(() => { const g = window.__game, p = g.player; p.gore.healT = 60; const t = p.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); const b = g.saiyan.beams.at(-1); window.iv = setInterval(() => { if (b.inside.size) { clearInterval(window.iv); window.left = true; b.time = 0; g.rig.position.x += 12; g.player.lastRigPos.copy(g.rig.position); } }, 1); });
-  check('the third turns them to atoms, even if they get out of it', await until(A, () => window.left && window.__game.player.torn && window.__game.gore._of(window.__game.player).wounds === 1));
+  const inBeam = (first) => A.evaluate(async (first) => {
+    const g = window.__game, p = g.player, S = g.saiyan, me = g.remotes.locals[0], f = () => new Promise(requestAnimationFrame), V = (x, y, z) => p.headPos.clone().set(x, y, z);
+    if (p.torn) return null;
+    g.gore.clean(p); g.rig.position.set(18, 0, 14); p.lastRigPos.copy(g.rig.position); p.velocity.set(0, 0, 0); p.resetHands(); for (let i = 0; i < 3; i++) await f();
+    const shoot = async (secs) => { S._fire(V(p.torsoPos.x, p.torsoPos.y, p.torsoPos.z + 4), V(0, 0, -1), null); const b = S.beams.at(-1), t0 = performance.now(); while (!b.inside.size && performance.now() - t0 < 3000) await f(); const t = performance.now(); let hurt = 0; while (S.beams.includes(b) && !p.torn && performance.now() - t < secs * 1000) { p.gore.healT = 60; await f(); } hurt = (performance.now() - t) / 1000; b.time = 0; const out = { secs: hurt, dead: p.torn, wounds: p.gore.wounds }; for (let i = 0; i < 3; i++) await f(); return out; };
+    const out = [await shoot(first)];
+    if (!out[0].dead) { g.rig.position.set(18, 0, 14); p.lastRigPos.copy(g.rig.position); p.velocity.set(0, 0, 0); p.resetHands(); for (let i = 0; i < 3; i++) await f(); out.push(await shoot(9)); }
+    return out;
+  }, first);
+  await until(A, () => !window.__game.player.torn);
+  const once = await inBeam(9);
+  check('three seconds in one beam turn them to atoms', once.length === 1 && once[0].dead && Math.abs(once[0].secs - 3) < 0.5 && once[0].wounds === 1, JSON.stringify(once));
+  await until(A, () => !window.__game.player.torn); await A.waitForTimeout(300);
+  const twice = await inBeam(2);
+  check('interrupted, it starts over', twice.length === 2 && !twice[0].dead && twice[0].wounds >= 2 && twice[1].dead && twice[1].secs > 2.6, JSON.stringify(twice));
   await until(A, () => !window.__game.player.torn); await A.waitForTimeout(300);
   check('coming back, or healing, starts the count over', await A.evaluate(() => { const g = window.__game, me = g.remotes.locals[0]; const a = g.player.gore.tally; g.player.gore.wounds = 1; g.gore.tally(me, 'kame'); g.gore.tally(me, 'kame'); g.player.gore.wounds = 0; g.gore.update(0, null); return !a && !g.player.gore.tally; }));
   await A.evaluate(() => { const g = window.__game, w = window.wall = g.world.boxes.find((x) => x.breakable && x.max.y > 2.5 && x.max.y < 5), V = (x, y, z) => g.player.headPos.clone().set(x, y, z); g.saiyan._fire(V((w.min.x + w.max.x) / 2, 1.5, w.max.z + 2), V(0, 0, -1), null); });

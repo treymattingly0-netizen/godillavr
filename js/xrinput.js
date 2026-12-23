@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2251.3592';
+import { CONFIG } from './config.js?v=261223.2339.71b2';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 
@@ -7,7 +7,7 @@ import { CONFIG } from './config.js?v=261223.2251.3592';
 const HAND_OFFSET = new THREE.Vector3(0, -0.01, -0.05);
 
 export class XRInput {
-  // actions: { turn(radians), toggleMute(), doubleA() }
+  // actions: { turn(radians), doubleA() }
   // settings: { turnMode: 'snap' | 'smooth' | 'off' }
   constructor(renderer, rig, actions, settings) {
     this.renderer = renderer;
@@ -22,7 +22,6 @@ export class XRInput {
     this.healHeld = false;        // left stick clicked in, and held
     this.stick = [0, 0];          // left thumbstick: right, back
     this.thumbs = [false, false]; // X, A down
-    this.respawnHeld = false;     // B or Y down
     this._lastA = -1e9;
     this.handCurls = [[0, 0, 0], [0, 0, 0]]; // index, middle, thumb
 
@@ -50,7 +49,7 @@ export class XRInput {
 
   // Call once per XR frame.
   read(frame, dt) {
-    this.respawnHeld = false; this.stick.fill(0); this.thumbs.fill(false);
+    this.stick.fill(0); this.thumbs.fill(false);
     for (let s = 0; s < 2; s++) this._buttons(s, dt);
     const pose = frame.getViewerPose(this.renderer.xr.getReferenceSpace());
     if (pose) {
@@ -78,18 +77,13 @@ export class XRInput {
 
     const b = gp.buttons, held = this._held[s];
     const pressed = (i) => b[i]?.pressed && !held[i];
-    // Thumbstick click: mutes. The left one heals while it's held (js/regrow.js), so there only a short click mutes.
-    if (s === 0) {
-      const now = performance.now();
-      if (b[3]?.pressed) { if (!held[3]) this._stickAt = now; this.healHeld = now - this._stickAt > 350; } else { if (held[3] && !this.healHeld) this.actions.toggleMute(); this.healHeld = false; }
-    } else if (pressed(3)) this.actions.toggleMute();
+    if (s === 0) this.healHeld = !!b[3]?.pressed; // the left stick clicked in: heals (js/regrow.js)
     this.thumbs[s] = !!b[4]?.pressed;
     if (s === 1 && pressed(4) && !this.thumbs[0]) { // A twice, quickly (not together with X)
       const now = performance.now();
       if (now - this._lastA < 450) { this._lastA = -1e9; this.actions.doubleA(); } else this._lastA = now;
     }
     this.domainHands[s] = !!b[4]?.pressed && (b[1]?.value ?? 0) > 0.7;
-    this.respawnHeld ||= !!b[5]?.pressed;       // B / Y (see js/main.js: it has to be held)
     for (let i = 0; i < b.length; i++) held[i] = b[i].pressed;
 
     // Fingers: trigger curls the index finger, grip the middle, a thumb on the buttons the thumb.

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2251.3592';
-import { Carver } from './carve.js?v=261223.2251.3592';
-import { sharedFx } from './orbfx.js?v=261223.2251.3592';
+import { CONFIG } from './config.js?v=261223.2339.71b2';
+import { Carver } from './carve.js?v=261223.2339.71b2';
+import { sharedFx } from './orbfx.js?v=261223.2339.71b2';
 
 // Destruction: real holes in the ground (you can climb into them), blocks that shatter, flying
 // rocks and slabs of earth pushed up around the edge. After a while the ground closes and the

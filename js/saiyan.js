@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2251.3592';
-import { kiSound } from './sfx.js?v=261223.2251.3592';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.2251.3592';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.2251.3592';
+import { CONFIG } from './config.js?v=261223.2339.71b2';
+import { kiSound } from './sfx.js?v=261223.2339.71b2';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.2339.71b2';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.2339.71b2';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  squeeze both grips and both triggers with your hands close together: a ball of energy grows
@@ -216,7 +216,7 @@ export class Saiyan {
       const gone = s && (s.torn || s.orbFlags & 8192 || (b.owner !== 'me' && !this.remotes.has(b.owner)));
       // Someone else let go: their flag says so.
       if (s && b.owner !== 'me' && !b.over) { b.quiet = s.orbFlags & CHARGING ? 0 : b.quiet + dt; if (b.quiet > 0.2 && t > 0.5) { b.over = true; b.time = Math.min(b.time, t + 0.2); } }
-      if (gone || (t > b.time && ![...b.inside.values()].some((x) => x.kill && !x.done && t - x.at < K.atoms + 1))) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); this.beams.splice(i, 1); continue; }
+      if (gone || t > b.time) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); this.beams.splice(i, 1); continue; }
       if (s) { // it stays at the hands, and swings heavily after where they point
         this._between(s, b.o);
         b.dir.lerp(this._aim(s, this._q), 1 - Math.exp(-5 * dt)).normalize();
@@ -229,22 +229,23 @@ export class Saiyan {
         if (b.len < K.reach - 1 && b.len >= this._reach(b.o, b.dir) - 0.01) this.puffs.add(DUST, end.x, end.y + 0.1, end.z, (R() - 0.5) * 6 - b.dir.x * 3, 1 + R() * 3, (R() - 0.5) * 6 - b.dir.z * 3, 0.7 + R() * 0.7, 0.8 + R() * 0.7, 2.5);
         this.puffs.add(AIR, b.o.x + (R() - 0.5) * 0.9, b.o.y + (R() - 0.5) * 0.9, b.o.z + (R() - 0.5) * 0.9, b.dir.x * 22, b.dir.y * 22, b.dir.z * 22, 0.5, 0.35, 1);
       }
-      // Whoever this was one beam too many for is done for, also if they're thrown out of it or it ends.
-      for (const [who, x] of b.inside) if (x.kill && !x.done && t - x.at >= K.atoms) { x.done = true; this._note(who.state.torsoPos, b.dir); this.api.hurt(who, { heavy: true, torn: true, atoms: true, dir: b.dir, by: b }); if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, 500); }
-      if (t > b.time) continue; // (only waiting for that)
       for (const who of this.remotes.targets(b.owner)) {
         const at = who.state.torsoPos, along = this._q.subVectors(at, b.o).dot(b.dir);
         if (along < 0 || along > b.len + 0.5 || this._q.addScaledVector(b.dir, -along).length() > K.radius + CONFIG.torsoRadius) continue;
+        // It burns deeper every second they're in it, and after three seconds in a row nothing is left of them. Out of it for more
+        // than a moment, and it starts over. (Real time, so it's the same on slow devices)
         let x = b.inside.get(who);
-        if (!x) b.inside.set(who, x = { at: t, next: 0, done: false });
-        if (t >= x.next) {
-          x.next = t + 0.25;
-          if (!x.hit) { x.hit = true; x.kill = this.api.tally(who, 'kame') >= K.kills; this.api.hurt(who, { heavy: x.kill, wounds: K.wounds, dir: b.dir, by: b }); kiSound('hit', at); }
-          this._note(at, b.dir);
-          if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, 260);
-        }
-        // Carried along by it
-        who.state.drag(this._q.copy(b.dir).multiplyScalar(K.push).setY(Math.max(b.dir.y * K.push, 0.8)));
+        if (!x) b.inside.set(who, x = { seen: -9, total: 0, next: 0, hit: false });
+        const first = t - x.seen > K.slip, was = first ? 0 : x.total;
+        x.total = first ? 0 : was + t - x.seen; x.seen = t;
+        const kill = x.total >= K.kill;
+        if (first || kill || Math.floor(x.total) > Math.floor(was)) { this._note(at, b.dir); this.api.hurt(who, { heavy: kill, torn: kill, atoms: kill, wounds: 1, dir: b.dir, by: b }); }
+        if (!x.hit) { x.hit = true; kiSound('hit', at); }
+        if (t >= x.next) { x.next = t + 0.25; this._note(at, b.dir); if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, kill ? 500 : 260); }
+        if (who.state.torn) continue;
+        // Carried along inside it, up to where it ends. It only holds them gently: sweep it away too fast and they fall out.
+        const off = this._q.subVectors(at, b.o); off.addScaledVector(b.dir, -off.dot(b.dir)).multiplyScalar(-K.hold);
+        who.state.drag(off.addScaledVector(b.dir, along < b.len - 0.4 ? K.push : 0).setY(off.y - CONFIG.gravity * dt));
       }
     }
   }

@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2251.3592';
-import { World } from './world.js?v=261223.2251.3592';
-import { Player } from './player.js?v=261223.2251.3592';
-import { Avatar } from './avatar.js?v=261223.2251.3592';
-import { DesktopSim } from './desktop.js?v=261223.2251.3592';
-import { Net, MAX_PLAYERS } from './net.js?v=261223.2251.3592';
-import { RemotePlayers, packPlayer } from './remote.js?v=261223.2251.3592';
-import { Voice } from './voice.js?v=261223.2251.3592';
-import { Computer } from './computer.js?v=261223.2251.3592';
-import { HollowPurple } from './purple.js?v=261223.2251.3592';
-import { King } from './king.js?v=261223.2251.3592';
-import { Saiyan } from './saiyan.js?v=261223.2251.3592';
-import { Regrow } from './regrow.js?v=261223.2251.3592';
-import { Simian } from './simian.js?v=261223.2251.3592';
-import { Ninja } from './ninja.js?v=261223.2251.3592';
-import { OneHit } from './hero.js?v=261223.2251.3592';
-import { ShrineView } from './shrine.js?v=261223.2251.3592';
-import { Domain } from './domain.js?v=261223.2251.3592';
-import { Gore } from './gore.js?v=261223.2251.3592';
-import { Herd, Spawner } from './npc.js?v=261223.2251.3592';
-import { tickFx } from './orbfx.js?v=261223.2251.3592';
-import { XRInput } from './xrinput.js?v=261223.2251.3592';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261223.2251.3592';
+import { CONFIG } from './config.js?v=261223.2339.71b2';
+import { World } from './world.js?v=261223.2339.71b2';
+import { Player } from './player.js?v=261223.2339.71b2';
+import { Avatar } from './avatar.js?v=261223.2339.71b2';
+import { DesktopSim } from './desktop.js?v=261223.2339.71b2';
+import { Net, MAX_PLAYERS } from './net.js?v=261223.2339.71b2';
+import { RemotePlayers, packPlayer } from './remote.js?v=261223.2339.71b2';
+import { Voice } from './voice.js?v=261223.2339.71b2';
+import { Computer } from './computer.js?v=261223.2339.71b2';
+import { HollowPurple } from './purple.js?v=261223.2339.71b2';
+import { King } from './king.js?v=261223.2339.71b2';
+import { Saiyan } from './saiyan.js?v=261223.2339.71b2';
+import { Regrow } from './regrow.js?v=261223.2339.71b2';
+import { Simian } from './simian.js?v=261223.2339.71b2';
+import { Ninja } from './ninja.js?v=261223.2339.71b2';
+import { OneHit } from './hero.js?v=261223.2339.71b2';
+import { ShrineView } from './shrine.js?v=261223.2339.71b2';
+import { Domain } from './domain.js?v=261223.2339.71b2';
+import { Gore } from './gore.js?v=261223.2339.71b2';
+import { Herd, Spawner } from './npc.js?v=261223.2339.71b2';
+import { tickFx } from './orbfx.js?v=261223.2339.71b2';
+import { XRInput } from './xrinput.js?v=261223.2339.71b2';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261223.2339.71b2';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -200,25 +200,13 @@ const computer = new Computer(scene, world, [0, -3], {
     xrInput.pulse(hand, 0.3, 15);
   },
 });
-// The button: a fresh body too.
+// After dying: back at the start with a fresh body. (There's no button for it, the owner's wish.)
 function respawn() { if (!player.frozen) { player.mend(); gore.clean(player); } }
-// It has to be held for a while, buzzing more and more, so nobody does it by accident.
-let heldSince = null, heldBuzz = 0;
-function holdToRespawn(down) {
-  const now = performance.now() / 1000;
-  if (!down) { heldSince = null; return; }
-  heldSince ??= now;
-  const t = (now - heldSince) / CONFIG.respawnHold;
-  if (t > 1) { heldSince = Infinity; if (!remotes.locals[0].cage) respawn(); } // (Infinity: let go before the next time; caught in a domain it doesn't work)
-  else if (t > 0 && now > heldBuzz) { heldBuzz = now + 0.25; for (let i = 0; i < 2; i++) xrInput.pulse(i, 0.05 + 0.6 * t * t, 80); }
-}
 const desktop = new DesktopSim(renderer.domElement);
 
 // ---------- XR controllers ----------
 const xrInput = new XRInput(renderer, rig, {
   turn: (radians) => player.turn(radians),
-  // Clicking a stick is easy to do by accident while dying: then it can only unmute you.
-  toggleMute: () => { if (player.torn && !voice.muted) return; voice.toggleMute(); updateMicUi(); },
   doubleA: () => saiyan.toggleFlight(),
 }, settings);
 
@@ -363,7 +351,6 @@ renderer.setAnimationLoop((time, frame) => {
   domain.update(dt, renderer.xr.isPresenting ? dr && (purple.chosen || dl) : desktop.keys.has('KeyG'), able, !renderer.xr.isPresenting);
   if (player.torn && performance.now() >= backAt) respawn();
   const vr = renderer.xr.isPresenting;
-  holdToRespawn(vr ? xrInput.respawnHeld : desktop.keys.has('KeyR'));
   saiyan.fly(dt, vr ? xrInput.stick : desktop.stick);
   player.update(dt, input);
   herd.update(dt);

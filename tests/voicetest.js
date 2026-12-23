@@ -50,9 +50,6 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await die('pieces');
   const far = await both();
   check('the dead can also be heard from far away', far.every((v) => v > 0.2), pc(far));
-  // The thumbsticks mute, and are easily pressed by accident just then
-  const mic = await B.evaluate(() => { const g = window.__game, a = g.xrInput.actions, out = []; g.player.torn = true; a.toggleMute(); out.push(g.voice.micState); g.voice.setMuted(true); a.toggleMute(); out.push(g.voice.micState); g.player.torn = false; a.toggleMute(); out.push(g.voice.micState); a.toggleMute(); return out; });
-  check("a thumbstick can't mute you while you're dead, only unmute", mic.join() === 'on,on,muted', mic.join());
   await until(B, () => !window.__game.player.torn);
   await B.evaluate(() => window.__game.voice.setMuted(true)); await B.waitForTimeout(800);
   await die('pieces');

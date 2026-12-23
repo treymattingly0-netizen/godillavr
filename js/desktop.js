@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2251.3592';
+import { CONFIG } from './config.js?v=261223.2339.71b2';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -11,7 +11,6 @@ import { CONFIG } from './config.js?v=261223.2251.3592';
 //   As Shadow Ninja Gorilla hold Z or X for the Spiral Orb and F to circle the other hand around it; Z + X together is the Smoke Bomb
 //   B        hold to heal (js/regrow.js)
 //   G        hold for the domain expansion
-//   R        hold for five seconds to respawn
 //   Q / E    press left / right hand into the ground and hold
 export class DesktopSim {
   constructor(dom) {

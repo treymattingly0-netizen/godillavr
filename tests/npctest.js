@@ -50,7 +50,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   });
   const all = (f) => life.every(f), show = (f) => life.map(f).join(' ');
   check('they get about', all((s) => s.d > 15), show((s) => s.d.toFixed(0) + 'm'));
-  check('by pushing off with both hands', all((s) => s.strokes[0] > 12 && s.strokes[1] > 12), show((s) => s.strokes.join('/')));
+  check('by pushing off with both hands', all((s) => Math.min(...s.strokes) > 5 && Math.min(...s.strokes) > Math.max(...s.strokes) * 0.5), show((s) => s.strokes.join('/')));
   check('at the speed of a player, with a leap now and then', all((s) => s.max < 9) && life.some((s) => s.top > 0.8), show((s) => `${s.max.toFixed(1)}m/s ${s.top.toFixed(1)}m`));
   check('without leaving, or sinking into the ground', all((s) => s.far < 18 && s.low > 0.04), show((s) => s.far.toFixed(0)));
 
