@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0818.4ce6';
+import { CONFIG } from './config.js?v=261223.1853.57f4';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.

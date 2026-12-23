@@ -64,6 +64,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await key(B, 'KeyF', true);
   check('others see the fist blow up', await until(A, () => [...window.__game.simian.mitts.values()].some((m) => m.size > 0.3)));
   await until(B, () => window.__game.simian.big); await key(B, 'KeyF', false);
+  const swollen = (p, me) => until(p, (me) => { const g = window.__game, a = me ? g.avatar : [...g.remotes.players.values()].find((r) => r.avatar._name === 'Ben').avatar, m = [...g.simian.mitts.values()][0], c = m?.view.hand.material.color; return m?.view.size > 0.9 && !a.handMeshes[1].visible && a.handMeshes[0].visible && a.swell?.fore > 0.3 && m.view.hand.mesh.isSkinnedMesh && c.equals(a.handMats[1].color); }, me);
+  check("it's their own grey hand that swells up, for everyone", await swollen(B, true) && await swollen(A, false));
   await B.evaluate(() => { window.t0 = window.__game.simian.big.left; });
   check('it stays with the hand open, for five seconds', await B.waitForTimeout(500).then(() => state(B)) === 6 && await B.evaluate(() => window.t0 > 4.5 && window.t0 <= 5));
   // (this computer is slow, so give the rest of the test time)
@@ -84,6 +86,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('sideways it sends them flying, hurt but alive', await until(A, () => window.__game.player.torsoPos.z < 11 && window.__game.player.gore?.wounds >= 2 && !window.__game.player.torn));
   await B.evaluate(() => { window.__game.simian.big.left = 0.2; });
   check('then it goes flat, and needs a rest', await until(B, () => !window.__game.simian.big && !window.__game.simian.mitts.size && window.__game.simian.cooldown.fist > 0) && await until(A, () => !window.__game.simian.mitts.size));
+  check('and the hand is back to normal', await until(B, () => window.__game.avatar.handMeshes[1].visible && !window.__game.avatar.swell));
   await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); });
   await place(A, 24, 15.6); await A.waitForTimeout(500);
   await B.evaluate(() => window.__game.simian.api.send(15, [24.1, 0.9, 15.7], [0, 0, -1], 1)); await A.waitForTimeout(1200);

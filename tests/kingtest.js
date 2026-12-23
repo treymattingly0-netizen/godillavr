@@ -85,6 +85,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   // Malevolent Shrine
   await place(A, 20, 14, Math.PI); await place(B, 20, 20); await place(C, 45, 20, Math.PI / 2); await A.waitForTimeout(1500);
+  await A.evaluate(() => { window.__game.CONFIG.king.domain.kill = 0; }); // (first someone who's lucky)
   await key(B, 'KeyG', true);
   await until(B, () => window.__game.king.domainCharge > 0.1);
   check('holding both hands charges the shrine, nothing on the finger', await B.evaluate(() => window.__game.purple.voidCharge === 0 && window.__game.domain.spheres.length === 0));
@@ -109,6 +110,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('until it ends', await until(A, () => window.__game.domain.spheres.length === 0) && await A.evaluate(async () => { const n = window.__hits; await new Promise((r) => setTimeout(r, 1000)); return window.__hits === n; }));
   check('then you are free', await A.evaluate(async () => { const g = window.__game; g.rig.position.set(40, 0, 40); await new Promise((r) => setTimeout(r, 600)); return !g.remotes.locals[0].cage && g.player.torsoPos.x > 35; }));
   check('there is a cooldown', await B.evaluate(() => window.__game.domain.cooldown > 0));
+  // Half of those it catches die
+  const odds = await A.evaluate(() => { const g = window.__game, D = g.CONFIG.king.domain, end = D.grow + D.time; D.kill = 0.5; let dead = 0, late = 0; for (let i = 0; i < 6000; i++) { const f = g.domain._fate(1.5, end); if (f < 1e9) { dead++; if (f < 2.5 || f > end - 0.9) late++; } } return [dead / 6000, late]; });
+  check('the shrine kills one in two, some time before it closes', Math.abs(odds[0] - 0.5) < 0.04 && odds[1] === 0, odds.join());
+  await A.evaluate(() => { const g = window.__game; g.CONFIG.king.domain.kill = 1; g.CONFIG.king.domain.time = 40; g.gore.clean(g.player); g.rig.position.set(20, 0, 14); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); window.deaths = 0; const t = g.player.tear.bind(g.player); g.player.tear = (...a) => { window.deaths++; t(...a); };
+    g.domain._fate = (t) => t + 1; g.domain._open(g.player.torsoPos.clone().set(20, 0.5, 14), g.player.torsoPos.clone().set(0, 0, -1), [...g.remotes.players.values()].find((r) => r.avatar._name === 'Ben'), 6); });
+  check('who is unlucky is cut in two', await until(A, () => window.deaths === 1 && window.__game.gore.torn.bodies.some((b) => !b.part)));
+  check('but only once: they come back in it and live', await until(A, () => !window.__game.player.torn && window.__game.player.gore.wounds === 3) && await A.evaluate(async () => { await new Promise((r) => setTimeout(r, 2500)); return window.deaths === 1 && window.__game.domain.spheres.length === 1; }));
+  await A.evaluate(() => { for (const s of window.__game.domain.spheres) s.start -= 60000; });
   await B.reload(); await until(B, () => window.__game?.purple);
   check('the choice is remembered', await B.evaluate(() => window.__game.purple.fighter === 'king' && window.__game.king.on));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));

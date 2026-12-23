@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261223.0818.4ce6';
-import { Quads } from './blood.js?v=261223.0818.4ce6';
+import { sharedFx } from './orbfx.js?v=261223.1853.57f4';
+import { Quads } from './blood.js?v=261223.1853.57f4';
 
 // How cuts look: one flying slash, a storm of them, and the marks they leave on the world.
 

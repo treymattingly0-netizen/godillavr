@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261223.0818.4ce6';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.0818.4ce6';
-import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261223.0818.4ce6';
-import { SURFACES } from './world.js?v=261223.0818.4ce6';
-import { CONFIG } from './config.js?v=261223.0818.4ce6';
+import { fleshMat, longBone } from './flesh.js?v=261223.1853.57f4';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.1853.57f4';
+import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261223.1853.57f4';
+import { SURFACES } from './world.js?v=261223.1853.57f4';
+import { CONFIG } from './config.js?v=261223.1853.57f4';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -228,6 +228,54 @@ function bakeHand(parts, bones) {
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
   return geo;
+}
+
+// The same hand as a balloon (js/simian.js): every block of it can swell up into a round bag. `puff` in the uniforms
+// goes from 0 (just the hand) to 1; the palm swells first, then the fingers pop out one by one, the thumb last.
+const PUFF_GEO = [null, null];
+export function balloonHand(side) {
+  const uniforms = { puff: { value: 0 }, ripple: { value: 0 }, time: { value: 0 } };
+  const material = new THREE.MeshStandardMaterial({ color: 0x55504d, roughness: 0.75 });
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = 'attribute vec3 bag; attribute vec3 bagN; attribute float turn; uniform float puff, ripple, time; varying float vPuff;\n' + s.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vPuff = smoothstep(turn * 0.6, turn * 0.6 + 0.4, puff); vec3 objectNormal = normalize(mix(normal, bagN, vPuff));')
+      .replace('#include <begin_vertex>', 'vec3 transformed = mix(position, bag, vPuff) + bagN * ripple * 0.005 * sin(length(position.xz) * 90.0 - time * 34.0);');
+    s.fragmentShader = 'varying float vPuff;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 + 0.9 * vPuff;\n{ float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.rgb *= 1.0 - 0.55 * vPuff * smoothstep(0.55, 1.0, rim); }') // skin stretched thin: lighter, with dark seams between the bulges ...
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness - 0.36 * vPuff;'); // ... and shiny
+  };
+  material.customProgramCacheKey = () => 'balloon';
+  const { mesh, joints } = buildHand(side, material);
+  const slot = side < 0 ? 0 : 1, bones = mesh.skeleton.bones;
+  if (!PUFF_GEO[slot]) {
+    const old = mesh.geometry.attributes, pos = [], nor = [], bag = [], bagN = [], turn = [], si = [], sw = [], index = [], v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Vector3(), h = new THREE.Vector3();
+    bones.forEach((bone, b) => {
+      // The block this bone moves, seen from the bone, as a box with many points
+      const toBone = mesh.skeleton.boneInverses[b], back = toBone.clone().invert(), box = new THREE.Box3();
+      for (let i = 0; i < old.position.count; i++) if (old.skinIndex.getX(i) === b) box.expandByPoint(v.fromBufferAttribute(old.position, i).applyMatrix4(toBone));
+      box.getCenter(c); box.getSize(h).multiplyScalar(0.5);
+      const palm = b === 0, first = pos.length / 3, g = new THREE.BoxGeometry(2, 2, 2, 9, 9, 9), p = g.attributes.position, big = palm ? [0.062, 0.044, 0.054] : [h.x * 1.75, h.y * 1.95, h.z * 1.4];
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i); n.copy(v).normalize();
+        const k = Math.max(0.9, 1 - 0.12 * Math.max(0, v.length() - 1.2)), at = (x, y, z) => new THREE.Vector3(c.x + x, c.y + y, c.z + z).applyMatrix4(back).toArray(); // (corners cut off a little)
+        pos.push(...at(v.x * h.x * k, v.y * h.y * k, v.z * h.z * k)); bag.push(...at(n.x * big[0], n.y * big[1], n.z * big[2]));
+        bagN.push(...new THREE.Vector3(n.x / big[0], n.y / big[1], n.z / big[2]).transformDirection(back).toArray());
+        nor.push(...n.fromBufferAttribute(g.attributes.normal, i).transformDirection(back).toArray());
+        turn.push(palm ? 0 : (Math.floor((b - 1) / 2) + 1) / 3); si.push(b, 0, 0, 0); sw.push(1, 0, 0, 0);
+      }
+      for (const i of g.index.array) index.push(first + i);
+      g.dispose();
+    });
+    const geo = PUFF_GEO[slot] = shared(new THREE.BufferGeometry());
+    for (const [name, a, size] of [['position', pos, 3], ['normal', nor, 3], ['bag', bag, 3], ['bagN', bagN, 3], ['turn', turn, 1], ['skinWeight', sw, 4]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(a, size));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setIndex(index);
+  }
+  mesh.geometry = PUFF_GEO[slot];
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -0.03), 0.35);
+  const group = new THREE.Group(), roll = new THREE.Group();
+  roll.rotation.z = -side * Math.PI / 2; roll.add(mesh); group.add(roll);
+  return { group, mesh, joints, material, uniforms };
 }
 
 // Arms: two barrels, unit length along +Z, scaled to fit.
@@ -543,7 +591,7 @@ export class Avatar {
       const left = armLeft(this.gone[i], this.cut[i]);
       arm.upper.visible = visible && left > 0;
       arm.fore.visible = visible && left > 1;
-      this.handMeshes[i].visible = hand.tracked && !this.gone[i];
+      this.handMeshes[i].visible = hand.tracked && !this.gone[i] && this.swell?.i !== i; // (swell: it's drawn as a balloon now, js/simian.js)
       if (this.stumps) { this.stumps[i][0].visible = left > 0 && left < 2 && this.grow[i] < 0.15; this.stumps[i][1].visible = !left && this.grow[i] < 0.15 && !this.holes.some((h) => takesArm(h, i)); }
       if (!visible) continue;
 
@@ -581,6 +629,7 @@ export class Avatar {
       this._place(arm.fore, elbow, wrist);
       if (!far && this.handMeshes[i].scale.x !== 1) this.handMeshes[i].scale.setScalar(1);
       if (far) { const d = this._shoulder.distanceTo(wrist), w = Math.max(0.3, 1 - 0.14 * d); this.handMeshes[i].scale.setScalar(1 + Math.min(1.6, 0.25 * d)); arm.upper.scale.x = arm.upper.scale.y = arm.fore.scale.x = arm.fore.scale.y = w; } // stretched thin
+      if (this.swell?.i === i) { arm.upper.scale.x = arm.upper.scale.y = 1 + this.swell.upper; arm.fore.scale.x = arm.fore.scale.y = 1 + this.swell.fore; }
       this._regrow(i, arm, elbow, wrist);
       if (left > 0 && left < 2) {
         const s = this.stumps[i][0], w = left % 1 ? 1.25 : 1;

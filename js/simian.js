@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0818.4ce6';
-import { rubberSound } from './sfx.js?v=261223.0818.4ce6';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0818.4ce6';
-import { PunchSwing } from './swing.js?v=261223.0818.4ce6';
+import { CONFIG } from './config.js?v=261223.1853.57f4';
+import { rubberSound } from './sfx.js?v=261223.1853.57f4';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.1853.57f4';
+import { balloonHand } from './avatar.js?v=261223.1853.57f4';
+import { PunchSwing } from './swing.js?v=261223.1853.57f4';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back
 //   Slingshot   hold A or X: that hand flies to the spot it points at and holds on; the arm pulls tight.
 //               Let go and you're flung there. The longer you held on, the further you get.
-//   Wrecking Fist  a fist held at your mouth: you blow it up like a balloon. Once it's huge you keep it
+//   Wrecking Fist  a fist held at your mouth: you blow your own hand up like a balloon, in three breaths. Once it's huge you keep it
 //               for five seconds, whatever your fingers do. Swing it to send people flying, bring it down
 //               on them to crush them, and hit the ground to shake it.
 //
@@ -19,36 +20,61 @@ export const SNAP = 13, SLING = 14, SLAM = 15; // message kinds
 const DOING = 28;                                 // pose flags: bits 28-30: 1-2 left / right slingshot, 3-4 blowing up the left / right fist, 5-6 it's huge
 const G = CONFIG.simian, V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, -1), R = Math.random;
 
-let SKIN = null;
-// The blown-up fist: a round mitt of teal rubber with four fat cream knuckles and a thumb. Radius about 1,
-// knuckles towards -Z, thumb on the side of +X (turned over for the left hand).
-function skin() {
-  if (SKIN) return SKIN;
-  const mat = (color, glow) => new THREE.MeshStandardMaterial({ color, roughness: 0.3, emissive: glow, emissiveIntensity: 0.5 });
-  const ball = new THREE.SphereGeometry(1, 24, 16);
-  return SKIN = { ball, teal: mat(0x12a594, 0x0a4a44), cream: mat(0xffe9bd, 0x4a3a20), cuff: new THREE.TorusGeometry(0.33, 0.12, 10, 24) };
-}
+const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }, bump = (x, at, w) => ease(1 - Math.abs(x - at) / w);
 
+// A blown-up fist: the gorilla's own grey hand, swollen up (see balloonHand in avatar.js). It wobbles, stretches
+// when it's swung and goes flat for a moment when it hits something.
+const FIST = 0.085, BREATHS = 3; // how big the swollen fist is before it's scaled up; breaths to fill it
 class Mitt {
-  constructor(scene, i) {
-    const { ball, teal, cream, cuff } = skin(), side = i ? -1 : 1;
-    this.scene = scene; this.squash = 0;
-    this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body);
-    const add = (geo, mat, at, size) => { const m = new THREE.Mesh(geo, mat); m.position.set(...at); m.scale.set(...size); m.castShadow = true; this.body.add(m); };
-    add(ball, teal, [0, 0, 0.08], [0.86, 0.8, 0.82]);
-    for (let k = 0; k < 4; k++) { const x = -0.57 + k * 0.38; add(ball, teal, [x, -0.12, -0.5], [0.27, 0.52, 0.42]); add(ball, cream, [x, 0.3, -0.62], [0.23, 0.2, 0.24]); }
-    add(ball, teal, [side * 0.62, -0.38, -0.42], [0.3, 0.27, 0.5]);
-    add(cuff, cream, [0, 0, 0.82], [1, 1, 1]);
+  constructor(scene, i, avatar) {
+    this.scene = scene; this.avatar = avatar; this.i = i; this.side = i ? 1 : -1;
+    this.hand = balloonHand(this.side);
+    this.group = new THREE.Group(); this.group.add(this.hand.group); // the group stretches it along the way it moves
+    this.size = 0; this.v = 0;              // how blown up it looks, on a spring
+    this.long = 0; this.longV = 0;          // how stretched (+) or squashed (-) it is, on another
+    this.way = V().set(0, 0, 1); this.last = null; this.turn = new THREE.Quaternion(); this.ripple = 0; this.t = 0;
+    this._c = V(); this._v = V(); this._q = new THREE.Quaternion();
     scene.add(this.group);
   }
 
-  show(at, quat, r, dt = 0) {
-    this.squash *= Math.exp(-6 * dt);
-    const k = 1 - this.squash * Math.cos(performance.now() / 28) * 0.35; // wobbles after a hit
-    this.group.position.copy(at); this.group.quaternion.copy(quat); this.group.scale.set(r / Math.sqrt(k), r / Math.sqrt(k), r * k);
+  // It hit something, going along `dir`
+  bonk(dir) { this.way.copy(dir).normalize(); this.longV = -9; this.ripple = 1; }
+
+  // hand: where the real one is and which way it points. out: away from the body. size: how blown up it should look (0-1).
+  // radius(size): metres. wild: it's losing its air
+  show(hand, quat, out, size, radius, wild, dt) {
+    this.t += dt;
+    for (let left = Math.min(dt, 0.2); left > 0; left -= 0.01) { // (small steps, or the springs blow up when frames are slow)
+      const h = Math.min(0.01, left);
+      this.v += ((size - this.size) * 260 - this.v * 15) * h; this.size += this.v * h;
+      this.longV += (-this.long * 230 - this.longV * 9) * h; this.long += this.longV * h;
+    }
+    this.size = Math.max(0, Math.min(1.25, this.size));
+    this.ripple = Math.max(this.ripple * Math.exp(-3.2 * dt), 0.12 * Math.min(1, this.size));
+    const big = ease(this.size * 1.6), r = radius(this.size), k = 1 + (Math.max(1, r / FIST) - 1) * big, u = this.hand.uniforms;
+    u.puff.value = Math.min(1, this.size * 1.35); u.ripple.value = this.ripple * big; u.time.value = this.t;
+    this.hand.material.color.copy(this.avatar?.handMats[this.i].color ?? this.hand.material.color);
+    // The hand's own pose, but the bigger it gets the more it points straight on from the arm.
+    this.turn.setFromUnitVectors(this._v.copy(AHEAD).applyQuaternion(quat), out);
+    this._q.identity().slerp(this.turn, big).multiply(quat);
+    if (wild) this._q.multiply(this.turn.setFromEuler(new THREE.Euler(Math.sin(this.t * 47) * 0.7 * big, Math.sin(this.t * 38) * 0.9 * big, Math.sin(this.t * 29) * 0.8 * big))); // it flaps about
+    const c = this._c.set(-0.015 * this.side, 0, -0.04), mid = this._v.copy(c).applyQuaternion(this._q).multiplyScalar(1 - big).add(hand).addScaledVector(out, r * 0.85 * big);
+    if (this.last && dt > 0) { // swung: it stretches out along its way
+      const move = this.last.subVectors(mid, this.last).divideScalar(Math.max(dt, 1e-3)), speed = move.length();
+      if (speed > 2.5 && this.long > -0.05) { this.way.lerp(move.divideScalar(speed), 0.5).normalize(); this.longV += Math.min(speed, 14) * 9 * big * Math.min(dt, 0.05); }
+    } else this.last = V();
+    this.last.copy(mid);
+    const l = 1 + Math.max(-0.45, Math.min(0.5, this.long)), g = this.group;
+    g.position.copy(mid); g.quaternion.setFromUnitVectors(AHEAD, this.way); g.scale.set(1 / Math.sqrt(l), 1 / Math.sqrt(l), l);
+    this.hand.group.quaternion.copy(g.quaternion).invert().multiply(this._q);
+    this.hand.group.scale.setScalar(k);
+    this.hand.group.position.copy(c).multiplyScalar(-k).applyQuaternion(this.hand.group.quaternion);
+    // Fingers as the real hand holds them, but a full one stays a fist.
+    const real = this.avatar?.handMeshes[this.i].userData.joints;
+    if (real) this.hand.joints.forEach((j, f) => { for (const n of [0, 1]) { j[n].rotation.copy(real[f][n].rotation); if (f < 2) j[n].rotation.x = Math.min(j[n].rotation.x, -j[2 + n] * big); } });
   }
 
-  dispose() { this.scene.remove(this.group); } // (shapes and colors are shared)
+  dispose() { this.scene.remove(this.group); this.hand.material.dispose(); this.hand.mesh.skeleton.dispose(); if (this.avatar?.swell?.i === this.i) this.avatar.swell = null; } // (shapes are shared)
 }
 
 export class Simian {
@@ -72,7 +98,7 @@ export class Simian {
   get on() { return this.powers.enabled && this.powers.fighter === 'simian'; }
 
   // One of everything, for the graphics chip to prepare (see Gore.warmUp).
-  samples() { return [new Mitt(this.scene, 0).group]; }
+  samples() { return [new Mitt(this.scene, 0, null).group]; }
 
   // input: where the hands are in the play space. thumbs: A / X held. blow: a key that stands for the fist at your mouth
   update(dt, input, { desktop = false, thumbs = [false, false], blow = false } = {}) {
@@ -254,23 +280,30 @@ export class Simian {
   _drawMitts(dt) {
     const F = G.fist;
     for (const who of [this.remotes.locals[0], ...this.remotes.players.values()]) {
-      const s = who.state, doing = s.torn || s.orbFlags & 8192 ? 0 : (s.orbFlags >> DOING) & 7, on = doing > 2 && doing < 7, i = on ? (doing - 3) % 2 : 0;
+      const s = who.state, doing = s.torn || s.orbFlags & 8192 ? 0 : (s.orbFlags >> DOING) & 7, on = doing > 2 && doing < 7, i = on ? (doing - 3) % 2 : 0, blowing = doing === 3 || doing === 4;
       let m = this.mitts.get(who);
       if (m && on && m.i !== i) { m.view.dispose(); this.mitts.delete(who); m = null; }
-      if (!m) { if (!on) continue; this.mitts.set(who, m = { view: new Mitt(this.scene, i), i, size: 0, at: V(), quat: new THREE.Quaternion(), flat: false }); rubberSound('grow', s.headPos); }
-      if (!on && !m.flat) { m.flat = true; rubberSound('deflate', m.at); } else if (on) m.flat = false;
-      m.size = on ? (doing > 4 ? Math.min(1, m.size + dt * 4) : Math.min(0.8, m.size + dt * 0.8 / F.charge)) : m.size - dt * 3.5; // (the last bit pops out at once)
+      if (!m) { if (!on) continue; this.mitts.set(who, m = { view: new Mitt(this.scene, i, who.avatar), i, size: 0, at: V(), breath: -1, full: false, flat: false }); }
+      if (!on && !m.flat) { m.flat = true; m.breath = -1; rubberSound('deflate', m.at); } else if (on) m.flat = false;
+      m.size = on ? (doing > 4 ? Math.min(1, m.size + dt * 4) : Math.min(0.8, m.size + dt * 0.8 / F.charge)) : m.size - dt * 1.7; // (the last bit pops out at once)
       const hand = s.hands[m.i].view || s.hands[m.i].pos;
-      if (m.size <= 0 || s.torn || s.orbFlags & 8192) { m.view.dispose(); this.mitts.delete(who); continue; }
-      const blowing = doing === 3 || doing === 4, r = F.radius * (0.12 + 0.88 * m.size) * (who.me && blowing ? 0.5 : 1), out = this._d.copy(hand).sub(s.torsoPos); out.y -= 0.1;
+      if (m.size <= 0 || s.torn || s.orbFlags & 8192 || who.avatar.gone[m.i]) { m.view.dispose(); this.mitts.delete(who); continue; }
+      const mine = who.me && blowing ? 0.5 : 1, radius = (size) => F.radius * (0.12 + 0.88 * size) * mine, out = this._d.copy(hand).sub(s.torsoPos); out.y -= 0.1;
       if (out.lengthSq() < 0.01) out.copy(AHEAD).applyQuaternion(s.headQuat);
       out.normalize();
-      m.at.copy(hand).addScaledVector(out, r * 0.85);
-      // (your own stays smaller until it's done: it's right in front of your eyes)
-      m.quat.setFromUnitVectors(AHEAD, out);
-      const puff = blowing ? 1 + 0.07 * Math.sin(performance.now() / 70) : 1;
-      m.view.show(m.at, m.quat, r * puff, dt);
-      if (!on && R() < dt * 60) this.puffs.add(AIR, hand.x, hand.y, hand.z, -out.x * 5 + R() - 0.5, -out.y * 5 + R() - 0.5, -out.z * 5 + R() - 0.5, 0.3, 0.3, 1); // the air rushing out
+      m.at.copy(hand).addScaledVector(out, radius(m.size) * 0.85); // (what hits; how it looks lags behind and wobbles)
+      // It fills breath by breath: each runs down the arm as a bulge, and then the hand jumps up a size.
+      const air = Math.min(BREATHS - 0.001, m.size / 0.8 * BREATHS), n = Math.floor(air), f = air - n;
+      if (blowing && n !== m.breath) {
+        m.breath = n; rubberSound('grow', hand, n);
+        const mouth = this._q.set(0, -0.07, -0.1).applyQuaternion(s.headQuat).add(s.headPos), way = this._p.copy(hand).sub(mouth).normalize();
+        this.puffs.blast(AIR, 7, mouth, way, { speed: 1.6, spread: 0.35, size: 0.12, life: 0.35, drag: 2 });
+      }
+      if (doing > 4 && !m.full) { m.full = true; m.view.v += 7; m.view.ripple = 1; this._shock(m.at, null, 1.1, 0.3); } // there: it pops out to its full size
+      m.view.show(hand, s.hands[m.i].quat ?? s.headQuat, out, blowing ? 0.8 * (n + ease((f - 0.35) / 0.4)) / BREATHS : m.size, radius, m.flat, dt);
+      const full = Math.min(1, m.view.size), beat = 0.05 * Math.sin(performance.now() / 160);
+      who.avatar.swell = { i: m.i, upper: blowing ? 0.55 * bump(f, 0.1, 0.22) : 0.12 * full, fore: (blowing ? 0.75 * bump(f, 0.32, 0.22) : 0) + (0.55 + beat) * full };
+      if (!on && R() < dt * 90) this.puffs.add(AIR, hand.x, hand.y, hand.z, -out.x * 5 + R() * 2 - 1, -out.y * 5 + R() * 2 - 1, -out.z * 5 + R() * 2 - 1, 0.3, 0.3, 1); // the air rushing out
     }
     for (const [who, m] of this.mitts) if (!who.me && !this.remotes.has(who)) { m.view.dispose(); this.mitts.delete(who); }
   }
@@ -310,7 +343,7 @@ export class Simian {
 
   _slam(owner, o, dir) {
     const F = G.fist, now = performance.now(), ground = o.y < F.radius + 0.15, down = dir.y < -0.55, m = this.mitts.get(this._bodyOf(owner));
-    if (m) m.view.squash = 1;
+    if (m) m.view.bonk(dir);
     rubberSound(ground ? 'slam' : 'crush', o);
     this._shock(o, null, ground ? F.quake : 1.6, 0.35);
     for (const box of [...this.world.boxes]) if (box.breakable && box.distanceToPoint(o) < F.radius * 0.9) this.ruin.shatter(box, dir);

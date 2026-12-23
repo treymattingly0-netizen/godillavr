@@ -245,11 +245,12 @@ const RUBBER = {
   fling: (o) => { twang(o, 120, 0.6, 0.8); air(o, 'bandpass', 300, 2600, 0.8, 0.9, 0.08, 1); tone(o, 'sine', 80, 230, 0.4, 0.8, 0.01); },
   thud: (o) => { tone(o, 'sine', 160, 60, 0.16, 0.8, 0.002); air(o, 'lowpass', 1800, 200, 0.16, 0.7, 0.002); },
   hit: (o) => { tone(o, 'sine', 210, 45, 0.3, 1, 0.002); air(o, 'lowpass', 4500, 250, 0.22, 1, 0.002); twang(o, 280, 0.28, 0.35, 0.04); },
-  grow: (o) => { for (let i = 0; i < 7; i++) { air(o, 'bandpass', 600 + i * 90, 1100 + i * 130, 0.16, 0.4, 0.05, 3, i * 0.21); tone(o, 'triangle', 90 + i * 22, 130 + i * 28, 0.18, 0.3, 0.04, i * 0.21); } },
+  // one breath, n: 0, 1, 2
+  grow: (o, n = 0) => { air(o, 'bandpass', 500 + n * 160, 1500 + n * 260, 0.3, 0.6, 0.06, 2.2); tone(o, 'triangle', 80 + n * 35, 170 + n * 60, 0.26, 0.45, 0.05, 0.12); tone(o, 'sawtooth', 300 + n * 90, 420 + n * 130, 0.12, 0.1, 0.03, 0.26); },
   ready: (o) => { tone(o, 'triangle', 330, 660, 0.12, 0.5, 0.004); tone(o, 'triangle', 495, 990, 0.16, 0.45, 0.004, 0.1); },
   crush: (o) => { tone(o, 'sine', 190, 34, 0.6, 1, 0.002); air(o, 'lowpass', 5000, 160, 0.5, 1, 0.002); twang(o, 130, 0.5, 0.6, 0.05); },
   slam: (o) => { tone(o, 'sine', 120, 26, 1.1, 1, 0.002); air(o, 'lowpass', 6500, 100, 1, 1, 0.003); twang(o, 90, 0.6, 0.6, 0.06); for (let i = 0; i < 8; i++) air(o, 'lowpass', 900, 180, 0.1, 0.5, 0.002, 2, 0.15 + Math.random() * 0.7); },
-  deflate: (o) => { air(o, 'bandpass', 1900, 700, 0.55, 0.7, 0.01, 2); for (let i = 0; i < 9; i++) tone(o, 'sawtooth', 210 - i * 14, 160 - i * 12, 0.06, 0.16, 0.005, i * 0.055); },
+  deflate: (o) => { air(o, 'bandpass', 1900, 700, 0.6, 0.7, 0.01, 2); for (let i = 0; i < 11; i++) tone(o, 'sawtooth', 210 - i * 12, 160 - i * 10, 0.06, 0.16, 0.005, i * 0.055); },
 };
 export function rubberSound(what, pos, n) {
   if (ctx) RUBBER[what](placed(pos), n);

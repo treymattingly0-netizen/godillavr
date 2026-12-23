@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0818.4ce6';
-import { SHRINE } from './king.js?v=261223.0818.4ce6';
-import { ShrineView } from './shrine.js?v=261223.0818.4ce6';
-import { orbSound, slashSound, clashSound } from './sfx.js?v=261223.0818.4ce6';
-import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261223.0818.4ce6';
-import { Shock } from './fistfx.js?v=261223.0818.4ce6';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261223.0818.4ce6';
+import { CONFIG } from './config.js?v=261223.1853.57f4';
+import { SHRINE } from './king.js?v=261223.1853.57f4';
+import { ShrineView } from './shrine.js?v=261223.1853.57f4';
+import { orbSound, slashSound, clashSound } from './sfx.js?v=261223.1853.57f4';
+import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261223.1853.57f4';
+import { Shock } from './fistfx.js?v=261223.1853.57f4';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261223.1853.57f4';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -231,7 +231,7 @@ export class Domain {
     const color = owner === 'me' ? this.remotes.locals[0].avatar.fur.color : owner?.avatar.fur.color ?? new THREE.Color(0x3b2f2a);
     const view = kind === SHRINE ? new ShrineView(this.scene, centre, dir, color) : new VoidSphere(this.scene, centre, dir);
     const now = performance.now();
-    this.spheres.push({ kind, shrine: kind === SHRINE, owner, centre, dir, view, full: (kind === SHRINE ? KD : C).radius, clash: null, born: now, start: now, radius: 0, ending: false, next: 0, cuts: 0 });
+    this.spheres.push({ kind, shrine: kind === SHRINE, owner, centre, dir, view, full: (kind === SHRINE ? KD : C).radius, clash: null, born: now, start: now, radius: 0, ending: false, next: 0, cuts: 0, fate: new Map() });
     if (kind === SHRINE) slashSound('shrine', centre); else orbSound('fire', VOID, centre);
   }
 
@@ -323,8 +323,11 @@ export class Domain {
           if (++s.cuts % 5 === 1) this.king.ruin.carver.shred(s.centre, this._look.set(KD.radius * 0.7, 6, KD.radius * 0.7), s.centre.x * 2.3 + s.centre.z * 4.1 + s.cuts);
           this.king.cutGround(s.centre, KD.radius * 0.6, KD.radius * 0.6);
           for (const who of this.remotes.targets(s.owner)) if (who.state.torsoPos.distanceTo(s.centre) < s.radius) {
-            const a = Math.random() * 6.283;
-            this.api.hurt(who, { dir: this._look.set(Math.cos(a), 0, Math.sin(a)), by: s, limb: 0.03 }); // (so many cuts: or nobody would keep the arms to fight back)
+            // One toss of a coin for everyone it catches: half get out alive, for the others one of the cuts is the last.
+            if (!s.fate.has(who)) s.fate.set(who, this._fate(t, end));
+            const a = Math.random() * 6.283, last = t >= s.fate.get(who);
+            if (last) s.fate.set(who, Infinity); // (only once: they come back inside it)
+            this.api.hurt(who, { dir: this._look.set(Math.cos(a), 0, Math.sin(a)), by: s, limb: 0.03, torn: last, cut: Math.random() < 0.5 ? 'head' : 'waist' }); // (so many cuts: or nobody would keep the arms to fight back)
             if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.8, 70);
           }
         }
@@ -340,6 +343,9 @@ export class Domain {
     }
     this._markFrozen();
   }
+
+  // When the shrine kills someone it caught at second t (it closes at `end`), or never
+  _fate(t, end) { return Math.random() < KD.kill ? t + 1 + Math.random() * Math.max(0, end - t - 2) : Infinity; }
 
   // The part of the map someone caught in `cage` can be in: that domain, and while it clashes the other one too.
   _rooms(cage) { const c = cage.clash; return c ? [c.a, c.b] : [cage]; }

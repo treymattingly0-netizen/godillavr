@@ -101,6 +101,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     h.onDomain = real; return { each, same, dead: casts };
   }, usual);
   check('one attack in twenty makes it open a domain; a barrage is one attack, and the dead never do', Math.abs(odds.each - 0.05) < 0.008 && odds.same === 1 && odds.dead === 0, JSON.stringify(odds));
+  for (const p of [A, B, C]) await p.evaluate(() => { window.__game.CONFIG.king.domain.kill = 0; }); // (nobody dies of it here)
   for (const [kind, name] of [[3, 'Infinite Void'], [6, 'Malevolent Shrine']]) {
     await still();
     for (const [p, z] of [[A, 17], [B, 11.5]]) await p.evaluate((z) => { const g = window.__game; g.rig.position.set(20, 0, z); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); }, z);
