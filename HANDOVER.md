@@ -134,7 +134,7 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `clashtest.js` | Domain clashes: no effect meanwhile, shaking decides, everyone agrees, breaking out, ties | 12/12 |
 | `saiyantest.js` | Super Saiyan Gorilla: beam, carving, atoms, teleport, no punch, flight, what others see | 15/15 |
 | `simiantest.js` | Slingshot Simian: stretching arm, being flung, the blown-up fist, what others see | 17/17 |
-| `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 27/27 |
+| `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 28/28 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
 | `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, mute and heal on the left stick, leaving VR, failed VR start, the powers of all fighters with controllers | 31/31 |

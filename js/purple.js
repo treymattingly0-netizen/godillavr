@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0800.515b';
-import { orbSound, OrbHum } from './sfx.js?v=261223.0800.515b';
-import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261223.0800.515b';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0800.515b';
+import { CONFIG } from './config.js?v=261223.0818.4ce6';
+import { orbSound, OrbHum } from './sfx.js?v=261223.0818.4ce6';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261223.0818.4ce6';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0818.4ce6';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
@@ -174,7 +174,7 @@ export class HollowPurple {
           if (s.hit.has(who) || !this._passes(s, from, to, p.torsoPos)) continue;
           s.hit.add(who);
           orbSound('hit', PURPLE, p.torsoPos); this._burst(PURPLE, p.torsoPos, 1.6, 0.5);
-          this.api.hurt(who, { heavy: true, torn: true, bite: holeAt(who.avatar, CHEST, this._shotAt(s, Math.max(0, this._v.subVectors(p.torsoPos, s.origin).dot(s.dir)), this._w), s.dir, S.hole, 0.13), dir: s.dir, by: s });
+          this.api.hurt(who, { heavy: true, torn: true, bite: holeAt(who.avatar, CHEST, this._shotAt(s, Math.max(0, this._along(s, p.torsoPos)), this._w), s.dir, S.hole, 0.13), dir: s.dir, by: s });
           if (!p.torn) this._throw(who, s.dir, S.push, S.up); // (gore is switched off)
           else if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 600);
         }
@@ -237,10 +237,16 @@ export class HollowPurple {
     return null;
   }
 
+  // How far a shot has flown when it's closest to `target`
+  _along(s, target) {
+    const v = this._v.subVectors(target, s.origin), d = v.dot(s.dir), flat = s.dir.x ** 2 + s.dir.z ** 2;
+    // Skimming along the ground by then? Then only the way over the ground counts.
+    return this._shotAt(s, d).y > s.origin.y + s.dir.y * d + 0.001 && flat > 1e-4 ? (v.x * s.dir.x + v.z * s.dir.z) / flat : d;
+  }
+
   // Did it touch `target` on the stretch it covered since last frame?
   _passes(s, from, to, target) {
-    const along = this._v.subVectors(target, s.origin).dot(s.dir);
-    return this._shotAt(s, Math.min(to, Math.max(from, along))).distanceTo(target) < SPEC[s.kind].radius + CONFIG.torsoRadius;
+    return this._shotAt(s, Math.min(to, Math.max(from, this._along(s, target)))).distanceTo(target) < SPEC[s.kind].radius + CONFIG.torsoRadius;
   }
 
   // Red touched someone (not the shooter)? Then s.met says who and where: chest, head or which bit of an arm. (this._pos is where the shot is.)

@@ -100,6 +100,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const arm = (p) => until(p, () => { const g = window.__game, a = [g.avatar, ...[...g.remotes.players.values()].map((r) => r.avatar)].find((a) => a.gone[0] > 0); return a && a.gone.join() === '2,0' && !a.holes.length && a.cut[0] > 0.1 && a.cut[0] < 1 && a.arms[0].upper.visible && !a.arms[0].fore.visible && !a.handMeshes[0].visible; });
   check('Red on an arm cuts only that arm, where it hit, for everyone', await arm(A) && await arm(C) && await A.evaluate(() => { const g = window.__game; return !g.player.torn && g.player.lost(0) && !g.player.lost(1); }), String(await A.evaluate(() => [window.__game.player.gore.arms, window.__game.player.gore.cut, window.__game.player.gore.holes.length].join('|'))));
   await B.evaluate(() => { clearInterval(window.__aim); window.__game.desktop.yaw = window.__game.desktop.pitch = 0; });
+  // Aimed at the ground it slides on, and doesn't jump over anyone, however few frames there are
+  const skim = await C.evaluate(() => { const k = window.__game.purple, V = window.__game.player.headPos.constructor, out = [];
+    for (const step of [0.2, 1.4, 3, 6]) for (let start = 0; start < step; start += step / 7) { const s = { kind: 2, origin: new V(0, 0.75, 0), dir: new V(0, -Math.sin(0.5), -Math.cos(0.5)) }, to = new V(0, 0.25, -5.5); let hit = false; for (let d = start; d < 12; d += step) hit ||= k._passes(s, d, d + step, to); out.push(hit); }
+    return out.every(Boolean); });
+  check('Purple aimed down never skips past anyone', skim);
   // Everything goes where the hand points, not where you look
   const ways = await C.evaluate(() => { const g = window.__game, p = g.player, was = p.hands.map((h) => h.quat.clone()), V = p.headPos.constructor, out = [], x = (d) => out.push(d.x > 0.99);
     for (const h of p.hands) h.quat.setFromAxisAngle(new V(0, 1, 0), -Math.PI / 2);
