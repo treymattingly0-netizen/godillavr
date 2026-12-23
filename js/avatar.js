@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261223.2129.7c9f';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.2129.7c9f';
-import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261223.2129.7c9f';
-import { SURFACES } from './world.js?v=261223.2129.7c9f';
-import { CONFIG } from './config.js?v=261223.2129.7c9f';
+import { fleshMat, longBone } from './flesh.js?v=261223.2235.810c';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.2235.810c';
+import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261223.2235.810c';
+import { SURFACES } from './world.js?v=261223.2235.810c';
+import { CONFIG } from './config.js?v=261223.2235.810c';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -168,11 +168,12 @@ const HAND_GEO = [null, null]; // left, right
 // A rigidly skinned hand: one draw call, with a bone per finger joint.
 // Modelled palm-down: palm faces -Y, fingers point -Z, `inner` is the thumb side.
 const UPPER_ARM = 0.3, FOREARM = 0.3; // metres; the arm stretches past this, like GT arms
-const INDEX_TIP = 0.042;
+const INDEX_TIP = 0.043;
 const FINGERS = (inner) => [
   // [x, z, width, height, [segment lengths], yaw, [max curl base, max curl tip]]
-  [inner * 0.025, -0.042, 0.034, 0.03, [0.052, INDEX_TIP], 0, [1.3, 1.5]],        // index
-  [-inner * 0.018, -0.042, 0.046, 0.03, [0.054, 0.044], 0, [1.4, 1.6]],           // middle (wide)
+  // The two fingers are a matching pair, 3 mm apart (the owner's wish)
+  [inner * 0.022, -0.042, 0.04, 0.03, [0.053, INDEX_TIP], 0, [1.35, 1.55]],       // index
+  [-inner * 0.021, -0.042, 0.04, 0.03, [0.053, INDEX_TIP], 0, [1.35, 1.55]],      // middle
   [inner * 0.046, 0.006, 0.032, 0.03, [0.042, 0.036], -inner * 0.75, [0.32, 0.1]], // thumb
 ];
 // A chunky block with cut corners, narrower at both ends, from z = 0 to z = -len.
@@ -328,7 +329,7 @@ export class Avatar {
     const part = (geo) => { const m = new THREE.Mesh(geo, this.fur); m.castShadow = true; this.root.add(m); return m; };
     this.arms = [0, 1].map(() => ({ upper: part(UPPER_GEO), fore: part(FORE_GEO) }));
 
-    // Hands: a palm with three jointed fingers (index, a wide middle finger, thumb) that
+    // Hands: a palm with three jointed fingers (index, middle, thumb) that
     // curl with the controller's trigger, grip and thumb rest. Built in controller-grip
     // space: fingers along -Z, palm facing +X on the left hand and -X on the right.
     this.handMeshes = [0, 1].map((i) => {

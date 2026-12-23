@@ -76,6 +76,12 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('the host enforces it', await C.evaluate(() => !window.__game.domain.spheres.length));
   await B.evaluate(() => { const g = window.__game; g.domain.cooldown = 0; g.purple.until = Date.now() - 1; }); await B.waitForTimeout(700);
   check('it ends with the event', await B.evaluate(() => window.__game.domain.charge === 0));
+  const fingers = await A.evaluate(() => window.__game.avatar.handMeshes.map((h) => { // each finger: from, to and how long, measured on the hand itself
+    const g = h.getObjectByProperty('isSkinnedMesh', true).geometry, box = (bones) => { let a = 9, b = -9, z = 9, y = 9, top = -9; for (let i = 0; i < g.attributes.position.count; i++) if (bones.includes(g.attributes.skinIndex.getX(i))) { const [px, py, pz] = [g.attributes.position.getX(i), g.attributes.position.getY(i), g.attributes.position.getZ(i)]; a = Math.min(a, px); b = Math.max(b, px); z = Math.min(z, pz); y = Math.min(y, py); top = Math.max(top, py); } return { a, b, z, tall: top - y }; };
+    const [x, y] = [box([1, 2]), box([3, 4])].sort((m, n) => m.a - n.a);
+    return [x.b - x.a - (y.b - y.a), x.z - y.z, x.tall - y.tall, y.a - x.b - 0.003];
+  }));
+  check('the two fingers of each hand are the same size, 3 mm apart', fingers.flat().every((v) => Math.abs(v) < 1e-4), JSON.stringify(fingers));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();

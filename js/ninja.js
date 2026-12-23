@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2129.7c9f';
-import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261223.2129.7c9f';
-import { AIR, SMOKE, Shock } from './fistfx.js?v=261223.2129.7c9f';
-import { CHEST, holeAt, touched } from './bite.js?v=261223.2129.7c9f';
-import { OrbHum, ninjaSound } from './sfx.js?v=261223.2129.7c9f';
+import { CONFIG } from './config.js?v=261223.2235.810c';
+import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261223.2235.810c';
+import { AIR, SMOKE, Shock } from './fistfx.js?v=261223.2235.810c';
+import { CHEST, holeAt, touched } from './bite.js?v=261223.2235.810c';
+import { OrbHum, ninjaSound } from './sfx.js?v=261223.2235.810c';
 
 // Shadow Ninja Gorilla, the sixth fighter.
 //   Spiral Orb: hold one grip and a ball of spinning energy forms on that palm (one at a time). Circle

@@ -28,7 +28,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 - It's a WebXR VR game for the **Meta Quest Browser** with Gorilla Tag-style arm locomotion. You have no legs and move by pushing the ground and walls with your hands. A round torso is the part that rests on the ground.
 - The game also runs in a desktop browser for testing. `js/desktop.js` provides mouse and keyboard controls for the hands.
 - **The world:** a green grid baseplate with grippy brown blocks and slippery grey "ice" blocks. Only the grey surfaces are slippery.
-- **The avatar:** the owner's blocky low-poly gorilla model with fur, face and belly textures. It has a skinned hand per side, each with three jointed fingers (index, middle, thumb), and two-bone IK arms with elbows.
+- **The avatar:** the owner's blocky low-poly gorilla model with fur, face and belly textures. It has a skinned hand per side, each with three jointed fingers (index, middle, thumb; index and middle are exactly the same size, 3 mm apart, the owner's wish), and two-bone IK arms with elbows.
 - **Finger controls:**
   - Index follows the trigger.
   - Middle follows the grip.
@@ -126,7 +126,7 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 |---|---|---|
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
-| `domaintest.js` | Infinite Void: hold time, freezing, cooldown, end date; surfaces light the fingers | 16/16 |
+| `domaintest.js` | Infinite Void: hold time, freezing, cooldown, end date; surfaces light the fingers; both fingers the same size | 17/17 |
 | `kingtest.js` | King of Capuchins: swings, slash, barrage to atoms, Malevolent Shrine and no way out of it, the 50/50 chance to die in it, cooldowns, remembered choice | 31/31 |
 | `herotest.js` | One Hit Kill: three stages, punches, wounds and knockback, cone split, crater, blocks, ground closing, host limits | 18/18 |
 | `carvetest.js` | Cutting blocks: the smaller piece falls off, Purple's tunnels and trench, the same for everyone, solid in the new shape, growing back | 12/12 |
