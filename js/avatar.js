@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { fleshMat } from './flesh.js?v=261222.2353.9c1d';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261222.2353.9c1d';
-import { SURFACES } from './world.js?v=261222.2353.9c1d';
-import { CONFIG } from './config.js?v=261222.2353.9c1d';
+import { fleshMat } from './flesh.js?v=261223.0032.85d2';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.0032.85d2';
+import { SURFACES } from './world.js?v=261223.0032.85d2';
+import { CONFIG } from './config.js?v=261223.0032.85d2';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -474,7 +474,7 @@ export class Avatar {
       if (this.stumps) this.stumps[i][0].visible = visible && this.gone[i] === 1;
       if (!visible) continue;
 
-      const at = hand.view || hand.pos; // (other players send only where to draw it)
+      const far = this.stretch?.[i], at = far?.at ?? (hand.view || hand.pos); // far: a rubber arm (js/simian.js); (other players send only where to draw it)
       this.handMeshes[i].position.copy(at);
       this.handMeshes[i].quaternion.copy(hand.quat || this._yaw);
       // Fingers light up in the color of what they touch, and fade when they let go.
@@ -503,8 +503,11 @@ export class Avatar {
       // The arm ends at the wrist (behind the hand along the grip), so the whole hand shows.
       const wrist = this._wrist.set(0, 0, 0.045).applyQuaternion(hand.quat || this._yaw).add(at);
       const elbow = this._elbowAt(this._shoulder, wrist, side);
+      if (far?.shake) elbow.y += Math.sin(performance.now() / 17) * far.shake * Math.min(3, this._shoulder.distanceTo(wrist));
       this._place(arm.upper, this._shoulder, elbow);
       this._place(arm.fore, elbow, wrist);
+      if (!far && this.handMeshes[i].scale.x !== 1) this.handMeshes[i].scale.setScalar(1);
+      if (far) { const d = this._shoulder.distanceTo(wrist), w = Math.max(0.3, 1 - 0.14 * d); this.handMeshes[i].scale.setScalar(1 + Math.min(1.6, 0.25 * d)); arm.upper.scale.x = arm.upper.scale.y = arm.fore.scale.x = arm.fore.scale.y = w; } // stretched thin
       if (this.gone[i] === 1) { const s = this.stumps[i][0]; s.position.copy(elbow); s.quaternion.copy(arm.upper.quaternion); }
     }
   }

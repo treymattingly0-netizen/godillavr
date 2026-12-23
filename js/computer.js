@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2353.9c1d';
-import { MAX_PLAYERS } from './net.js?v=261222.2353.9c1d';
+import { CONFIG } from './config.js?v=261223.0032.85d2';
+import { MAX_PLAYERS } from './net.js?v=261223.0032.85d2';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -13,6 +13,7 @@ const FIGHTERS = [
   ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: hold a grip and swing that hand', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
   ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys the ground and whatever you punch']],
   ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hold A + X and keep your hands together', 'TELEPORT: hand to side of head, look at a spot, then grip', 'PUNCH: fist + swing, they fly far.   FLY: tap A twice']],
+  ['simian', 'SLINGSHOT SIMIAN', '#4fe3c1', ['SNAP PUNCH: fist + swing, your arm stretches far away', 'SLINGSHOT: look at a spot, hold A or X, let go to fly there', 'BOUNCER: hold a fist over your head 1.5 s, then throw it']],
 ];
 const MAX_TEXT = 12;
 const TURN_MODES = ['snap', 'smooth', 'off'];
@@ -244,8 +245,8 @@ export class Computer {
         if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first (OPT 1)';
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     } else if (page === 'FIGHTER') {
-      const f = FIGHTERS[Number(label.slice(-1)) - 1];
-      if (label.startsWith('OPT') && f) this.api.setFighter(f[0]);
+      const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys)
+      if (f) this.api.setFighter(f[0]);
     }
   }
 
@@ -321,16 +322,16 @@ export class Computer {
       opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
       if (!this.message) line('Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
     } else if (page === 'FIGHTER') {
-      line('CHOOSE YOUR FIGHTER', 96, 34, '#ffd166', true);
+      line('PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
       FIGHTERS.forEach(([id, name, color], i) => {
-        const y = 118 + i * 45, sel = info.fighter === id;
+        const y = 116 + i * 37, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
-        g.beginPath(); g.roundRect(x, y, W - x - 30, 40, 11); g.fill();
-        g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 26px system-ui, sans-serif';
-        g.fillText(`${sel ? '▶' : ' '} OPT ${i + 1}   ${name}`, x + 18, y + 22, W - x - 66);
+        g.beginPath(); g.roundRect(x, y, W - x - 30, 33, 10); g.fill();
+        g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 24px system-ui, sans-serif';
+        g.fillText(`${sel ? '▶' : ' '} ${i + 1}   ${name}`, x + 18, y + 18, W - x - 66);
       });
       const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
-      moves.forEach((m, i) => line(m, 318 + i * 33, 24, color));
+      moves.forEach((m, i) => line(m, 322 + i * 32, 24, color));
       if (over) line('This event is over: these powers no longer work', 422, 26, '#ff8a7a', true);
       else line(info.powersOn ? 'Powers are ON' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
     }

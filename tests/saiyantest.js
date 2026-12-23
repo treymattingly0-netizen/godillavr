@@ -47,7 +47,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const h = [await holes(A), await holes(B)];
   check('where it met the ground there is a crater, the same for everyone', h[0] && h[0] === h[1], h.join(' | '));
   // Straight at someone who can't get away: nothing is left
-  await until(A, () => !window.__game.player.torn);
+  await until(A, () => !window.__game.player.torn && window.__game.player.grounded); // (landed: or they'd fall out of the beam)
   await A.evaluate(() => { const g = window.__game, p = g.player, P = Object.getPrototypeOf(p); g.gore.clean(p); p.drag = () => {}; window.__at = [...p.torsoPos.toArray()]; });
   await A.evaluate(() => { const g = window.__game, t = g.player.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); });
   check('a second inside turns you to atoms', await until(A, () => window.__game.player.torn && window.__game.gore._of(window.__game.player).wounds === 1));

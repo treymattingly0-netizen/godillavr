@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2353.9c1d';
-import { SHAPES } from './avatar.js?v=261222.2353.9c1d';
-import { fleshMat, make, merge, fbm, lerp3, step, mix, rib, musclePaint, MUSCLE, DARK } from './flesh.js?v=261222.2353.9c1d';
-import { SlashStorm } from './slashfx.js?v=261222.2353.9c1d';
-import { sharedFx } from './orbfx.js?v=261222.2353.9c1d';
+import { CONFIG } from './config.js?v=261223.0032.85d2';
+import { SHAPES } from './avatar.js?v=261223.0032.85d2';
+import { fleshMat, make, merge, fbm, lerp3, step, mix, rib, musclePaint, MUSCLE, DARK } from './flesh.js?v=261223.0032.85d2';
+import { SlashStorm } from './slashfx.js?v=261223.0032.85d2';
+import { sharedFx } from './orbfx.js?v=261223.0032.85d2';
 
 // The Malevolent Shrine: a giant head of the caster rising behind them, its mouth torn open and
 // full of teeth, over a lake of blood, with slashes everywhere. This is only the picture; who gets

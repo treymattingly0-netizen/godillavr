@@ -235,6 +235,27 @@ export function kiSound(what, pos) {
   if (ctx) KI_SOUND[what](placed(pos));
 }
 
+// Slingshot Simian (js/simian.js): rubber stretching, twanging and bouncing
+const twang = (o, f, len, vol, delay = 0) => { for (let i = 0; i < 5; i++) tone(o, 'triangle', f * (i % 2 ? 0.84 : 1.16) * (1 - i * 0.05), f * (i % 2 ? 1.16 : 0.84) * (1 - i * 0.05), len / 5, vol * (1 - i * 0.17), 0.004, delay + i * len / 5); };
+const RUBBER = {
+  snap: (o) => { tone(o, 'triangle', 190, 760, 0.16, 0.5, 0.004); air(o, 'bandpass', 700, 3200, 0.16, 0.7, 0.01, 1.2); twang(o, 210, 0.35, 0.45, 0.24); },
+  reach: (o) => { tone(o, 'triangle', 130, 620, 0.32, 0.5, 0.01); air(o, 'bandpass', 500, 2400, 0.3, 0.5, 0.03, 1.5); },
+  grab: (o) => { tone(o, 'sine', 240, 90, 0.12, 0.9, 0.002); air(o, 'lowpass', 2600, 300, 0.12, 0.8, 0.002); for (let i = 0; i < 6; i++) air(o, 'bandpass', 500 + i * 130, 620 + i * 150, 0.05, 0.35, 0.01, 9, 0.12 + i * 0.09); },
+  back: (o) => { air(o, 'bandpass', 2600, 600, 0.22, 0.5, 0.01, 1.5); },
+  miss: (o) => { tone(o, 'triangle', 260, 150, 0.14, 0.3, 0.005); },
+  fling: (o) => { twang(o, 120, 0.6, 0.8); air(o, 'bandpass', 300, 2600, 0.8, 0.9, 0.08, 1); tone(o, 'sine', 80, 230, 0.4, 0.8, 0.01); },
+  thud: (o) => { tone(o, 'sine', 160, 60, 0.16, 0.8, 0.002); air(o, 'lowpass', 1800, 200, 0.16, 0.7, 0.002); },
+  hit: (o) => { tone(o, 'sine', 210, 45, 0.3, 1, 0.002); air(o, 'lowpass', 4500, 250, 0.22, 1, 0.002); twang(o, 280, 0.28, 0.35, 0.04); },
+  grow: (o) => { for (let i = 0; i < 7; i++) { air(o, 'bandpass', 600 + i * 90, 1100 + i * 130, 0.16, 0.4, 0.05, 3, i * 0.21); tone(o, 'triangle', 90 + i * 22, 130 + i * 28, 0.18, 0.3, 0.04, i * 0.21); } },
+  ready: (o) => { tone(o, 'triangle', 330, 660, 0.12, 0.5, 0.004); tone(o, 'triangle', 495, 990, 0.16, 0.45, 0.004, 0.1); },
+  throw: (o) => { air(o, 'bandpass', 300, 1700, 0.35, 0.9, 0.03, 1); twang(o, 95, 0.5, 0.7); },
+  bounce: (o, n) => { const f = 80 * 1.12 ** (n ?? 1); tone(o, 'sine', f * 2.6, f, 0.32, 1, 0.002); tone(o, 'triangle', f * 2, f * 4, 0.22, 0.4, 0.01, 0.05); air(o, 'lowpass', 2200, 140, 0.4, 0.9, 0.002); },
+  burst: (o) => { air(o, 'highpass', 6000, 1500, 0.07, 1, 0.001); tone(o, 'sine', 170, 28, 1.1, 1, 0.002); air(o, 'lowpass', 8000, 110, 1.2, 1, 0.003); for (let i = 0; i < 9; i++) air(o, 'bandpass', 1500 - i * 110, 700, 0.05, 0.5, 0.004, 4, 0.1 + i * 0.045); },
+};
+export function rubberSound(what, pos, n) {
+  if (ctx) RUBBER[what](placed(pos), n);
+}
+
 // Two domains fighting (js/clash.js)
 const CLASH = {
   start: (o) => { tone(o, 'sine', 62, 30, 3, 1, 0.01); [131, 196, 277, 415].forEach((f, i) => tone(o, 'sawtooth', f, f * 0.98, 2.4, 0.12, 0.01, i * 0.02)); air(o, 'lowpass', 8000, 150, 1.6, 1, 0.005); air(o, 'highpass', 4500, 1200, 0.2, 1, 0.002); },

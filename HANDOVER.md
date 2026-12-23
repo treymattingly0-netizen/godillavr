@@ -40,7 +40,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Color: OPT 1, 2 and 3 pick the R, G or B channel.
   - Name.
   - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute, OPT 4 powers on/off.
-  - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, OPT 4 Super Saiyan Gorilla, with how to use each.
+  - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, OPT 4 Super Saiyan Gorilla, 5 Slingshot Simian (the number keys 1-5 all work here; there are only four OPT keys), with how to use each.
   - The status bar shows the room, connection status, players (n/10) and the build version.
 - **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
@@ -68,6 +68,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/atoms.js` | Someone cut to atoms: their body as thousands of drifting grains. |
 | `js/hero.js` | The third fighter, One Hit Kill: charging fists, recognising a punch, what each stage does (shot kind 7, `r` = stage). Settings in `CONFIG.hero`. |
 | `js/saiyan.js` | The fourth fighter, Super Saiyan Gorilla: Kamehameha, teleport, far punch, flight (shot kinds 8, 9, 10). Settings in `CONFIG.saiyan`. |
+| `js/simian.js` | The fifth fighter, Slingshot Simian: Snap Punch, Slingshot, Bouncer (shot kinds 13, 14, 15, `r` = hand; pose flag bits 28-30). Sets `avatar.stretch`, where a stretched arm is drawn to. Settings in `CONFIG.simian`. |
 | `js/clash.js` | Two domains fighting: the border, the sign, how hard you shake. Settings in `CONFIG.clash`. |
 | `js/swing.js` | Notices a punch (used by both fighters who punch). |
 | `js/fistfx.js` | How it looks: fire, dust, sparks and wind (one draw call), the wind around a fist, shock waves. |
@@ -130,10 +131,11 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `goretest.js` | Arms coming off and growing back, bodies cut in two, others see the same | 10/10 |
 | `clashtest.js` | Domain clashes: no effect meanwhile, shaking decides, everyone agrees, breaking out, ties | 12/12 |
 | `saiyantest.js` | Super Saiyan Gorilla: beam, carving, atoms, teleport, far knockback, flight, what others see | 16/16 |
+| `simiantest.js` | Slingshot Simian: stretching arm, being flung, the bouncing ball, what others see | 15/15 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts and wounds, Purple tears apart, cooldown, end date; gore, healing, coming back | 22/22 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of all fighters with controllers | 28/28 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of all fighters with controllers | 30/30 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -166,6 +168,7 @@ Test notes:
 - **Domain clash (`js/clash.js`):** the owner left it to us what decides. Two overlapping domains cancel each other's effect; both casters shake their fists, wounds make you weaker, and the border moves. Strength travels in pose flag bits 25-27; the host decides and sends shot kind 12 (clients can't). The winner's domain lasts its full time and wounds the loser; a near tie breaks both and throws everyone. Someone inside a domain can open their own in 3 s instead of 5, even while frozen.
 - **Losing body parts:** hits can take an arm off at the elbow or shoulder (`CONFIG.gore.limb`), it grows back as you heal. It's only what you see: the hand keeps working, or people couldn't move. The fourth King slash cuts the head off or the body in two. All of it is in the pose flags (bits 20-24).
 - **Super Saiyan Gorilla:** the owner asked for a DBZ fighter. A + X held with hands together 1.2 s = Kamehameha (the owner chose those buttons, not the triggers): a thin beam that follows your eyes for up to 4 s, ends as soon as you let go or your hands come apart, burns a trail (shot kind 11), lifts you when aimed down, carries people off and turns them to atoms after a second. Hand at the side of the head marks the spot you look at; gripping teleports you there. A punch does one wound but throws very far. **Flight is a first version** (A twice, left stick flies where you look): the owner said they will work on the mechanic later. It only sets the body's velocity before `js/player.js` runs, which is unchanged.
+- **Slingshot Simian:** the owner asked for rubber powers in the style of a well-known pirate anime, with three moves of our choice. He's deliberately our own character: own name, colors and move names; keep it that way. Fist + punch = the arm shoots out 12 m. A or X held = that hand grabs the spot you look at (up to 26 m), letting go flings you there. A fist held overhead 1.5 s = a rubber ball that you throw; it bounces six times and bursts. The hand's collider never moves, only where the arm is drawn, so climbing and running are untouched.
 - **Cutting the map:** the owner asked for slashes to cut the smaller piece off whatever block they hit, and for Hollow Purple to carve holes. Only blocks marked `breakable` in `main.js`, and the ground. The loose piece is only for looks (you can't stand on it); what stays is solid in its new shape and grows back.
 - **No limited-time notice on the computer** (owner's wish).
 - **Nobody is muted when they die** (owner's wish). Dead players come back at the start, where distance made them all but silent. While someone is dead and for 12 s after, they and the others hear each other well at any distance (`DEAD` in `js/voice.js`). While dead, a thumbstick click can unmute but not mute.

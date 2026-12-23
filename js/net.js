@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261222.2353.9c1d';
+import { CONFIG } from './config.js?v=261223.0032.85d2';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -62,6 +62,7 @@ const SHOT_GAP = [...['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purpl
 SHOT_GAP[4] /= 2.2; // (one from each hand)
 for (const [k, m] of [[8, 'kame'], [9, 'port'], [10, 'punch']]) SHOT_GAP[k] = CONFIG.saiyan[m].cooldown * 750; // (js/saiyan.js)
 SHOT_GAP[11] = CONFIG.saiyan.kame.every * 500; SHOT_GAP[12] = 0; // the beam sweeping on; who won a domain clash (only the host says that)
+SHOT_GAP[13] = CONFIG.simian.snap.cooldown * 350; SHOT_GAP[14] = CONFIG.simian.sling.cooldown * 750; SHOT_GAP[15] = CONFIG.simian.ball.cooldown * 750; // (js/simian.js; two fists)
 SHOT_GAP[7] = CONFIG.hero.punch.between * 500; // punches also have to be paid for, see punchOk
 
 // A punch takes 2.5, 5 or 7.5 seconds of holding a fist, and people have two: everyone saves up two
