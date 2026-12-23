@@ -47,7 +47,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await until(B, () => window.__game.gore.torn.bodies.flatMap((b) => b.pieces).every((p) => [p.a, p.b].every((v) => Number.isFinite(v.x + v.y + v.z))));
   }
   check('a body can lose its head, or be cut at the waist, the same for everyone', cut.every(([a, b]) => a === b) && /^trunk,head,/.test(cut[0][0]) && /^chest,belly,headWhole/.test(cut[1][0]), JSON.stringify(cut));
-  check('and comes back whole', await until(A, () => !window.__game.player.torn && window.__game.player.gore.wounds === 0) && await until(B, `${ann}.avatar.root.visible`));
+  check('and comes back whole', await until(A, () => !window.__game.player.torn && window.__game.player.gore.wounds === 0) && await until(B, `${ann}.avatar.root.visible`), await A.evaluate(() => JSON.stringify([window.__game.player.torn, window.__game.player.gore.wounds])));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();

@@ -11,6 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const ctx = await b.newContext({ viewport: { width: 320, height: 200 }, permissions: ['microphone'] });
     mine.push(ctx);
     const p = await ctx.newPage();
+    p.setDefaultTimeout(90000); // (GitHub's computers can be very slow to open a page)
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto(BASE + extra + '&room=' + room);
     await p.fill('#name', name); await p.press('#name', 'Enter');

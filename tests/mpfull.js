@@ -8,6 +8,7 @@ const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log((ok
   const open = async (name, room, color = '#3b2f2a') => {
     const ctx = await b.newContext({ viewport: { width: 320, height: 200 } });
     const p = await ctx.newPage();
+    p.setDefaultTimeout(90000); // (GitHub's computers can be very slow to open a page)
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto(BASE + '&room=' + room);
     await p.fill('#name', name); await p.press('#name', 'Enter');

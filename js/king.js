@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2307.a8b3';
-import { slashSound } from './sfx.js?v=261222.2307.a8b3';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.2307.a8b3';
+import { CONFIG } from './config.js?v=261222.2353.9c1d';
+import { slashSound } from './sfx.js?v=261222.2353.9c1d';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261222.2353.9c1d';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your

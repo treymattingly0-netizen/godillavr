@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261222.2307.a8b3';
-import { World } from './world.js?v=261222.2307.a8b3';
-import { Player } from './player.js?v=261222.2307.a8b3';
-import { Avatar } from './avatar.js?v=261222.2307.a8b3';
-import { DesktopSim } from './desktop.js?v=261222.2307.a8b3';
-import { Net, MAX_PLAYERS } from './net.js?v=261222.2307.a8b3';
-import { RemotePlayers, packPlayer } from './remote.js?v=261222.2307.a8b3';
-import { Voice } from './voice.js?v=261222.2307.a8b3';
-import { Computer } from './computer.js?v=261222.2307.a8b3';
-import { HollowPurple } from './purple.js?v=261222.2307.a8b3';
-import { King } from './king.js?v=261222.2307.a8b3';
-import { Saiyan } from './saiyan.js?v=261222.2307.a8b3';
-import { OneHit } from './hero.js?v=261222.2307.a8b3';
-import { ShrineView } from './shrine.js?v=261222.2307.a8b3';
-import { Domain } from './domain.js?v=261222.2307.a8b3';
-import { Gore } from './gore.js?v=261222.2307.a8b3';
-import { Herd, Spawner } from './npc.js?v=261222.2307.a8b3';
-import { tickFx } from './orbfx.js?v=261222.2307.a8b3';
-import { XRInput } from './xrinput.js?v=261222.2307.a8b3';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2307.a8b3';
+import { CONFIG } from './config.js?v=261222.2353.9c1d';
+import { World } from './world.js?v=261222.2353.9c1d';
+import { Player } from './player.js?v=261222.2353.9c1d';
+import { Avatar } from './avatar.js?v=261222.2353.9c1d';
+import { DesktopSim } from './desktop.js?v=261222.2353.9c1d';
+import { Net, MAX_PLAYERS } from './net.js?v=261222.2353.9c1d';
+import { RemotePlayers, packPlayer } from './remote.js?v=261222.2353.9c1d';
+import { Voice } from './voice.js?v=261222.2353.9c1d';
+import { Computer } from './computer.js?v=261222.2353.9c1d';
+import { HollowPurple } from './purple.js?v=261222.2353.9c1d';
+import { King } from './king.js?v=261222.2353.9c1d';
+import { Saiyan } from './saiyan.js?v=261222.2353.9c1d';
+import { OneHit } from './hero.js?v=261222.2353.9c1d';
+import { ShrineView } from './shrine.js?v=261222.2353.9c1d';
+import { Domain } from './domain.js?v=261222.2353.9c1d';
+import { Gore } from './gore.js?v=261222.2353.9c1d';
+import { Herd, Spawner } from './npc.js?v=261222.2353.9c1d';
+import { tickFx } from './orbfx.js?v=261222.2353.9c1d';
+import { XRInput } from './xrinput.js?v=261222.2353.9c1d';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261222.2353.9c1d';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -226,7 +226,7 @@ const powerApi = {
   hurt: (who, hit) => {
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
-    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) tornT = CONFIG.gore.dead; }
+    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) backAt = performance.now() + CONFIG.gore.dead * 1000; }
     if (who.npc) herd.attacked(who, hit.by);
   },
   attacked: (who, by) => { if (who.npc) herd.attacked(who, by); }, // without a wound
@@ -240,7 +240,7 @@ const king = new King(scene, world, player, remotes, purple, powerApi);
 const hero = new OneHit(scene, world, player, avatar, remotes, purple, powerApi, (gone) => { gore.gone(gone); king.marks.quads.forget(gone); });
 king.ruin = purple.ruin = hero.ruin;
 const saiyan = new Saiyan(scene, world, player, remotes, purple, hero.ruin, hero.puffs, powerApi);
-let tornT = 0; // seconds until you're back in one piece
+let backAt = 0; // when you're back in one piece (real time: slow devices don't stay dead longer)
 const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
 const domain = new Domain(scene, player, remotes, purple, king, powerApi);
 domain.decides = () => herd.mine; domain.puffs = hero.puffs;
@@ -346,7 +346,7 @@ renderer.setAnimationLoop((time, frame) => {
 
   const [dl, dr] = xrInput.domainHands; // A + grip, and for the King X + grip too
   domain.update(dt, renderer.xr.isPresenting ? dr && (purple.chosen || dl) : desktop.keys.has('KeyG'), input, !renderer.xr.isPresenting);
-  if (player.torn && (tornT -= dt) <= 0) respawn();
+  if (player.torn && performance.now() >= backAt) respawn();
   const vr = renderer.xr.isPresenting;
   holdToRespawn(vr ? xrInput.respawnHeld : desktop.keys.has('KeyR'));
   saiyan.fly(dt, vr ? xrInput.stick : desktop.stick);
