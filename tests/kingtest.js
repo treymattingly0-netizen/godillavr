@@ -54,6 +54,10 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const none = [await swing({ ...across, grip: false }), await swing({ ...across, t: 0.9 }), await swing({ ...across, touching: true }), await swing({ a: [0.2, 1.1, -0.2], b: [0.2, 1.15, -0.8], t: 0.18 })];
   check('but not without the grip, slowly, on the ground, or by punching', none.every((n) => n.length === 0), JSON.stringify(none));
 
+  // One second of rest, for both hands
+  check('after a slash neither hand can slash for a second', await B.evaluate(async () => { const k = window.__game.king; k.cooldown = [0, 0, 0]; k._castSlash(1, 0); const c = [...k.cooldown], t = performance.now(); await new Promise((r) => { const f = () => (k.cooldown[0] === 0 && k.cooldown[1] === 0 ? r() : requestAnimationFrame(f)); f(); }); return c[0] === 1 && c[1] === 1 && performance.now() - t > 900; }));
+  await B.waitForTimeout(1200); for (const p of [A, B, C]) await p.evaluate(() => { const g = window.__game; g.gore.clean(g.player); });
+
   // A slash hits Ann; Cal watches.
   await place(A, 20, 15, Math.PI); await place(B, 20, 20); await place(C, 26, 17, 1.2); await A.waitForTimeout(1500);
   await key(B, 'KeyZ', true); await B.waitForTimeout(500); await key(B, 'KeyZ', false);

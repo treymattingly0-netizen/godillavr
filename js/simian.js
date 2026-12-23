@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2235.810c';
-import { rubberSound } from './sfx.js?v=261223.2235.810c';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.2235.810c';
-import { balloonHand } from './avatar.js?v=261223.2235.810c';
-import { PunchSwing } from './swing.js?v=261223.2235.810c';
+import { CONFIG } from './config.js?v=261223.2251.3592';
+import { rubberSound } from './sfx.js?v=261223.2251.3592';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.2251.3592';
+import { balloonHand } from './avatar.js?v=261223.2251.3592';
+import { PunchSwing } from './swing.js?v=261223.2251.3592';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back
@@ -254,7 +254,8 @@ export class Simian {
       const s = who.state, off = (q) => { const d = this._q.subVectors(q, a.o); return d.addScaledVector(a.dir, -Math.max(was, Math.min(a.reached, d.dot(a.dir)))).length(); };
       if (Math.min(off(s.torsoPos) - 0.2, off(s.headPos) - 0.1) > S.wide) continue;
       a.hit.add(who);
-      this._hit(who, a.dir, { wounds: 1 }, S.push, S.up, a);
+      const kill = this.api.tally(who, 'snap') >= S.kills;
+      this._hit(who, a.dir, { wounds: 1, heavy: kill, torn: kill }, S.push, S.up, a);
       this._shock(s.torsoPos, null, 1.3, 0.28);
       this.puffs.blast(SPARK, 14, s.torsoPos, a.dir, { speed: 9, spread: 0.5, size: 0.016, life: 0.5, drag: 1 });
     }

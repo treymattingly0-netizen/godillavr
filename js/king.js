@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2235.810c';
-import { slashSound } from './sfx.js?v=261223.2235.810c';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261223.2235.810c';
+import { CONFIG } from './config.js?v=261223.2251.3592';
+import { slashSound } from './sfx.js?v=261223.2251.3592';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261223.2251.3592';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -46,7 +46,9 @@ export class King {
 
   // input: what the player's hands are doing in the play space (so running doesn't count as a swing)
   update(dt, input, { desktop = false } = {}) {
+    const rested = this.cooldown[0] > 0 && this.cooldown[0] <= dt && this.on;
     for (let i = 0; i < 3; i++) this.cooldown[i] = Math.max(0, this.cooldown[i] - dt);
+    if (rested) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.25, 40); // you can slash again
     this._look.set(0, 0, -1).applyQuaternion(this.player.headQuat);
     this._gestures(dt, input, desktop);
     this._moveWaves();
@@ -100,8 +102,7 @@ export class King {
   _castSlash(i, tilt) {
     const dir = this._look.clone(), origin = this.player.headPos.clone().addScaledVector(dir, 0.55);
     origin.y -= 0.12;
-    this.cooldown[i] = K.slash.cooldown;
-    this.cooldown[1 - i] = Math.max(this.cooldown[1 - i], 0.14); // both hands at once: one just after the other, or the host drops the second
+    this.cooldown[0] = this.cooldown[1] = K.slash.cooldown; // (for both hands: one slash at a time)
     this.api.pulse(i, 1, 90);
     this._slash(origin, dir, tilt, 'me');
     this.api.send(SLASH, origin.toArray(), dir.toArray(), tilt);

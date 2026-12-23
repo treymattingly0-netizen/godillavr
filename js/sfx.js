@@ -243,6 +243,8 @@ const NINJA = {
   blast: (o) => { for (let i = 0; i < 8; i++) air(o, 'bandpass', 1200 + i * 260, 3800, 0.09, 0.5, 0.02, 3, i * 0.045); tone(o, 'sawtooth', 300, 40, 0.8, 0.35, 0.01, 0.1); tone(o, 'sine', 140, 26, 1.1, 1, 0.003, 0.12); air(o, 'lowpass', 6000, 150, 1.1, 1, 0.004, 1, 0.12); },
   smoke: (o) => { tone(o, 'square', 900, 200, 0.05, 0.25, 0.001); air(o, 'lowpass', 5200, 260, 0.75, 1, 0.004); tone(o, 'sine', 150, 50, 0.22, 0.8, 0.002); air(o, 'bandpass', 1800, 600, 1.1, 0.25, 0.1, 1, 0.1); },
   back: (o) => { air(o, 'lowpass', 3800, 300, 0.6, 0.9, 0.006); tone(o, 'sine', 90, 170, 0.18, 0.6, 0.004); },
+  log: (o) => { tone(o, 'sine', 210, 95, 0.13, 0.9, 0.001); tone(o, 'triangle', 480, 260, 0.07, 0.45, 0.001); air(o, 'bandpass', 900, 350, 0.08, 0.6, 0.001, 2); },
+  puff: (o) => { air(o, 'lowpass', 2600, 300, 0.35, 0.45, 0.01); },
   cling: (o) => { air(o, 'bandpass', 1900, 700, 0.09, 0.5, 0.003, 3); tone(o, 'sine', 520, 780, 0.12, 0.15, 0.01); },
 };
 export function ninjaSound(what, pos, k = 0) {

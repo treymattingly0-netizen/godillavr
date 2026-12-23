@@ -43,7 +43,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await key(B, 'KeyF', false);
   check('let go, it becomes a beam, for everyone', await until(B, () => window.__game.saiyan.beams[0]?.len > 2) && await until(A, () => window.__game.saiyan.beams.length === 1));
   await B.screenshot({ path: __dirname + '/out/kamehameha.png' });
-  check('it kills whoever it hits', await until(A, () => window.__game.player.torn));
+  check('one beam hurts badly, but does not kill', await until(A, () => window.__game.player.gore?.wounds === 2) && await until(B, () => !window.__game.saiyan.beams.length) && await A.evaluate(() => !window.__game.player.torn));
   await key(B, 'KeyF', true);
   check('it ends by itself, and needs a rest', await until(B, () => !window.__game.saiyan.beams.length) && await B.evaluate(() => window.__game.saiyan.charge === 0 && window.__game.saiyan.cooldown.kame > 0));
   await key(B, 'KeyF', false);
@@ -51,10 +51,16 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await until(A, () => window.__game.world.pits.length > 0);
   const h = [await holes(A), await holes(B)];
   check('where it met the ground there is a crater, the same for everyone', h[0] && h[0] === h[1], h.join(' | '));
-  // One short touch is enough, also when they're out of it again at once
+  // The second doesn't either, the third does. One short touch is enough, also when they're out of it again at once
+  const beam = () => A.evaluate(() => { const g = window.__game, t = g.player.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.player.gore.healT = 60; g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); window.b = g.saiyan.beams.at(-1); });
+  await place(A, 18, 14); await beam();
+  check('nor does the second', await until(A, () => window.b.inside.size && window.b.t > 1.2) && await A.evaluate(() => { window.b.time = 0; return !window.__game.player.torn && window.__game.player.gore.wounds === 3 && window.__game.player.gore.tally.kame === 2; }));
+  await until(A, () => !window.__game.saiyan.beams.length);
   await until(A, () => !window.__game.player.torn && window.__game.player.grounded);
-  await A.evaluate(() => { const g = window.__game, p = g.player; g.gore.clean(p); const t = p.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); const b = g.saiyan.beams.at(-1); window.iv = setInterval(() => { if (b.inside.size) { clearInterval(window.iv); window.left = true; b.time = 0; g.rig.position.x += 12; g.player.lastRigPos.copy(g.rig.position); } }, 1); });
-  check('whoever it touches is turned to atoms, even if they get out of it', await until(A, () => window.left && window.__game.player.torn && window.__game.gore._of(window.__game.player).wounds === 1));
+  await A.evaluate(() => { const g = window.__game, p = g.player; p.gore.healT = 60; const t = p.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); const b = g.saiyan.beams.at(-1); window.iv = setInterval(() => { if (b.inside.size) { clearInterval(window.iv); window.left = true; b.time = 0; g.rig.position.x += 12; g.player.lastRigPos.copy(g.rig.position); } }, 1); });
+  check('the third turns them to atoms, even if they get out of it', await until(A, () => window.left && window.__game.player.torn && window.__game.gore._of(window.__game.player).wounds === 1));
+  await until(A, () => !window.__game.player.torn); await A.waitForTimeout(300);
+  check('coming back, or healing, starts the count over', await A.evaluate(() => { const g = window.__game, me = g.remotes.locals[0]; const a = g.player.gore.tally; g.player.gore.wounds = 1; g.gore.tally(me, 'kame'); g.gore.tally(me, 'kame'); g.player.gore.wounds = 0; g.gore.update(0, null); return !a && !g.player.gore.tally; }));
   await A.evaluate(() => { const g = window.__game, w = window.wall = g.world.boxes.find((x) => x.breakable && x.max.y > 2.5 && x.max.y < 5), V = (x, y, z) => g.player.headPos.clone().set(x, y, z); g.saiyan._fire(V((w.min.x + w.max.x) / 2, 1.5, w.max.z + 2), V(0, 0, -1), null); });
   check('it bores through blocks', await A.evaluate(() => window.wall.cuts?.length === 1 && window.wall.cuts[0].r > 0.3));
 

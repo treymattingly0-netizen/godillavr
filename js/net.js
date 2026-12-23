@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261223.2235.810c';
+import { CONFIG } from './config.js?v=261223.2251.3592';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -63,7 +63,6 @@ export function validPose(d) {
 
 // Shortest time between shots of each kind, with some slack for bad timing.
 const SHOT_GAP = [...['blue', 'red', 'purple', 'domain'].map((k) => CONFIG.purple[k]), ...['slash', 'barrage', 'domain'].map((k) => CONFIG.king[k])].map((c) => c.cooldown * 750);
-SHOT_GAP[4] /= 2.2; // (one from each hand)
 for (const [k, m] of [[8, 'kame'], [9, 'port']]) SHOT_GAP[k] = CONFIG.saiyan[m].cooldown * 750; // (js/saiyan.js)
 SHOT_GAP[10] = Infinity; // (not used any more)
 SHOT_GAP[11] = CONFIG.saiyan.kame.every * 500; SHOT_GAP[12] = 0; // the beam sweeping on; who won a domain clash (only the host says that)

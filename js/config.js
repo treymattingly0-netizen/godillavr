@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261223.2235.810c', // set by tools/stamp.py, shown on the computer screen
+  version: '261223.2251.3592', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -52,7 +52,7 @@ export const CONFIG = {
   // The second fighter, King of Capuchins (js/king.js). No end date.
   king: {
     // speeds in m/s. A swing has to be this `fast` and this long (`swing`, metres) to count, and drop below `slow` before the next.
-    slash: { speed: 26, half: 0.95, fly: 0.9, cooldown: 0.3, fast: 2.4, slow: 1.3, swing: 0.24 }, // half: half its length
+    slash: { speed: 26, half: 0.95, fly: 0.9, cooldown: 1, fast: 2.4, slow: 1.3, swing: 0.24 }, // half: half its length
     // together: how close your hands must be, hold: for how long; size: [width, height, depth] in front of you
     barrage: { together: 0.28, hold: 0.6, size: [3.4, 2.6, 5], time: 2.5, every: 0.13, atoms: 1, cooldown: 8 }, // atoms: seconds inside until nothing is left
     // Malevolent Shrine: seconds to hold, size in metres, seconds to open / to last / to recharge / between cuts; kill: chance that it kills someone who's in it
@@ -83,16 +83,16 @@ export const CONFIG = {
   // NPC gorillas and the machine that makes them (js/npc.js).
   // The fourth fighter, Super Saiyan Gorilla (js/saiyan.js). Speeds in m/s, sizes in metres, times in seconds.
   saiyan: {
-    // together: how close your hands must be; atoms: seconds after the beam touches someone until nothing is left of them; push: how fast it carries people off
+    // together: how close your hands must be; kills: which beam kills (counted until they've healed); wounds: from each one before that; atoms: seconds after that beam touches them until nothing is left; push: how fast it carries people off
     // time: longest it lasts (moving your hands apart ends it sooner); every: seconds between the holes it burns as you sweep it
-    kame: { together: 0.3, apart: 0.42, charge: 1.2, time: 4, speed: 55, reach: 45, radius: 0.22, push: 11, atoms: 0.45, cooldown: 7, every: 0.3, recoil: 24 },
+    kame: { together: 0.3, apart: 0.42, charge: 1.2, time: 4, speed: 55, reach: 45, radius: 0.22, push: 11, kills: 3, wounds: 2, atoms: 0.45, cooldown: 7, every: 0.3, recoil: 24 },
     port: { reach: 40, wait: 0.2, cooldown: 0.8 }, // wait: how long you grip with your hand at your head
     fly: { speed: 9, lift: 2.5 },
   },
   // The fifth fighter, Slingshot Simian (js/simian.js)
   simian: {
-    // speed: of the hand flying out; back: seconds for the arm to spring back; wide: how close counts as a hit
-    snap: { reach: 12, speed: 48, back: 0.22, wide: 0.35, push: 13, up: 5, cooldown: 0.35 },
+    // speed: of the hand flying out; back: seconds for the arm to spring back; wide: how close counts as a hit; kills: which hit kills (counted until they've healed)
+    snap: { kills: 3, reach: 12, speed: 48, back: 0.22, wide: 0.35, push: 13, up: 5, cooldown: 0.35 },
     // full: seconds of pulling for the whole way; fling: how fast you go
     sling: { reach: 26, speed: 60, back: 0.3, full: 0.8, fling: 19, cooldown: 0.6 },
     // charge: seconds of blowing; near / keep: how close to your mouth to start / go on; time: seconds you keep it; fast: how quickly it has to

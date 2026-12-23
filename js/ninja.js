@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2235.810c';
-import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261223.2235.810c';
-import { AIR, SMOKE, Shock } from './fistfx.js?v=261223.2235.810c';
-import { CHEST, holeAt, touched } from './bite.js?v=261223.2235.810c';
-import { OrbHum, ninjaSound } from './sfx.js?v=261223.2235.810c';
+import { CONFIG } from './config.js?v=261223.2251.3592';
+import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261223.2251.3592';
+import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261223.2251.3592';
+import { CHEST, holeAt, touched } from './bite.js?v=261223.2251.3592';
+import { Log, logMesh } from './log.js?v=261223.2251.3592';
+import { OrbHum, ninjaSound } from './sfx.js?v=261223.2251.3592';
 
 // Shadow Ninja Gorilla, the sixth fighter.
 //   Spiral Orb: hold one grip and a ball of spinning energy forms on that palm (one at a time). Circle
 //     the other hand around it to feed it, then drive it into someone. Full, it goes right through them.
-//   Smoke Bomb: squeeze both grips at the same moment: a cloud of smoke, and nobody can see you for five seconds.
+//   Smoke Bomb: squeeze both grips at the same moment: a cloud of smoke, a log drops where you
+//     were (js/log.js), and nobody can see you for five seconds.
 //   Wall Cling: always on. Hands stay on any wall or ceiling until you pull them off quickly (js/player.js).
 // What others need to know travels in one number at the end of the pose (packNinja); smoke is
 // drawn by everyone when that number says someone went away or came back.
@@ -111,6 +113,7 @@ export class Ninja {
     this.gone = new Map();    // gorilla -> can't be seen
     this.recent = [];         // { at, dir, t }: for wayAt
     this.fx = [];
+    this.logs = [];           // left behind by whoever vanished
     this.ghosts = null;       // your own hands while nobody sees you
     this._since = [0, 0]; this._spent = false; this._stuck = [false, false]; this._pulseT = 0;
     this._p = V(); this._q = V(); this._d = V();
@@ -119,7 +122,7 @@ export class Ninja {
   get on() { return this.powers.enabled && this.powers.fighter === 'ninja'; }
 
   // One of everything, for the graphics chip to prepare (see Gore.warmUp).
-  samples() { return [new SpiralView(this.scene).group, ...this._makeGhosts().map((m) => { m.visible = true; return m; })]; }
+  samples() { return [logMesh(), new SpiralView(this.scene).group, ...this._makeGhosts().map((m) => { m.visible = true; return m; })]; }
 
   update(dt, { desktop = false } = {}) {
     const p = this.player, can = this.on && !p.helpless, c = this.cooldown;
@@ -139,6 +142,7 @@ export class Ninja {
     this._cling();
     this._draw(dt);
     this.fx = this.fx.filter((f) => f.update());
+    this.logs = this.logs.filter((l) => l.update(dt));
   }
 
   // Which grips are down: one = the ball, both at the same moment = smoke
@@ -252,6 +256,13 @@ export class Ninja {
     ninjaSound(back ? 'back' : 'smoke', at);
     const add = (n, speed, size, life) => { for (let i = 0; i < n; i++) { const a = R() * 6.283, u = R() * 1.5 - 0.5, q = Math.sqrt(Math.max(0, 1 - u * u)), k = speed * (0.4 + 0.6 * R()); this.puffs.add(SMOKE, at.x + (R() - 0.5) * 0.4, Math.max(0.1, at.y - 0.2 + (R() - 0.5) * 0.7), at.z + (R() - 0.5) * 0.4, Math.cos(a) * q * k, u * k * 0.8, Math.sin(a) * q * k, size * (0.7 + 0.6 * R()), life * (0.7 + 0.6 * R()), 3.2); } };
     add(20, 1.4, 0.6, 1.6); add(12, 4.2, 0.45, 1);
+    if (back) return;
+    // Only a log is left where they were
+    if (this.logs.length > 9) this.logs.shift().dispose();
+    this.logs.push(new Log(this.scene, this.world, at, (what, p) => {
+      ninjaSound(what === 'hit' ? 'log' : 'puff', p);
+      for (let i = 0; i < (what === 'hit' ? 3 : 7); i++) this.puffs.add(what === 'hit' ? DUST : SMOKE, p.x + (R() - 0.5) * 0.4, Math.max(0.08, p.y - 0.05), p.z + (R() - 0.5) * 0.4, (R() - 0.5) * 1.6, 0.3 + R() * 0.6, (R() - 0.5) * 1.6, 0.3, 0.7, 3);
+    }));
   }
 
   _makeGhosts() {

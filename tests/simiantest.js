@@ -42,6 +42,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('and knocks them back', await until(A, () => window.__game.player.torsoPos.z < 7));
   check('others see it stretch, and spring back', await until(A, () => window.far > 5 && [...window.__game.remotes.players.values()].every((r) => !r.avatar.stretch?.[1])), String(await A.evaluate(() => window.far.toFixed(1))));
 
+  // Two more: the third one kills
+  const punch = async () => { await place(A, 18, 10); await A.evaluate(() => { window.__game.player.gore.healT = 60; }); await until(B, () => window.__game.simian.cooldown.snap[1] === 0 && !window.__game.simian.arms.length); await key(B, 'KeyX', true); await B.waitForTimeout(400); await key(B, 'KeyX', false); };
+  await punch();
+  check('a second hit wounds more', await until(A, () => window.__game.player.gore.wounds === 2) && await A.evaluate(() => !window.__game.player.torn));
+  await punch();
+  check('the third kills', await until(A, () => window.__game.player.torn));
+  await until(A, () => !window.__game.player.torn);
+
   // Slingshot
   await place(A, 24, 17); await place(B, 18, 17, -0.05); await B.waitForTimeout(1200);
   const tip = await (async () => { await key(B, 'KeyT', true); await until(B, () => window.__game.simian.arms[0]?.held >= 0.8); return B.evaluate(() => window.__game.simian.arms[0]?.tip.toArray()); })();

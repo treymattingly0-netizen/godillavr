@@ -102,11 +102,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await B.evaluate(() => { const k = window.__game.desktop.keys; k.add('KeyZ'); k.add('KeyX'); });
   check('both grips at once: a cloud of smoke, and no ball', await until(B, () => window.__game.ninja.left > 0 && window.puffs.join() === 'away' && !window.__game.ninja.orb));
   check('nobody can see them, name and all', await until(A, () => window.puffs.join() === 'away' && !window.ben().avatar.root.visible));
+  check('a log is left where they were, for everyone', await until(B, () => window.__game.ninja.logs.length === 1) && await until(A, () => window.__game.ninja.logs[0]?.rest >= 0.6, null, 15000) && await A.evaluate(() => { const l = window.__game.ninja.logs[0], p = l.mesh.position; return Math.hypot(p.x - 20, p.z - 10) < 1.5 && Math.abs(p.y - 0.13) < 0.06 && l.hits > 0; }), await A.evaluate(() => JSON.stringify([window.__game.ninja.logs[0]?.mesh.position.toArray(), window.__game.ninja.logs[0]?.hits])));
   check('they still faintly see their own hands', await B.evaluate(() => { const g = window.__game, m = g.ninja.ghosts[1]; return !g.avatar.root.visible && m.visible && g.player.torsoPos.clone().setFromMatrixPosition(m.matrixWorld).distanceTo(g.player.hands[1].view) < 0.3; }));
   check('NPCs cannot see them either', await A.evaluate(() => { const g = window.__game, s = window.ben().state, near = (v) => { const was = s.vanished; s.vanished = v; const r = g.herd.someoneNear({ torsoPos: s.torsoPos }, 1) === s; s.vanished = was; return r; }; return s.vanished && !near(true) && near(false); }));
   await B.evaluate(() => { const k = window.__game.desktop.keys; k.delete('KeyZ'); k.delete('KeyX'); });
   const time = await B.evaluate(async () => { const n = window.__game.ninja, l = n.left; return [window.__game.CONFIG.ninja.smoke.time, l]; });
   check('it lasts five seconds, then they are back in another cloud', time[0] === 5 && time[1] <= 5 && await until(B, () => window.__game.ninja.left === 0 && window.puffs.join() === 'away,back' && window.__game.avatar.root.visible) && await until(A, () => window.puffs.join() === 'away,back' && window.ben().avatar.root.visible));
+
+  check('the log goes up in smoke later, and coming back leaves none', await until(A, () => !window.__game.ninja.logs.length) && await until(B, () => !window.__game.ninja.logs.length));
 
   // ---------- Wall Cling ----------
   // Hands put in front of the slippery wall, then against it (its side at the front is at z = -9.5)

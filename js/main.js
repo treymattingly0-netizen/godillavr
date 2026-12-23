@@ -1,27 +1,27 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2235.810c';
-import { World } from './world.js?v=261223.2235.810c';
-import { Player } from './player.js?v=261223.2235.810c';
-import { Avatar } from './avatar.js?v=261223.2235.810c';
-import { DesktopSim } from './desktop.js?v=261223.2235.810c';
-import { Net, MAX_PLAYERS } from './net.js?v=261223.2235.810c';
-import { RemotePlayers, packPlayer } from './remote.js?v=261223.2235.810c';
-import { Voice } from './voice.js?v=261223.2235.810c';
-import { Computer } from './computer.js?v=261223.2235.810c';
-import { HollowPurple } from './purple.js?v=261223.2235.810c';
-import { King } from './king.js?v=261223.2235.810c';
-import { Saiyan } from './saiyan.js?v=261223.2235.810c';
-import { Regrow } from './regrow.js?v=261223.2235.810c';
-import { Simian } from './simian.js?v=261223.2235.810c';
-import { Ninja } from './ninja.js?v=261223.2235.810c';
-import { OneHit } from './hero.js?v=261223.2235.810c';
-import { ShrineView } from './shrine.js?v=261223.2235.810c';
-import { Domain } from './domain.js?v=261223.2235.810c';
-import { Gore } from './gore.js?v=261223.2235.810c';
-import { Herd, Spawner } from './npc.js?v=261223.2235.810c';
-import { tickFx } from './orbfx.js?v=261223.2235.810c';
-import { XRInput } from './xrinput.js?v=261223.2235.810c';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261223.2235.810c';
+import { CONFIG } from './config.js?v=261223.2251.3592';
+import { World } from './world.js?v=261223.2251.3592';
+import { Player } from './player.js?v=261223.2251.3592';
+import { Avatar } from './avatar.js?v=261223.2251.3592';
+import { DesktopSim } from './desktop.js?v=261223.2251.3592';
+import { Net, MAX_PLAYERS } from './net.js?v=261223.2251.3592';
+import { RemotePlayers, packPlayer } from './remote.js?v=261223.2251.3592';
+import { Voice } from './voice.js?v=261223.2251.3592';
+import { Computer } from './computer.js?v=261223.2251.3592';
+import { HollowPurple } from './purple.js?v=261223.2251.3592';
+import { King } from './king.js?v=261223.2251.3592';
+import { Saiyan } from './saiyan.js?v=261223.2251.3592';
+import { Regrow } from './regrow.js?v=261223.2251.3592';
+import { Simian } from './simian.js?v=261223.2251.3592';
+import { Ninja } from './ninja.js?v=261223.2251.3592';
+import { OneHit } from './hero.js?v=261223.2251.3592';
+import { ShrineView } from './shrine.js?v=261223.2251.3592';
+import { Domain } from './domain.js?v=261223.2251.3592';
+import { Gore } from './gore.js?v=261223.2251.3592';
+import { Herd, Spawner } from './npc.js?v=261223.2251.3592';
+import { tickFx } from './orbfx.js?v=261223.2251.3592';
+import { XRInput } from './xrinput.js?v=261223.2251.3592';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261223.2251.3592';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -233,6 +233,7 @@ const powerApi = {
     if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) backAt = performance.now() + CONFIG.gore.dead * 1000; }
     if (who.npc) herd.attacked(who, hit.by);
   },
+  tally: (who, what) => gore.tally(who, what),
   attacked: (who, by) => { if (who.npc) herd.attacked(who, by); }, // without a wound
   send: (k, o, v, tilt) => net.sendShot(k, o, v, tilt),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2235.810c';
-import { goreSound, regrowSound } from './sfx.js?v=261223.2235.810c';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261223.2235.810c';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261223.2235.810c';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261223.2235.810c';
-import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261223.2235.810c';
-import { TornBodies } from './ragdoll.js?v=261223.2235.810c';
-import { Atoms } from './atoms.js?v=261223.2235.810c';
-import { SHAPES } from './avatar.js?v=261223.2235.810c';
+import { CONFIG } from './config.js?v=261223.2251.3592';
+import { goreSound, regrowSound } from './sfx.js?v=261223.2251.3592';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261223.2251.3592';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261223.2251.3592';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261223.2251.3592';
+import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261223.2251.3592';
+import { TornBodies } from './ragdoll.js?v=261223.2251.3592';
+import { Atoms } from './atoms.js?v=261223.2251.3592';
+import { SHAPES } from './avatar.js?v=261223.2251.3592';
 
 // What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -67,6 +67,9 @@ export class Gore {
 
   _of(state) { return state.gore ??= { hits: 0, heavy: false, wounds: 0, torn: false, healT: 0, arms: [0, 0], cut: [0, 0], holes: [], waist: false }; }
 
+  // How many times this attack has hit someone since they were last unhurt, this time included
+  tally(who, what) { const t = this._of(who.state).tally ??= {}; return t[what] = (t[what] ?? 0) + 1; }
+
   // Something hit a gorilla this device moves. who: see `locals` in remote.js.
   // wounds: how many steps (of three) it adds
   // bite: a round hole it punches (see holeAt in bite.js). arm: { arm, cut }: that arm is cut through there
@@ -107,7 +110,7 @@ export class Gore {
   }
 
   // A fresh body
-  clean(state) { const g = this._of(state); g.wounds = 0; g.torn = false; g.arms = [0, 0]; g.holes = []; }
+  clean(state) { const g = this._of(state); g.wounds = 0; g.torn = false; g.tally = null; g.arms = [0, 0]; g.holes = []; }
 
   update(dt, eye) {
     if (!G.on) return;
@@ -117,6 +120,7 @@ export class Gore {
     for (const who of this.remotes.locals) {
       const g = this._of(who.state);
       if (!g.torn && g.wounds > 0 && (g.healT -= dt) <= 0) { g.wounds--; g.healT = G.heal; if (g.wounds < 2) { g.arms = [0, 0]; g.holes = []; } } // (arms grow back)
+      if (g.torn || !g.wounds) g.tally = null; // healed: attacks that need several hits start over
       who.state.goreFlags = packGore(g);
       this._show(who, g, dt);
     }
