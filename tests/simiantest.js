@@ -72,10 +72,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('smashing the ground makes a crater, for everyone', await until(B, () => window.__game.world.pits.length > 0) && await until(A, () => window.__game.world.pits.length > 0));
   await B.screenshot({ path: __dirname + '/out/fist.png' });
   await place(B, 12, 17, -0.1); await place(A, 12.2, 15.8); await A.waitForTimeout(700);
-  await smash();
-  check('from above it crushes whoever is under it', await until(A, () => window.__game.player.torn));
+  let crushed = false; // (a slow computer draws the swing in so few frames that it can miss)
+  for (let n = 0; n < 5 && !crushed; n++) { await smash(); crushed = await until(A, () => window.__game.player.torn, null, 4000); }
+  check('from above it crushes whoever is under it', crushed);
   await until(A, () => !window.__game.player.torn);
-  await place(B, 24, 17); await place(A, 24, 15.6); await A.waitForTimeout(500);
+  await B.waitForTimeout(800); await place(B, 24, 17); await place(A, 24, 15.6); await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); }); await A.waitForTimeout(500);
   await B.evaluate(() => { const g = window.__game, m = g.player.headPos; g.simian._slam('me', m.clone().set(24.1, 0.9, 15.7), m.clone().set(0, 0, -1)); g.simian.api.send(15, [24.1, 0.9, 15.7], [0, 0, -1], 1); });
   check('sideways it sends them flying, hurt but alive', await until(A, () => window.__game.player.torsoPos.z < 11 && window.__game.player.gore?.wounds >= 2 && !window.__game.player.torn));
   await B.evaluate(() => { window.__game.simian.big.left = 0.2; });

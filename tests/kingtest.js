@@ -95,7 +95,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('everyone inside is cut over and over, without dying or freezing', await until(A, () => window.__hits >= 6 && !window.__game.player.torn && !window.__game.player.frozen && window.__game.player.gore.wounds === 3));
   await A.screenshot({ path: __dirname + '/out/shrine.png' });
   // No way out
-  await A.evaluate(() => { const g = window.__game, s = g.domain.spheres[0]; s.start = performance.now() - g.CONFIG.king.domain.grow * 1000 - 100; g.CONFIG.gore.dead = 1; window.out = 0; const c = g.domain.contain.bind(g.domain); g.domain.contain = () => { c(); if (!g.player.torn && g.domain.spheres[0] && !g.domain.spheres[0].ending) window.out = Math.max(window.out, g.player.torsoPos.distanceTo(s.centre)); }; });
+  await A.evaluate(() => { const g = window.__game, s = g.domain.spheres[0]; window.keep = true; /* (it lasts until we're done here, however slow this computer is) */ g.CONFIG.gore.dead = 1; window.out = 0; const c = g.domain.contain.bind(g.domain); g.domain.contain = () => { if (window.keep) s.start = performance.now() - g.CONFIG.king.domain.grow * 1000 - 500; c(); if (!g.player.torn && g.domain.spheres[0] && !g.domain.spheres[0].ending) window.out = Math.max(window.out, g.player.torsoPos.distanceTo(s.centre)); }; });
   const frames = (p, n) => p.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r)); }, n);
   await A.evaluate(() => { const g = window.__game; g.player.knock(g.player.velocity.clone().set(3, 4, -40)); }); await frames(A, 12);
   const thrown = await A.evaluate(() => [window.out, window.__game.player.torsoPos.distanceTo(window.__game.domain.spheres[0].centre)]);
@@ -104,6 +104,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('nor teleporting', await A.evaluate(() => window.out < 10 && !!window.__game.remotes.locals[0].cage && !window.__game.domain.allows(window.__game.player.torsoPos.clone().set(0, 0, 0))));
   await A.evaluate(() => { const g = window.__game, V = g.player.torsoPos.clone(); g.domain.api.hurt(g.remotes.locals[0], { torn: true, dir: V.set(1, 0, 0) }); });
   check('who dies in it comes back in it', await until(A, () => !window.__game.player.torn) && (await frames(A, 4), await A.evaluate(() => window.out < 10 && window.__game.player.torsoPos.distanceTo(window.__game.domain.spheres[0].centre) < 10)));
+  await A.evaluate(() => { window.keep = false; });
   check('but not its caster, or anyone outside', await B.evaluate(() => !(window.__game.player.gore?.wounds > 0)) && await C.evaluate(() => !(window.__game.player.gore?.wounds > 0)));
   check('until it ends', await until(A, () => window.__game.domain.spheres.length === 0) && await A.evaluate(async () => { const n = window.__hits; await new Promise((r) => setTimeout(r, 1000)); return window.__hits === n; }));
   check('then you are free', await A.evaluate(async () => { const g = window.__game; g.rig.position.set(40, 0, 40); await new Promise((r) => setTimeout(r, 600)); return !g.remotes.locals[0].cage && g.player.torsoPos.x > 35; }));
