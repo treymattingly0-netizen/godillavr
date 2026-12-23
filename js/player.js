@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.1853.57f4';
+import { CONFIG } from './config.js?v=261223.2043.efa6';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -54,8 +54,11 @@ export class Player {
       touching: false,               // GT: wasHandTouching
       tracked: false,
       needsInit: true,
+      stuck: false,                  // holding on to a wall (see _clings)
+      free: 0, lift: 0, was: new THREE.Vector3(),
       first: new THREE.Vector3(),    // this frame's body movement from this hand
     }));
+    this.sticky = false;       // hands hold on to walls and ceilings (set by js/ninja.js)
     this.knockT = 0;           // time left in which hands can't hold on (see knock)
     this.frozen = false;       // see freeze
     this._afterFreeze = null;
@@ -93,7 +96,7 @@ export class Player {
 
   // Forget hand state (after a teleport or snap turn).
   resetHands() {
-    for (const h of this.hands) { h.touching = false; h.needsInit = true; }
+    for (const h of this.hands) { h.touching = false; h.needsInit = true; h.stuck = false; }
     for (const v of this.history) v.set(0, 0, 0);
     this.averageVelocity.set(0, 0, 0);
     this.lastRigPos.copy(this.rig.position);
@@ -299,15 +302,21 @@ export class Player {
     for (const hand of this.hands) {
       hand.first.set(0, 0, 0);
       const local = handAt(hand);
-      if (!local) { hand.tracked = false; hand.touching = false; hand.needsInit = true; continue; }
+      if (!local) { hand.tracked = false; hand.touching = false; hand.needsInit = true; hand.stuck = false; continue; }
       hand.tracked = true;
       const cur = this._currentHand(hand, local, head);
-      if (knocked) { hand.touching = false; hand.needsInit = true; continue; }
+      if (knocked) { hand.touching = false; hand.needsInit = true; hand.stuck = false; continue; }
       if (hand.needsInit) {
         hand.needsInit = false;
         this.world.pushOut(cur, r, this._push);
         hand.pos.copy(cur).add(this._push);
         hand.touching = false;
+      }
+      if (this._clings(hand, local, cur, dt)) {
+        hand.first.subVectors(hand.pos, cur);
+        this.velocity.set(0, 0, 0);
+        colliding[hand.index] = true;
+        continue;
       }
       const dist = this._tmp.subVectors(cur, hand.pos).add(gravityNudge);
       const impact = dist.length() / Math.max(dt, 1e-4);
@@ -342,6 +351,7 @@ export class Player {
       if (!local) continue;
       const cur = this._currentHand(hand, local, head);
       if (knocked) { hand.pos.copy(cur); continue; }
+      if (hand.stuck) { colliding[hand.index] = true; continue; }
       const dist = this._tmp.subVectors(cur, hand.pos);
       if (this._iterativeCast(hand.pos, r, dist, !both, this._end)) {
         hand.pos.copy(this._end);
@@ -374,9 +384,10 @@ export class Player {
       const c = this._currentHand(hand, local, head);
       if (c.distanceTo(hand.pos) > C.unStickDistance && !this.world.sweep(head, c, r * C.precision, this._end, this._n2)) {
         hand.pos.copy(c);
-        colliding[hand.index] = false;
+        colliding[hand.index] = false; hand.stuck = false;
       }
     }
+    if (this.sticky) for (const hand of this.hands) if (colliding[hand.index] && !hand.stuck) this._hold(hand);
     L.touching = colliding[0];
     R.touching = colliding[1];
 
@@ -400,6 +411,31 @@ export class Player {
     this._torsoFrom(head, this.torsoPos);
     this._placeHands(dt, input, head);
     if (rig.position.y < C.killY) this.fallen();
+  }
+
+  // ---------- Wall Cling (js/ninja.js; for everyone else none of this does anything) ----------
+  // A hand on a wall or ceiling stays exactly there, and the body hangs from it, until you pull it off
+  // quickly (or far), or push yourself away.
+  _clings(hand, local, cur, dt) {
+    if (!this.sticky) { hand.stuck = false; hand.free = 0; return false; }
+    const K = CONFIG.ninja.cling, n = hand.normal;
+    // How fast the real hand moves away from the wall, in the room you're standing in
+    const v = this._tmp.subVectors(local, hand.was).divideScalar(Math.max(dt, 1e-3)).applyQuaternion(this.rig.quaternion).dot(n);
+    hand.was.copy(local); hand.free = Math.max(0, hand.free - dt);
+    if (!hand.stuck) { hand.lift = 0; return false; }
+    hand.lift += (v - hand.lift) * 0.6;
+    if (hand.lift > K.flick || this._tmp.subVectors(cur, hand.pos).dot(n) > K.pull || this.averageVelocity.dot(n) > K.push || this.world.signedDistance(hand.pos) > CONFIG.handRadius + 0.05) {
+      hand.stuck = false; hand.free = K.again; hand.touching = false;
+      return false;
+    }
+    return true;
+  }
+
+  _hold(hand) {
+    if (hand.free > 0 || this.averageVelocity.dot(hand.normal) > CONFIG.ninja.cling.push || this.world.signedDistance(hand.pos, this._n2) > CONFIG.handRadius + 0.03) return;
+    const b = this.world.nearest;
+    if (this._n2.y > 0.6 || !(b?.breakable || b?.slip != null || b === this.world.ground)) return; // (not the floor, nor the computer's keys)
+    hand.stuck = true; hand.lift = 0; hand.normal.copy(this._n2);
   }
 
   // Where the hands are drawn. Purely for looks: movement only uses hand.pos.

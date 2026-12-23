@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.1853.57f4';
-import { MAX_PLAYERS } from './net.js?v=261223.1853.57f4';
+import { CONFIG } from './config.js?v=261223.2043.efa6';
+import { MAX_PLAYERS } from './net.js?v=261223.2043.efa6';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -14,6 +14,7 @@ const FIGHTERS = [
   ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys the ground and whatever you punch']],
   ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hands together, squeeze all, then open palms', 'TELEPORT: hand to side of head, look at a spot, then grip', 'FLY: tap A twice, steer with the left stick']],
   ['simian', 'SLINGSHOT SIMIAN', '#4fe3c1', ['SNAP PUNCH: fist + swing, your arm stretches far away', 'SLINGSHOT: point at a spot, hold A or X, let go to fly there', 'WRECKING FIST: hold a fist to your mouth, then smash for 5 s']],
+  ['ninja', 'SHADOW NINJA GORILLA', '#ff9f43', ['SPIRAL ORB: hold one grip, circle your other hand around it, hit!', 'SMOKE BOMB: squeeze both grips at once, unseen for 5 seconds', 'WALL CLING: hands stick to walls, pull one off quickly to let go']],
 ];
 const MAX_TEXT = 12;
 const TURN_MODES = ['snap', 'smooth', 'off'];
@@ -245,7 +246,7 @@ export class Computer {
         if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first (OPT 1)';
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     } else if (page === 'FIGHTER') {
-      const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys)
+      const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys; the others use the number keys)
       if (f) this.api.setFighter(f[0]);
     }
   }
@@ -324,11 +325,11 @@ export class Computer {
     } else if (page === 'FIGHTER') {
       line('PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
       FIGHTERS.forEach(([id, name, color], i) => {
-        const y = 116 + i * 37, sel = info.fighter === id;
+        const y = 114 + i * 32, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
-        g.beginPath(); g.roundRect(x, y, W - x - 30, 33, 10); g.fill();
+        g.beginPath(); g.roundRect(x, y, W - x - 30, 28, 9); g.fill();
         g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 24px system-ui, sans-serif';
-        g.fillText(`${sel ? '▶' : ' '} ${i + 1}   ${name}`, x + 18, y + 18, W - x - 66);
+        g.fillText(`${sel ? '▶' : ' '} ${i + 1}   ${name}`, x + 18, y + 15, W - x - 66);
       });
       const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
       moves.forEach((m, i) => line(m, 322 + i * 32, 24, color));

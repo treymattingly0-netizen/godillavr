@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.1853.57f4';
-import { Player } from './player.js?v=261223.1853.57f4';
-import { Avatar } from './avatar.js?v=261223.1853.57f4';
-import { packPlayer } from './remote.js?v=261223.1853.57f4';
-import { apeSound, keyClick, touchSound } from './sfx.js?v=261223.1853.57f4';
+import { CONFIG } from './config.js?v=261223.2043.efa6';
+import { Player } from './player.js?v=261223.2043.efa6';
+import { Avatar } from './avatar.js?v=261223.2043.efa6';
+import { packPlayer } from './remote.js?v=261223.2043.efa6';
+import { apeSound, keyClick, touchSound } from './sfx.js?v=261223.2043.efa6';
 
 // NPC gorillas, and the machine that makes them.
 //
@@ -178,7 +178,7 @@ export class Herd {
   // Someone (player or NPC) close to this one
   someoneNear(p, max) {
     let best = null;
-    const see = (q) => { if (q === p || q.torn || q.goreFlags & 8192 || (q.orbFlags & 8192)) return; const d = q.torsoPos.distanceTo(p.torsoPos); if (d < max) { max = d; best = q; } };
+    const see = (q) => { if (q === p || q.torn || q.vanished || q.goreFlags & 8192 || (q.orbFlags & 8192)) return; const d = q.torsoPos.distanceTo(p.torsoPos); if (d < max) { max = d; best = q; } };
     for (const w of this.remotes.locals) see(w.state);
     for (const w of this.remotes.others()) see(w.state);
     return best;

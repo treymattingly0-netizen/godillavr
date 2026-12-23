@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261223.1853.57f4';
-import { Quads } from './blood.js?v=261223.1853.57f4';
+import { sharedFx } from './orbfx.js?v=261223.2043.efa6';
+import { Quads } from './blood.js?v=261223.2043.efa6';
 
 // How One Hit Kill's punches look: flames, dust, sparks and torn air (all one draw call), the wind
 // around a fully charged fist, and shock waves. What they do is in js/hero.js.
 
 const R = Math.random;
-export const FIRE = 0, DUST = 1, SPARK = 2, AIR = 3;
+export const FIRE = 0, DUST = 1, SMOKE = 1.25, SPARK = 2, AIR = 3; // (smoke is grey dust)
 
 const PUFF_VS = `
 attribute vec4 a, b; attribute vec4 c; // place + birth, speed + size, life + kind + random + drag
@@ -51,7 +51,8 @@ void main() {
   } else if (vK < 1.5) {
     float n = texture2D(map, vQ * 0.3 + vR * 5.0).r, m = texture2D(map, vQ * 0.3 + vR * 5.0 + vec2(0.05, 0.06)).r;
     float k = smoothstep(0.1, 0.75, (1.0 - d) + (n - 0.5) * 0.9) * smoothstep(1.0, 0.8, d) * smoothstep(1.0, 0.25, vU) * smoothstep(0.0, 0.06, vU) * 0.8;
-    o = vec4(mix(vec3(0.17, 0.115, 0.07), vec3(0.5, 0.4, 0.28), clamp(0.45 + (n - m) * 4.0 + vQ.y * 0.2, 0.0, 1.0)) * k, k);
+    float grey = step(1.1, vK);
+    o = vec4(mix(mix(vec3(0.17, 0.115, 0.07), vec3(0.2, 0.21, 0.24), grey), mix(vec3(0.5, 0.4, 0.28), vec3(0.78, 0.8, 0.84), grey), clamp(0.45 + (n - m) * 4.0 + vQ.y * 0.2, 0.0, 1.0)) * k, k);
   } else if (vK < 2.5) {
     float k = smoothstep(1.0, 0.2, abs(vQ.y)) * smoothstep(1.0, 0.3, abs(vQ.x)) * (1.0 - vU);
     o = vec4(mix(vec3(1.0, 0.25, 0.03), vec3(1.0, 0.85, 0.5), k) * k * 1.5, k * 0.6);

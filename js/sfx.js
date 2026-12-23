@@ -234,6 +234,21 @@ export function kiSound(what, pos) {
   if (ctx) KI_SOUND[what](placed(pos));
 }
 
+// Shadow Ninja Gorilla (js/ninja.js). k: how strong the ball is
+const NINJA = {
+  form: (o) => { air(o, 'bandpass', 700, 3400, 0.4, 0.7, 0.15, 2); tone(o, 'triangle', 220, 660, 0.35, 0.3, 0.05); },
+  whirl: (o, k) => { air(o, 'bandpass', 900 + 900 * k, 2200 + 2600 * k, 0.2, 0.35 + 0.35 * k, 0.07, 3); },
+  full: (o) => { tone(o, 'triangle', 440, 1320, 0.5, 0.45, 0.02); tone(o, 'sine', 660, 1980, 0.45, 0.25, 0.05, 0.05); air(o, 'highpass', 2500, 7000, 0.5, 0.4, 0.1); },
+  hit: (o, k) => { tone(o, 'sine', 170, 45, 0.4 + 0.3 * k, 0.9, 0.003); air(o, 'bandpass', 3200, 500, 0.35 + 0.3 * k, 0.9, 0.004, 1.2); for (let i = 0; i < 5; i++) air(o, 'bandpass', 1500 + i * 200, 2600, 0.08, 0.3, 0.02, 4, i * 0.06); },
+  blast: (o) => { for (let i = 0; i < 8; i++) air(o, 'bandpass', 1200 + i * 260, 3800, 0.09, 0.5, 0.02, 3, i * 0.045); tone(o, 'sawtooth', 300, 40, 0.8, 0.35, 0.01, 0.1); tone(o, 'sine', 140, 26, 1.1, 1, 0.003, 0.12); air(o, 'lowpass', 6000, 150, 1.1, 1, 0.004, 1, 0.12); },
+  smoke: (o) => { tone(o, 'square', 900, 200, 0.05, 0.25, 0.001); air(o, 'lowpass', 5200, 260, 0.75, 1, 0.004); tone(o, 'sine', 150, 50, 0.22, 0.8, 0.002); air(o, 'bandpass', 1800, 600, 1.1, 0.25, 0.1, 1, 0.1); },
+  back: (o) => { air(o, 'lowpass', 3800, 300, 0.6, 0.9, 0.006); tone(o, 'sine', 90, 170, 0.18, 0.6, 0.004); },
+  cling: (o) => { air(o, 'bandpass', 1900, 700, 0.09, 0.5, 0.003, 3); tone(o, 'sine', 520, 780, 0.12, 0.15, 0.01); },
+};
+export function ninjaSound(what, pos, k = 0) {
+  if (ctx) NINJA[what](placed(pos), k);
+}
+
 // Slingshot Simian (js/simian.js): rubber stretching, twanging and bouncing
 const twang = (o, f, len, vol, delay = 0) => { for (let i = 0; i < 5; i++) tone(o, 'triangle', f * (i % 2 ? 0.84 : 1.16) * (1 - i * 0.05), f * (i % 2 ? 1.16 : 0.84) * (1 - i * 0.05), len / 5, vol * (1 - i * 0.17), 0.004, delay + i * len / 5); };
 const RUBBER = {
@@ -304,8 +319,8 @@ export class OrbHum {
     }
     if (!this.n) this._start(pos);
     const n = this.n, k = this.kind;
-    n.gain.gain.setTargetAtTime([0.2, 0.17, 0.42, 0.5][k] * v, t, 0.06);
-    n.filter.frequency.setTargetAtTime([500, 700, 260, 180][k] * (1 + 2.5 * v), t, 0.1);
+    n.gain.gain.setTargetAtTime([0.2, 0.17, 0.42, 0.5, 0.26][k] * v, t, 0.06);
+    n.filter.frequency.setTargetAtTime([500, 700, 260, 180, 800][k] * (1 + 2.5 * v), t, 0.1);
     n.tones.forEach((o, i) => o.frequency.setTargetAtTime(n.hz[i] * (0.75 + 0.35 * v), t, 0.1));
     n.out.positionX.setTargetAtTime(pos.x, t, 0.02); n.out.positionY.setTargetAtTime(pos.y, t, 0.02); n.out.positionZ.setTargetAtTime(pos.z, t, 0.02);
   }
@@ -314,14 +329,14 @@ export class OrbHum {
     const k = this.kind, out = placed(pos), gain = ctx.createGain(), filter = ctx.createBiquadFilter();
     gain.gain.value = 0; filter.type = 'lowpass'; filter.Q.value = 4;
     filter.connect(gain).connect(out);
-    const hz = [[174, 261.6, 349], [82, 123.5, 87], [41, 41.6, 82.4, 123], [36.7, 55, 55.6, 77.8]][k];
-    const tones = hz.map((f) => { const o = ctx.createOscillator(); o.type = k === 0 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.connect(filter); o.start(); return o; });
+    const hz = [[174, 261.6, 349], [82, 123.5, 87], [41, 41.6, 82.4, 123], [36.7, 55, 55.6, 77.8], [147, 220.5, 296]][k];
+    const tones = hz.map((f) => { const o = ctx.createOscillator(); o.type = k % 4 === 0 ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.connect(filter); o.start(); return o; });
     // Blue wavers slowly, red crackles fast, purple throbs.
     const lfo = ctx.createOscillator(), depth = ctx.createGain();
-    lfo.type = k === 1 ? 'square' : 'sine'; lfo.frequency.value = [5, 27, 8, 3][k]; depth.gain.value = [160, 420, 170, 110][k];
+    lfo.type = k === 1 ? 'square' : 'sine'; lfo.frequency.value = [5, 27, 8, 3, 15][k]; depth.gain.value = [160, 420, 170, 110, 380][k];
     lfo.connect(depth).connect(filter.frequency); lfo.start();
     const n = ctx.createBufferSource(), nf = ctx.createBiquadFilter(), ng = ctx.createGain();
-    n.buffer = hiss; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = [1500, 3200, 700, 2400][k]; nf.Q.value = [6, 1, 2, 9][k]; ng.gain.value = [0.5, 0.25, 0.4, 0.6][k];
+    n.buffer = hiss; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = [1500, 3200, 700, 2400, 2600][k]; nf.Q.value = [6, 1, 2, 9, 1.5][k]; ng.gain.value = [0.5, 0.25, 0.4, 0.6, 1.1][k];
     n.connect(nf).connect(ng).connect(gain); n.start();
     this.n = { out, gain, filter, tones, hz, all: [...tones, lfo, n] };
   }

@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261223.1853.57f4', // set by tools/stamp.py, shown on the computer screen
+  version: '261223.2043.efa6', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -98,6 +98,16 @@ export const CONFIG = {
     // charge: seconds of blowing; near / keep: how close to your mouth to start / go on; time: seconds you keep it; fast: how quickly it has to
     // move to count (m/s); every: seconds between hits; quake: how far hitting the ground throws people
     fist: { charge: 1.5, near: 0.24, keep: 0.34, time: 5, radius: 0.5, fast: 3, every: 0.35, quake: 3, push: 20, up: 8, cooldown: 4 },
+  },
+  // The sixth fighter, Shadow Ninja Gorilla (js/ninja.js)
+  ninja: {
+    // small / big: radius of the ball when it forms and when it's full; turns: circles of the other hand to fill it; near: how close that hand has to be;
+    // fastest: of those circles (radians a second); fast: how quickly the ball has to move to hit; drills / kills: how strong it must be for that; wait: seconds of grip
+    orb: { small: 0.045, big: 0.115, turns: 7, near: 0.5, fastest: 24, fast: 1.3, drills: 0.3, kills: 0.8, hole: 0.13, push: 22, up: 7, wait: 0.15, cooldown: 1.5 },
+    // together: both grips within this many seconds; time: how long nobody sees you; cooldown: after you're back
+    smoke: { together: 0.35, time: 5, cooldown: 5 },
+    // flick: how quickly (m/s) you pull a hand away to let go; pull: or how far (m); push: pushing yourself off this fast (m/s) lets go too; again: seconds until it can hold again
+    cling: { flick: 0.9, pull: 0.25, push: 1.2, again: 0.25 },
   },
   // Two domains that overlap (js/clash.js). fast: hand speed (m/s) that counts as full strength; hurt: strength lost per wound;
   // tie: closer than this and both shatter; trapped: seconds to hold your own domain when you're inside someone else's

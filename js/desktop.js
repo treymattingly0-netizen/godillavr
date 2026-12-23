@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.1853.57f4';
+import { CONFIG } from './config.js?v=261223.2043.efa6';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -8,6 +8,7 @@ import { CONFIG } from './config.js?v=261223.1853.57f4';
 //   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available); as King of Capuchins Z / X slash, F is the barrage; as One Hit Kill Z / X are your fists
 //   As Super Saiyan Gorilla hold F, then let go, for the Kamehameha, T teleports, H flies (W/A/S/D steer)
 //   As Slingshot Simian Z / X punch when let go, hold T for the slingshot, hold F to blow up a fist; then hold X to lift it and let go to smash
+//   As Shadow Ninja Gorilla hold Z or X for the Spiral Orb and F to circle the other hand around it; Z + X together is the Smoke Bomb
 //   B        hold to heal (js/regrow.js)
 //   G        hold for the domain expansion
 //   R        hold for five seconds to respawn
@@ -27,6 +28,9 @@ export class DesktopSim {
     this._started = false;
     this.fists = false; // close the whole hand (One Hit Kill)
     this.raise = false; // F holds the right fist to your mouth instead (Slingshot Simian)
+    this.ninja = false; // F circles the other hand around the ball (Shadow Ninja Gorilla)
+    this.orb = -1;      // the hand holding the ball
+    this.round = 0;
     this.club = -1;     // the hand that's blown up: Z / X lift it
     this.curls = [[0, 0, 0], [0, 0, 0]];
 
@@ -91,10 +95,14 @@ export class DesktopSim {
       }
       if ((i === 0 && k.has('KeyQ')) || (i === 1 && k.has('KeyE'))) y = g - 0.15;
       if (slamY !== null) y = slamY;
-      this.curls[i][1] = k.has('KeyF') || k.has(i ? 'KeyX' : 'KeyZ') ? 1 : 0;
+      this.curls[i][1] = k.has('KeyF') && !this.ninja || k.has(i ? 'KeyX' : 'KeyZ') ? 1 : 0;
       this.curls[i][0] = this.fists ? this.curls[i][1] : 0;
       this.curls[i][2] = i === 1 && k.has('KeyG') ? 1 : 0;
-      if (i === this.club) { if (k.has(i ? 'KeyX' : 'KeyZ')) { x = side * 0.25; y = 0.35; z = -0.15; } else { x = side * 0.15; y = -0.3; z = -0.5; } } else if (k.has('KeyF') && this.raise) { if (i) { x = 0.03; y = -0.09; z = -0.2; } } else if (k.has('KeyF')) { x = side * 0.09; y = -0.2; z = -0.45; }
+      if (this.orb >= 0) {
+        const s = this.orb ? 1 : -1;
+        if (i === this.orb) { x = s * 0.2; y = -0.2; z = -0.5; }
+        else if (k.has('KeyF')) { this.round += dt * 12; x = s * 0.2 + 0.2 * Math.cos(this.round); y = -0.3 + 0.2 * Math.sin(this.round); z = -0.5; }
+      } else if (i === this.club) { if (k.has(i ? 'KeyX' : 'KeyZ')) { x = side * 0.25; y = 0.35; z = -0.15; } else { x = side * 0.15; y = -0.3; z = -0.5; } } else if (k.has('KeyF') && this.raise) { if (i) { x = 0.03; y = -0.09; z = -0.2; } } else if (k.has('KeyF') && !this.ninja) { x = side * 0.09; y = -0.2; z = -0.45; }
 
       // Real hands move smoothly; ease toward the scripted pose so they never teleport.
       this._goal.set(x, y, z).applyQuaternion(yawQ).add(this.headLocal);

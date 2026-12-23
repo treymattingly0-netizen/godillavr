@@ -199,6 +199,17 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.evaluate(() => { if (__game.simian.big) __game.simian.big.left = 0; });
   await set('trigger', 0, 0); await set('squeeze', 0, 0);
 
+  // Shadow Ninja Gorilla: one grip and a hand circling around it, both grips
+  await p.evaluate(() => { const g = __game; g.computer.api.setFighter('ninja'); const h = __xr.position; __xr.controllers.right.position.set(h.x + 0.15, h.y - 0.3, h.z - 0.35); __xr.controllers.left.position.set(h.x - 0.15, h.y - 0.3, h.z - 0.35); });
+  await p.waitForTimeout(400); await set('squeeze', 0, 1);
+  const formed = await until(() => __game.ninja.orb?.i === 1);
+  await p.evaluate(async () => { const f = () => new Promise((r) => requestAnimationFrame(r)), c = __xr.controllers.left.position, o = c.clone(), t = performance.now(); let a = 0; while (__game.ninja.orb && __game.ninja.orb.power < 1 && performance.now() - t < 40000) { a += 0.45; c.set(o.x + 0.3 + 0.18 * Math.cos(a), o.y - 0.1 + 0.18 * Math.sin(a), o.z); await f(); } window.fed = __game.ninja.orb?.power; c.copy(o); });
+  check('one grip forms a ball, and circling the other controller around it fills it', formed && await p.evaluate(() => window.fed === 1), String(await p.evaluate(() => window.fed)));
+  await set('squeeze', 0, 0); await until(() => !__game.ninja.orb && __game.player.hands[1].curl[1] < 0.3);
+  await p.evaluate(() => { for (const c of Object.values(__xr.controllers)) c.updateButtonValue('squeeze', 1); });
+  check('both grips at once make you vanish', await until(() => __game.player.vanished && !__game.ninja.orb && !__game.avatar.root.visible));
+  await p.evaluate(() => { for (const c of Object.values(__xr.controllers)) c.updateButtonValue('squeeze', 0); });
+
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)
   await p.waitForFunction(() => document.querySelector('#vr').textContent === 'Enter VR', null, { timeout: 10000 }).catch(() => {});
   await p.waitForTimeout(500);
