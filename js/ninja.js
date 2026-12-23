@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2043.efa6';
-import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261223.2043.efa6';
-import { AIR, SMOKE, Shock } from './fistfx.js?v=261223.2043.efa6';
-import { CHEST, holeAt, touched } from './bite.js?v=261223.2043.efa6';
-import { OrbHum, ninjaSound } from './sfx.js?v=261223.2043.efa6';
+import { CONFIG } from './config.js?v=261223.2129.7c9f';
+import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261223.2129.7c9f';
+import { AIR, SMOKE, Shock } from './fistfx.js?v=261223.2129.7c9f';
+import { CHEST, holeAt, touched } from './bite.js?v=261223.2129.7c9f';
+import { OrbHum, ninjaSound } from './sfx.js?v=261223.2129.7c9f';
 
 // Shadow Ninja Gorilla, the sixth fighter.
 //   Spiral Orb: hold one grip and a ball of spinning energy forms on that palm (one at a time). Circle
@@ -19,8 +19,9 @@ const G = CONFIG.ninja, R = Math.random, V = () => new THREE.Vector3(), UP = new
 export const packNinja = (orb, gone) => (orb ? 1 + orb.i : 0) | (gone ? 4 : 0) | (orb ? Math.round(orb.power * LEVELS) << 3 : 0);
 export const readNinja = (n) => ({ hand: (n & 3) - 1, gone: !!(n & 4), power: Math.min(1, (n >> 3) / LEVELS) });
 const sizeOf = (power) => G.orb.small + (G.orb.big - G.orb.small) * power;
-// On the palm of hand h
-const palm = (h, r, out) => out.set(0, -0.055 - r, -0.035).applyQuaternion(h.quat ?? NOTURN).add(h.view || h.pos);
+// Resting in the palm of hand i: a left palm faces +X, a right one -X (see handMeshes in js/avatar.js), and its skin is SKIN from the middle of the hand
+const SKIN = 0.046;
+const palm = (h, i, r, out) => out.set((i ? -1 : 1) * (SKIN + r * 0.95), 0, -0.015 - r * 0.15).applyQuaternion(h.quat ?? NOTURN).add(h.view || h.pos);
 const NOTURN = new THREE.Quaternion();
 
 // ---------- How the ball looks ----------
@@ -165,7 +166,7 @@ export class Ninja {
   _feed(dt) {
     const o = this.orb, p = this.player, other = p.hands[1 - o.i];
     o.age += dt;
-    const to = this._d.copy(other.view).sub(palm(p.hands[o.i], sizeOf(o.power), this._p)), far = to.length();
+    const to = this._d.copy(other.view).sub(palm(p.hands[o.i], o.i, sizeOf(o.power), this._p)), far = to.length();
     const axis = this._q.set(0, 0, 0);
     if (other.tracked && far > 0.05 && far < G.orb.near) {
       to.divideScalar(far);
@@ -184,7 +185,7 @@ export class Ninja {
 
   // Does your ball run into someone, or into a block?
   _strike(dt) {
-    const o = this.orb, p = this.player, r = sizeOf(o.power), at = palm(p.hands[o.i], r, V());
+    const o = this.orb, p = this.player, r = sizeOf(o.power), at = palm(p.hands[o.i], o.i, r, V());
     if (!o.last) { o.last = at.clone(); return; }
     o.v.lerp(this._d.subVectors(at, o.last).divideScalar(Math.max(dt, 1e-3)), 0.6);
     const from = o.last.clone(), speed = o.v.length(), n = Math.min(12, Math.ceil(from.distanceTo(at) / 0.08) || 1);
@@ -279,7 +280,7 @@ export class Ninja {
       v.size = orb ? Math.min(1, v.size + dt / 0.35) : v.size - dt / 0.12;
       if (v.size <= 0) { this._drop(who, v); continue; }
       const r = sizeOf(v.power), h = s.hands[v.i];
-      if (orb) palm(h, r, v.at);
+      if (orb) palm(h, v.i, r, v.at);
       v.view.show(v.at, r * v.size * (2 - v.size), v.power, h.quat);
       v.hum.level(v.size * (0.35 + 0.65 * v.power), v.at);
     }

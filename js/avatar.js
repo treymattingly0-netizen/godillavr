@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261223.2043.efa6';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.2043.efa6';
-import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261223.2043.efa6';
-import { SURFACES } from './world.js?v=261223.2043.efa6';
-import { CONFIG } from './config.js?v=261223.2043.efa6';
+import { fleshMat, longBone } from './flesh.js?v=261223.2129.7c9f';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.2129.7c9f';
+import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261223.2129.7c9f';
+import { SURFACES } from './world.js?v=261223.2129.7c9f';
+import { CONFIG } from './config.js?v=261223.2129.7c9f';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -607,9 +607,9 @@ export class Avatar {
       const k = 1 - Math.exp(-25 * dt);
       // With an orb on its tip (see ORB_* in purple.js) the index finger keeps pointing.
       const pointing = (player.orbFlags || 0) & (i ? 32 | 64 | 128 : 16);
-      const cup = (player.ninja & 3) === i + 1; // the hand lies open around a Spiral Orb (js/ninja.js)
+      const cup = (player.ninja & 3) === i + 1; // the hand lies open around a Spiral Orb, more so as it grows (js/ninja.js)
       for (let f = 0; f < 3; f++) {
-        const want = (hand.curl?.[f] ?? 0) * (cup ? 0.35 : f === 0 && pointing ? 0.25 : 1);
+        const want = (hand.curl?.[f] ?? 0) * (cup ? 0.38 - 0.3 * Math.min(1, (player.ninja >> 3) / 60) : f === 0 && pointing ? 0.25 : 1);
         cur[f] += (want - cur[f]) * k;
         const [base, tip, maxA, maxB, yaw] = joints[f];
         base.rotation.x = -cur[f] * maxA;

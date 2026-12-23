@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2043.efa6';
+import { CONFIG } from './config.js?v=261223.2129.7c9f';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 

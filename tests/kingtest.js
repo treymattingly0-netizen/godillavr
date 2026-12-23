@@ -45,7 +45,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     for (let i = 0; i < 10; i++) step(0);
     for (let t = 0; t < 1; t += dt / o.t) step(t);
     for (let i = 0; i < 40; i++) step(1);
-    k._castSlash = cast; g.player.hands = real; k.cooldown = keep; k._swing.forEach((s) => { s.known = false; });
+    k._castSlash = cast; g.player.hands = real; k.cooldown = keep; k._swing.forEach((s) => { s.known = false; }); k._held = [false, false]; // (or letting go of the pretend grip makes a real slash)
     return casts;
   }, o);
   const across = { a: [0.5, 1.2, -0.4], b: [-0.3, 1.2, -0.4], t: 0.2 }, down = { a: [0.2, 1.6, -0.4], b: [0.2, 0.9, -0.4], t: 0.18 };

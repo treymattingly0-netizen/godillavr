@@ -36,7 +36,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await key(B, 'KeyX', true);
   check('holding one grip forms a ball on that hand', await until(B, () => window.__game.ninja.orb?.i === 1));
   check('others see it', await until(A, () => { const v = window.__game.ninja.views.get(window.ben()); return v?.i === 1 && v.size > 0.9; }));
-  await B.waitForTimeout(600); await key(B, 'KeyZ', true); await B.waitForTimeout(900);
+  // Which way the palm faces comes from the hand that is drawn, not from js/ninja.js
+  const palm = (p, me) => p.evaluate((me) => { const g = window.__game, who = me ? g.remotes.locals[0] : window.ben(), v = g.ninja.views.get(who), hand = who.avatar.handMeshes[v.i].getObjectByProperty('isSkinnedMesh', true); hand.updateWorldMatrix(true, false); const at = hand.worldToLocal(v.at.clone()), r = v.view.group.scale.x; return [Math.abs(at.x) < 0.02 && Math.abs(at.z) < 0.05 && at.y < 0, -at.y - r - 0.046]; }, me);
+  await B.waitForTimeout(600);
+  const inPalm = [await palm(B, true), await palm(A, false)];
+  await key(B, 'KeyX', false); await until(B, () => !window.__game.ninja.views.size); await key(B, 'KeyZ', true); await until(B, () => window.__game.ninja.orb?.i === 0 && window.__game.ninja.views.size && [...window.__game.ninja.views.values()][0].size === 1);
+  inPalm.push(await palm(B, true)); await key(B, 'KeyZ', false); await until(B, () => !window.__game.ninja.views.size); await key(B, 'KeyX', true); await until(B, () => window.__game.ninja.orb?.i === 1 && window.__game.ninja.orb.age > 0.6);
+  check('it rests in the palm, of either hand, for everyone', inPalm.every(([ok, gap]) => ok && Math.abs(gap) < 0.015), JSON.stringify(inPalm));
+  await key(B, 'KeyZ', true); await B.waitForTimeout(900);
   check('only one at a time: the other grip adds nothing', await B.evaluate(() => { const n = window.__game.ninja; return n.orb?.i === 1 && n.views.size === 1 && n.left === 0; }));
   await key(B, 'KeyZ', false);
   // The other hand shaken up and down, then in circles, in the same time
