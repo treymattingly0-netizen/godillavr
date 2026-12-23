@@ -39,7 +39,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     const g = window.__game, k = g.king, V = g.player.headPos.constructor, Q = g.player.headQuat.constructor, casts = [], cast = k._castSlash;
     k._castSlash = (i, tilt) => { k.cooldown[i] = 0.3; casts.push([i, +tilt.toFixed(2)]); };
     const real = g.player.hands, keep = k.cooldown; k.cooldown = [0, 0, 0];
-    g.player.hands = [0, 1].map((i) => ({ tracked: true, touching: !!o.touching, curl: [0, o.grip === false ? 0 : i === 1 || o.both ? 1 : 0, 0], pos: new V(i, 0, 0), quat: new Q() }));
+    g.player.hands = [0, 1].map((i) => ({ tracked: true, touching: !!o.touching, curl: [0, o.grip === false ? 0 : i === 1 || o.both ? 1 : 0, 0], pos: new V(i, 0, 0) }));
     const input = { headQuat: new Q(), hands: [new V(-0.3, 1, -0.3), new V()] }, a = new V(...o.a), e = new V(...o.b), dt = 1 / 72;
     const step = (t) => { input.hands[1].lerpVectors(a, e, t); k.cooldown = k.cooldown.map((c) => Math.max(0, c - dt)); k._gestures(dt, input, false); };
     for (let i = 0; i < 10; i++) step(0);

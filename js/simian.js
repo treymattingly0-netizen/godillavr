@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0536.cd4a';
-import { rubberSound } from './sfx.js?v=261223.0536.cd4a';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0536.cd4a';
-import { PunchSwing } from './swing.js?v=261223.0536.cd4a';
+import { CONFIG } from './config.js?v=261223.0701.39a9';
+import { rubberSound } from './sfx.js?v=261223.0701.39a9';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0701.39a9';
+import { PunchSwing } from './swing.js?v=261223.0701.39a9';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back

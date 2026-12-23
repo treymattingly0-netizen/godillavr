@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0536.cd4a';
-import { orbSound, OrbHum } from './sfx.js?v=261223.0536.cd4a';
-import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261223.0536.cd4a';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0536.cd4a';
+import { CONFIG } from './config.js?v=261223.0701.39a9';
+import { orbSound, OrbHum } from './sfx.js?v=261223.0701.39a9';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261223.0701.39a9';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0701.39a9';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
-//   Red (right hand)    explodes on the first thing it meets and blasts everyone away
+//   Red (right hand)    explodes on the first thing it meets and wounds everyone near it
 //   Hollow Purple       both merged: goes through everything and tears apart whoever it touches
 //
 // Hold a grip to charge an orb at the tip of that hand's index finger, then press that hand's trigger to fire. With both
@@ -258,12 +258,13 @@ export class HollowPurple {
       const away = this._w.subVectors(who.state.torsoPos, at), d = away.length(), on = s.met?.who === who ? s.met.on : null;
       if (d > S.reach && !on) continue;
       if (Math.hypot(away.x, away.z) < 0.3) away.copy(s.dir); // right on top of it: the way it was flying
-      const k = 1 - 0.6 * Math.min(1, d / S.reach);
       // It takes away exactly what it touches: a round hole there, or the arm from there on. Nobody survives one through
       // the head, or one through the chest when they were already badly hurt.
       if (on?.part !== undefined) this.api.hurt(who, { heavy: true, torn: on.part === SKULL || who.state.gore?.wounds === 3, bite: holeAt(who.avatar, on.part, at, s.dir, S.hole), dir: away, by: s });
       else this.api.hurt(who, { arm: on, limb: 0, dir: away, by: s });
-      this._throw(who, away, S.push * k, S.up * k);
+      // No knockback: they only go limp for a moment, so their hands let go.
+      who.state.knock(who.state.velocity.clone());
+      if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 300);
     }
   }
 

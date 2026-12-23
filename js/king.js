@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0536.cd4a';
-import { slashSound } from './sfx.js?v=261223.0536.cd4a';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261223.0536.cd4a';
+import { CONFIG } from './config.js?v=261223.0701.39a9';
+import { slashSound } from './sfx.js?v=261223.0701.39a9';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261223.0701.39a9';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -88,10 +88,7 @@ export class King {
       if (Math.abs(way.dot(look)) > 0.75) continue;
       // Hands coming together are about to start a barrage.
       if (both && input.hands[1 - i] && this._p.subVectors(input.hands[1 - i], local).normalize().dot(way) > 0.75) continue;
-      // The edge lies along the swing, seen from where the slash flies
-      const dir = p.pointing(i, V()), swing = way.applyQuaternion(p.rig.quaternion), right = V().crossVectors(dir, UP);
-      if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
-      const x = swing.dot(right.normalize()), y = swing.dot(right.cross(dir));
+      const right = this._p.set(1, 0, 0).applyQuaternion(input.headQuat), x = way.dot(right), y = way.dot(right.cross(look));
       s.ready = false;
       this._castSlash(i, Math.atan2(y, x));
     }
@@ -101,7 +98,8 @@ export class King {
 
   // tilt: angle of the edge as the player sees it, 0 = flat, up to +-pi/2 = upright
   _castSlash(i, tilt) {
-    const dir = this.player.pointing(i, V()), origin = this.player.hands[i].view.clone().addScaledVector(dir, 0.25);
+    const dir = this._look.clone(), origin = this.player.headPos.clone().addScaledVector(dir, 0.55);
+    origin.y -= 0.12;
     this.cooldown[i] = K.slash.cooldown;
     this.cooldown[1 - i] = Math.max(this.cooldown[1 - i], 0.14); // both hands at once: one just after the other, or the host drops the second
     this.api.pulse(i, 1, 90);

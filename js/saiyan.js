@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0536.cd4a';
-import { kiSound } from './sfx.js?v=261223.0536.cd4a';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0536.cd4a';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0536.cd4a';
+import { CONFIG } from './config.js?v=261223.0701.39a9';
+import { kiSound } from './sfx.js?v=261223.0701.39a9';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0701.39a9';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0701.39a9';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  hold A and X with your hands close together: a ball of energy grows between them, then

@@ -25,7 +25,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   for (const p of [A, B, C]) await p.evaluate(() => { window.__game.gore.luck = 0; }); // (no arms lost by chance: they'd stop working)
   const place = (p, x, z) => p.evaluate(([x, z]) => { const g = window.__game; g.rig.position.x = x; g.rig.position.z = z; g.desktop.yaw = 0; g.desktop.pitch = 0; }, [x, z]);
   const press = (p, on) => p.evaluate((on) => window.__game.desktop.keys[on ? 'add' : 'delete']('KeyF'), on);
-  const spy = (p) => p.evaluate(() => { const g = window.__game; window.__knocks = 0; window.__top = -9; const k = g.player.knock.bind(g.player); g.player.knock = (v) => { window.__knocks++; k(v); }; const r = g.purple.receive.bind(g.purple); window.__seen = 0; g.purple.receive = (...a) => { window.__seen++; r(...a); }; setInterval(() => { window.__top = Math.max(window.__top, g.player.torsoPos.y); }, 10); });
+  const spy = (p) => p.evaluate(() => { const g = window.__game; window.__knocks = 0; window.__top = -9; const k = g.player.knock.bind(g.player); g.player.knock = (v) => { window.__knocks++; k(v); window.__limp = g.player.knockT > 0.3 && v.length() < 0.5; }; const r = g.purple.receive.bind(g.purple); window.__seen = 0; g.purple.receive = (...a) => { window.__seen++; r(...a); }; setInterval(() => { window.__top = Math.max(window.__top, g.player.torsoPos.y); }, 10); });
   for (const p of [A, B, C]) await spy(p);
   // Ben fires at Ann (the host); Cal stands off to the side.
   await place(A, 20, 14); await place(B, 20, 20); await place(C, 30, 14);
@@ -82,10 +82,10 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await aim(null);
   await shoot(B, 'KeyX', 1);
   check('Red stays as small in flight as on the finger', await B.waitForFunction(() => { const s = window.__game.purple.shots.find((s) => s.kind === 1); return s && s.orb.group.visible && s.orb.group.scale.x < 0.08; }, null, { timeout: 15000, polling: 5 }).then(() => true, () => false));
-  check('Red explodes on a player and blasts everyone near', await until(A, () => window.__knocks === 1) && await until(C, () => window.__knocks === 1));
-  for (let i = 0; i < 20; i++) { await A.waitForTimeout(500); const [a, c] = [await pos(A), await pos(C)]; if (a1[1] - a[1] > 2 && c[0] - c1[0] > 1.5) break; } // (slow computers take longer)
-  const a2 = await pos(A), c2 = await pos(C);
-  check('away from the explosion', a1[1] - a2[1] > 2 && c2[0] - c1[0] > 1.5, `Ann back ${(a1[1] - a2[1]).toFixed(1)} m, Cal sideways ${(c2[0] - c1[0]).toFixed(1)} m`);
+  check('Red explodes on a player and reaches everyone near', await until(A, () => window.__knocks === 1) && await until(C, () => window.__knocks === 1));
+  await A.waitForTimeout(1500);
+  const a2 = await pos(A), c2 = await pos(C), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  check('without knockback: they only go limp for a moment', far(a1, a2) < 0.4 && far(c1, c2) < 0.4 && (await A.evaluate(() => window.__limp)) && (await C.evaluate(() => window.__limp)), `Ann ${far(a1, a2).toFixed(2)} m, Cal ${far(c1, c2).toFixed(2)} m`);
   const hurt = (p, name) => p.evaluate((name) => { const g = window.__game, a = name ? [...g.remotes.players.values()].find((r) => r.avatar._name === name).avatar : g.avatar; return [a._hurt, a.holes.length, a.holes[0]?.r, a.holes[0]?.o.toArray().map((v) => v.toFixed(2)).join('/'), a.gone.join('/'), a._walls[0]?.visible, a._open.filter((o) => o.bite).every((o) => o.mesh.material === o.bite)]; }, name);
   const mine = await hurt(A), seen = await hurt(C, 'Ann');
   check('a direct hit by Red leaves a round hole where it hit, but they live, for everyone', /^3,1,0.09,-?0.0\d\/-?0.\d\d\/-?0.\d\d,0\/0,true,true$/.test(mine.join()) && seen.join() === mine.join() && await A.evaluate(() => !window.__game.player.torn), `${mine} / ${seen}`);
@@ -105,7 +105,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     const swap = (o, f, as, run) => { const real = o[f]; o[f] = as; run(); o[f] = real; };
     const send = g.net.sendShot; g.net.sendShot = () => {}; // (the others mustn't see these)
     for (const k of [0, 1, 2]) swap(g.purple, '_launch', (kind, o, d) => x(d), () => g.purple._fire(k));
-    swap(g.king, '_slash', (o, d) => x(d), () => g.king._castSlash(0, 0));
+    const look = new V(0, 0, -1).applyQuaternion(p.headQuat);
+    swap(g.king, '_slash', (o, d) => out.push(d.dot(look) > 0.99), () => g.king._castSlash(0, 0)); // (except the King's slash: where you look)
     x(g.saiyan._aim(p, new V())); x(p.pointing(0, new V()));
     p.hands.forEach((h, i) => h.quat.copy(was[i])); g.net.sendShot = send; return out; });
   check('everything flies where the hand points', ways.length === 6 && ways.every(Boolean), String(ways));
