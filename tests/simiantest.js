@@ -1,4 +1,4 @@
-// Slingshot Simian: the arm that stretches, the slingshot and the bouncing ball; what each does to
+// Slingshot Simian: the arm that stretches, the slingshot and the blown-up fist; what each does to
 // others, and that everyone sees the same.
 const { chromium } = require('playwright');
 let pass = 0, fail = 0;
@@ -31,7 +31,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   for (const p of [A, B]) await p.evaluate(() => { window.__game.gore.luck = 0; });
   await B.evaluate(() => { const g = window.__game; g.computer.api.setFighter('simian'); g.desktop.keys.add('KeyF'); g.desktop.keys.add('KeyT'); });
   await B.waitForTimeout(700);
-  check('with powers off nothing happens', await B.evaluate(() => { const k = window.__game.simian; return !k.arms.length && !k.held.size && !k.grow[1]; }));
+  check('with powers off nothing happens', await B.evaluate(() => { const k = window.__game.simian; return !k.arms.length && !k.mitts.size && !k.grow[1]; }));
   await key(B, 'KeyF', false); await key(B, 'KeyT', false); await B.evaluate(() => window.__game.computer.api.setPowers(true));
 
   // Snap Punch
@@ -55,21 +55,36 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('letting go flings you there', await until(B, () => window.near < 1.6), JSON.stringify(tip));
   check('and the arm is yours again', await until(B, () => !window.__game.simian.arms.length) && await until(A, () => !window.__game.simian.arms.length));
 
-  // Bouncer
+  // Wrecking Fist
+  const state = (p) => p.evaluate(() => (window.__game.player.orbFlags >> 28) & 7);
   await until(A, () => !window.__game.player.gore?.wounds, null, 60000);
-  await place(A, 18, 11); await place(B, 18, 17, -0.1); await B.waitForTimeout(600);
+  await place(A, 30, 5); await place(B, 18, 17, -0.1); await B.waitForTimeout(600);
+  await key(B, 'KeyF', true); await until(B, () => window.__game.simian.grow[1] > 0.4); await key(B, 'KeyF', false);
+  check('stopping early makes it go flat', await until(B, () => !window.__game.simian.grow[1] && !window.__game.simian.mitts.size) && !(await B.evaluate(() => !!window.__game.simian.big)));
   await key(B, 'KeyF', true);
-  check('others see the ball grow', await until(A, () => window.__game.simian.held.size === 1));
-  await until(B, () => window.__game.simian.grow[1] >= 1.5);
-  for (const p of [A, B]) await p.evaluate(() => { const s = window.__game.simian, b = s._burst.bind(s); window.pop = null; s._burst = (x) => { window.pop = [...x.p.toArray(), x.bounces]; b(x); }; });
-  await key(B, 'KeyF', false);
-  check('it is thrown, for everyone', await until(B, () => window.__game.simian.balls.length === 1) && await until(A, () => window.__game.simian.balls.length === 1 || window.pop));
-  await B.screenshot({ path: __dirname + '/out/bouncer.png' });
-  check('it wounds and throws whoever it meets', await until(A, () => window.__game.player.gore?.wounds > 0));
-  check('it bounces, then bursts', await until(B, () => window.pop) && await until(A, () => window.pop) && await B.evaluate(() => window.pop[3] > 3));
-  const pops = [await A.evaluate(() => window.pop), await B.evaluate(() => window.pop)];
-  check('in about the same place for everyone', Math.hypot(pops[0][0] - pops[1][0], pops[0][2] - pops[1][2]) < 1.5, JSON.stringify(pops.map((q) => q.map((v) => +v.toFixed(2)))));
-  check('and leaves holes in the ground', await B.evaluate(() => window.__game.world.pits.length > 2) && await A.evaluate(() => window.__game.world.pits.length > 2));
+  check('others see the fist blow up', await until(A, () => [...window.__game.simian.mitts.values()].some((m) => m.size > 0.3)));
+  await until(B, () => window.__game.simian.big); await key(B, 'KeyF', false);
+  await B.evaluate(() => { window.t0 = window.__game.simian.big.left; });
+  check('it stays with the hand open, for five seconds', await B.waitForTimeout(500).then(() => state(B)) === 6 && await B.evaluate(() => window.t0 > 4.5 && window.t0 <= 5));
+  // (this computer is slow, so give the rest of the test time)
+  const smash = async () => { await B.evaluate(() => { window.__game.simian.big.left = 60; }); await key(B, 'KeyX', true); await B.waitForTimeout(1200); await key(B, 'KeyX', false); };
+  await smash();
+  check('smashing the ground makes a crater, for everyone', await until(B, () => window.__game.world.pits.length > 0) && await until(A, () => window.__game.world.pits.length > 0));
+  await B.screenshot({ path: __dirname + '/out/fist.png' });
+  await place(B, 12, 17, -0.1); await place(A, 12.2, 15.8); await A.waitForTimeout(700);
+  await smash();
+  check('from above it crushes whoever is under it', await until(A, () => window.__game.player.torn));
+  await until(A, () => !window.__game.player.torn);
+  await place(B, 24, 17); await place(A, 24, 15.6); await A.waitForTimeout(500);
+  await B.evaluate(() => { const g = window.__game, m = g.player.headPos; g.simian._slam('me', m.clone().set(24.1, 0.9, 15.7), m.clone().set(0, 0, -1)); g.simian.api.send(15, [24.1, 0.9, 15.7], [0, 0, -1], 1); });
+  check('sideways it sends them flying, hurt but alive', await until(A, () => window.__game.player.torsoPos.z < 11 && window.__game.player.gore?.wounds >= 2 && !window.__game.player.torn));
+  await B.evaluate(() => { window.__game.simian.big.left = 0.2; });
+  check('then it goes flat, and needs a rest', await until(B, () => !window.__game.simian.big && !window.__game.simian.mitts.size && window.__game.simian.cooldown.fist > 0) && await until(A, () => !window.__game.simian.mitts.size));
+  await until(A, () => !window.__game.player.gore?.wounds, null, 60000);
+  await place(A, 24, 15.6); await A.waitForTimeout(500);
+  await B.evaluate(() => window.__game.simian.api.send(15, [24.1, 0.9, 15.7], [0, 0, -1], 1)); await A.waitForTimeout(1200);
+  // (Ann is the host: she only believes it from a blown-up fist)
+  check('without the big fist it does nothing', await A.evaluate(() => !window.__game.player.gore?.wounds));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`);
   await b.close();

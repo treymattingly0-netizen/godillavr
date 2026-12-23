@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0032.85d2';
+import { CONFIG } from './config.js?v=261223.0156.0ea1';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -7,7 +7,7 @@ import { CONFIG } from './config.js?v=261223.0032.85d2';
 //   Space    slam both hands down to jump
 //   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available); as King of Capuchins Z / X slash, F is the barrage; as One Hit Kill Z / X are your fists
 //   As Super Saiyan Gorilla Z / X punch when let go, F is the Kamehameha, T teleports, H flies (W/A/S/D steer)
-//   As Slingshot Simian Z / X punch when let go, hold T for the slingshot, hold F for the Bouncer
+//   As Slingshot Simian Z / X punch when let go, hold T for the slingshot, hold F to blow up a fist; then hold X to lift it and let go to smash
 //   G        hold for the domain expansion
 //   R        hold for five seconds to respawn
 //   Q / E    press left / right hand into the ground and hold
@@ -25,7 +25,8 @@ export class DesktopSim {
     this._goal = new THREE.Vector3();
     this._started = false;
     this.fists = false; // close the whole hand (One Hit Kill)
-    this.raise = false; // F holds the right fist up instead (Slingshot Simian)
+    this.raise = false; // F holds the right fist to your mouth instead (Slingshot Simian)
+    this.club = -1;     // the hand that's blown up: Z / X lift it
     this.curls = [[0, 0, 0], [0, 0, 0]];
 
     addEventListener('keydown', (e) => {
@@ -92,7 +93,7 @@ export class DesktopSim {
       this.curls[i][1] = k.has('KeyF') || k.has(i ? 'KeyX' : 'KeyZ') ? 1 : 0;
       this.curls[i][0] = this.fists ? this.curls[i][1] : 0;
       this.curls[i][2] = i === 1 && k.has('KeyG') ? 1 : 0;
-      if (k.has('KeyF') && this.raise) { if (i) { x = 0.32; y = 0.2; z = -0.3; } } else if (k.has('KeyF')) { x = side * 0.09; y = -0.2; z = -0.45; }
+      if (i === this.club) { if (k.has(i ? 'KeyX' : 'KeyZ')) { x = side * 0.25; y = 0.35; z = -0.15; } else { x = side * 0.15; y = -0.3; z = -0.5; } } else if (k.has('KeyF') && this.raise) { if (i) { x = 0.03; y = -0.09; z = -0.2; } } else if (k.has('KeyF')) { x = side * 0.09; y = -0.2; z = -0.45; }
 
       // Real hands move smoothly; ease toward the scripted pose so they never teleport.
       this._goal.set(x, y, z).applyQuaternion(yawQ).add(this.headLocal);

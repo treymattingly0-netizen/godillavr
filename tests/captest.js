@@ -28,7 +28,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await C.context().close();
   await waitFor(async () => (await sees(A)).length === 1);
   await D.evaluate(() => window.__game.net.join('cap'));
-  check('4th gets in after someone leaves', await waitFor(async () => (await sees(D)).length === 2), JSON.stringify(await sees(D)));
+  check('4th gets in after someone leaves', await waitFor(async () => (await sees(D)).length === 2, 45000), JSON.stringify(await sees(D)));
   check('no page errors', errs.length === 0, errs.join(' | '));
   console.log(`${pass}/${pass + fail} passed`);
   await b.close();

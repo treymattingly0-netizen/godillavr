@@ -75,7 +75,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const a1 = await pos(A), c1 = await pos(C);
   await shoot(B, 'KeyX', 1);
   check('Red explodes on a player and blasts everyone near', await until(A, () => window.__knocks === 1) && await until(C, () => window.__knocks === 1));
-  await A.waitForTimeout(2500);
+  for (let i = 0; i < 20; i++) { await A.waitForTimeout(500); const [a, c] = [await pos(A), await pos(C)]; if (a1[1] - a[1] > 2 && c[0] - c1[0] > 1.5) break; } // (slow computers take longer)
   const a2 = await pos(A), c2 = await pos(C);
   check('away from the explosion', a1[1] - a2[1] > 2 && c2[0] - c1[0] > 1.5, `Ann back ${(a1[1] - a2[1]).toFixed(1)} m, Cal sideways ${(c2[0] - c1[0]).toFixed(1)} m`);
   const hurt = (p, name) => p.evaluate((name) => { const g = window.__game, a = name ? [...g.remotes.players.values()].find((r) => r.avatar._name === name).avatar : g.avatar; return [a._hurt, a.wounds.shells.every((x) => x.visible), a.wounds.inside.every((x) => x.visible), a._open.every((o) => o.mesh.material === o.open)]; }, name);

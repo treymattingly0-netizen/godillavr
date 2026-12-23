@@ -160,7 +160,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.evaluate(async () => { const c = __xr.controllers.right, w = (ms) => new Promise((r) => setTimeout(r, ms)), seen = async (v) => { const t = performance.now(); while (!!__game.xrInput._held[1][4] !== v && performance.now() - t < 3000) await w(4); }; for (let i = 0; i < 2; i++) { c.updateButtonValue('a-button', 1); await seen(true); c.updateButtonValue('a-button', 0); await seen(false); } });
   check('A twice makes you fly, once does not', !single && await until(() => __game.saiyan.flying && !__game.player.grounded && __game.player.torsoPos.y > 0.5));
 
-  // Slingshot Simian: X grabs and flings, a fist over the head grows the ball
+  // Slingshot Simian: X grabs and flings, a fist at the mouth blows up
   await p.evaluate(() => { const g = __game; g.saiyan.toggleFlight(); g.computer.api.setFighter('simian'); g.rig.position.set(15, 0, 15); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); __xr.quaternion.set(-0.04, 0, 0, 0.9992); });
   await p.waitForTimeout(500);
   const from = await p.evaluate(() => __game.player.torsoPos.toArray());
@@ -169,13 +169,15 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const grabbed = await until(() => __game.simian.arms[0]?.i === 0 && __game.simian.arms[0].held > 0.8);
   await x(0);
   check('X sends the left hand out, and letting go flings you after it', grabbed && await p.waitForFunction((o) => Math.hypot(__game.player.torsoPos.x - o[0], __game.player.torsoPos.z - o[2]) > 3, from, { timeout: 20000 }).then(() => true, () => false));
-  await p.evaluate(() => { __xr.quaternion.set(0, 0, 0, 1); const h = __xr.position; __xr.controllers.right.position.set(h.x + 0.15, h.y + 0.3, h.z - 0.1); });
+  await p.evaluate(() => { __xr.quaternion.set(0, 0, 0, 1); const h = __xr.position; __xr.controllers.right.position.set(h.x, h.y - 0.05, h.z - 0.15); });
   await until(() => !__game.simian.arms.length);
   await set('trigger', 0, 1); await set('squeeze', 0, 1);
-  const grown = await until(() => __game.simian.grow[1] >= 1.5);
-  // (thrown from inside the page: this computer is too slow to move a hand smoothly from here)
-  await p.evaluate(async () => { const c = __xr.controllers.right.position, h = __xr.position; for (let i = 1; i <= 6; i++) { await new Promise((r) => requestAnimationFrame(r)); c.set(h.x + 0.15, h.y + 0.3 - i * 0.08, h.z - 0.1 - i * 0.14); } });
-  check('a fist over your head grows a ball, and swinging it throws', grown && await until(() => __game.simian.balls.length === 1 || __game.simian.cooldown.ball > 0));
+  const grown = await until(() => __game.simian.big?.i === 1);
+  await set('trigger', 0, 0); await set('squeeze', 0, 0);
+  // (swung from inside the page: this computer is too slow to move a hand smoothly from here)
+  await p.evaluate(async () => { const g = __game.simian, c = __xr.controllers.right.position, h = __xr.position, s = g._slam.bind(g), f = () => new Promise((r) => requestAnimationFrame(r)); window.slams = 0; g._slam = (...a) => { window.slams++; s(...a); }; if (g.big) g.big.left = 60; c.set(h.x + 0.2, h.y + 0.3, h.z - 0.15); for (let i = 0; i < 12; i++) await f(); for (let i = 1; i <= 8; i++) { await f(); c.set(h.x + 0.2, h.y + 0.3 - i * 0.12, h.z - 0.15 - i * 0.04); } });
+  check('a fist at your mouth blows up, stays with your hand open, and smashes the ground', grown && await until(() => __game.simian.big && window.slams > 0));
+  await p.evaluate(() => { if (__game.simian.big) __game.simian.big.left = 0; });
   await set('trigger', 0, 0); await set('squeeze', 0, 0);
 
   await p.evaluate(() => document.querySelector('#vr').click()); // (the emulator's canvas covers it)

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261223.0032.85d2';
-import { MAX_PLAYERS, validPose } from './net.js?v=261223.0032.85d2';
+import { Avatar } from './avatar.js?v=261223.0156.0ea1';
+import { MAX_PLAYERS, validPose } from './net.js?v=261223.0156.0ea1';
 
 // Packing the local player into a small array for the network, and showing other players.
 //

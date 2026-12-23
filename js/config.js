@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261223.0032.85d2', // set by tools/stamp.py, shown on the computer screen
+  version: '261223.0156.0ea1', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -95,8 +95,9 @@ export const CONFIG = {
     snap: { reach: 12, speed: 48, back: 0.22, wide: 0.35, push: 13, up: 5, cooldown: 0.35 },
     // full: seconds of pulling for the whole way; fling: how fast you go
     sling: { reach: 26, speed: 60, back: 0.3, full: 0.8, fling: 19, cooldown: 0.6 },
-    // spring / grip: how much of its speed a bounce keeps, up / along; hop: the least it jumps back up; quake / burst: how far a bounce / the end throws people
-    ball: { charge: 1.5, radius: 0.55, speed: 15, lift: 3, gravity: 12, bounces: 6, spring: 0.86, grip: 0.72, hop: 5.5, life: 9, quake: 2.6, burst: 5, push: 19, up: 8, cooldown: 5 },
+    // charge: seconds of blowing; near / keep: how close to your mouth to start / go on; time: seconds you keep it; fast: how quickly it has to
+    // move to count (m/s); every: seconds between hits; quake: how far hitting the ground throws people
+    fist: { charge: 1.5, near: 0.24, keep: 0.34, time: 5, radius: 0.5, fast: 3, every: 0.35, quake: 3, push: 20, up: 8, cooldown: 4 },
   },
   // Two domains that overlap (js/clash.js). fast: hand speed (m/s) that counts as full strength; hurt: strength lost per wound;
   // tie: closer than this and both shatter; trapped: seconds to hold your own domain when you're inside someone else's
