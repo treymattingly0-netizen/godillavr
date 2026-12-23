@@ -76,7 +76,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const a1 = await pos(A), c1 = await pos(C);
   // Ben keeps pointing his right hand at Ann's chest, or at an arm: [which, half, how far along]
   const aim = (at) => B.evaluate((at) => { const g = window.__game; clearInterval(window.__aim); window.__aim = setInterval(() => {
-    const a = [...g.remotes.players.values()].find((r) => r.avatar._name === 'Ann').avatar, to = a.torso.position.clone();
+    const a = [...g.remotes.players.values()].find((r) => r.avatar._name === 'Ann')?.avatar, to = a?.torso.position.clone();
+    if (!a) return; // (a very slow computer can lose sight of her for a moment)
     if (at) { const m = a.arms[at[0]][at[1]]; to.set(0, 0, at[2] * m.scale.z).applyQuaternion(m.quaternion).add(m.position); }
     to.sub(g.avatar.fingertip(1, 0.03, to.clone())); g.desktop.yaw = Math.atan2(-to.x, -to.z); g.desktop.pitch = Math.atan2(to.y, Math.hypot(to.x, to.z)); }, 10); }, at);
   await aim(null);
