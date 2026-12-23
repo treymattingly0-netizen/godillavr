@@ -73,7 +73,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   // Powers. The gorilla is kept still at (20, 14) by having nothing to do.
   const still = () => A.evaluate(() => { const g = window.__game, n = g.herd.list[0]; n.brain._think = () => {}; n.brain.mode = 'idle'; n.brain.act = 'sit'; n.rig.position.set(20, -0.9, 14); n.player.resetHands(); n.player.velocity.set(0, 0, 0); });
-  const shoot = (p, kind) => p.evaluate((kind) => { const g = window.__game, V = g.player.headPos.clone(); g.rig.position.set(20, 0, 19); g.purple._launch(kind, V.clone().set(20, 0.5, 18), V.clone().set(0, 0, -1), 'me'); g.net.sendShot(kind, [20, 0.5, 18], [0, 0, -1]); }, kind);
+  const shoot = (p, kind) => p.evaluate((kind) => { const g = window.__game, V = g.player.headPos.clone(), to = [...g.remotes.npcs.values()][0].state.torsoPos; /* (at its chest) */ g.rig.position.set(20, 0, 19); g.purple._launch(kind, V.clone().set(to.x, to.y, 18), V.clone().set(0, 0, -1), 'me'); g.net.sendShot(kind, [to.x, to.y, 18], [0, 0, -1]); }, kind);
   await B.evaluate(() => { const g = window.__game; g.rig.position.set(20, 0, 19); }); await still(); await A.waitForTimeout(900);
   await shoot(B, 1);
   check('Red wounds one, and it runs', await until(A, () => { const n = window.__game.herd.list[0]; return n.player.gore?.wounds > 0 && n.brain.mode === 'flee'; }) && await until(C, () => [...window.__game.remotes.npcs.values()][0].avatar._hurt > 0));

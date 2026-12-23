@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0509.4489';
-import { Player } from './player.js?v=261223.0509.4489';
-import { Avatar } from './avatar.js?v=261223.0509.4489';
-import { packPlayer } from './remote.js?v=261223.0509.4489';
-import { apeSound, keyClick, touchSound } from './sfx.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
+import { Player } from './player.js?v=261223.0536.cd4a';
+import { Avatar } from './avatar.js?v=261223.0536.cd4a';
+import { packPlayer } from './remote.js?v=261223.0536.cd4a';
+import { apeSound, keyClick, touchSound } from './sfx.js?v=261223.0536.cd4a';
 
 // NPC gorillas, and the machine that makes them.
 //
@@ -200,7 +200,7 @@ export class Herd {
     if (mine && !this._was) { // the host left: take over where they are
       for (const [id, r] of [...this.remotes.npcs]) {
         const s = r.state, torn = s.orbFlags & 8192, wounds = (s.orbFlags >> 11) & 3;
-        if (!torn && this.list.length < N.max) { const n = this._make(id, r.avatar._name, r.color, new THREE.Vector3(s.headPos.x, s.headPos.y - 1.5, s.headPos.z)); n.brain.yaw = s.headYaw; if (wounds) n.state.gore = { hits: (s.orbFlags >> 8) & 3, heavy: false, wounds, torn: false, healT: CONFIG.gore.heal, arms: [(s.orbFlags >> 20) & 3, (s.orbFlags >> 22) & 3], waist: false }; }
+        if (!torn && this.list.length < N.max) { const n = this._make(id, r.avatar._name, r.color, new THREE.Vector3(s.headPos.x, s.headPos.y - 1.5, s.headPos.z)); n.brain.yaw = s.headYaw; if (wounds) n.state.gore = { hits: (s.orbFlags >> 8) & 3, heavy: false, wounds, torn: false, healT: CONFIG.gore.heal, arms: [(s.orbFlags >> 20) & 3, (s.orbFlags >> 22) & 3], cut: s.body?.cut ?? [0, 0], holes: s.body?.holes ?? [], waist: false }; }
         this.remotes.removeNpc(id);
       }
     }

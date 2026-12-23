@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0509.4489';
-import { regrowSound } from './sfx.js?v=261223.0509.4489';
-import { AIR, SPARK } from './fistfx.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
+import { regrowSound } from './sfx.js?v=261223.0536.cd4a';
+import { AIR, SPARK } from './fistfx.js?v=261223.0536.cd4a';
 
 // Regrow: every fighter can heal. Click the left stick in and hold it: golden light, steam, and what's missing
 // grows back before your eyes: first bone, then muscle, then fur (drawn in js/avatar.js, timed in js/gore.js).
-// Arms first, then the wounds. It uses up energy, which comes back by itself.
+// Round holes first, then arms, then the wounds. It uses up energy, which comes back by itself.
 //
 // You heal yourself on your own device; a flag in your pose (MENDING) shows everyone else.
 
@@ -25,14 +25,18 @@ export class Regrow {
 
   // Call before gore.update. held: is the stick held in?
   update(dt, held) {
-    const p = this.player, g = p.gore, hurt = !!g && !p.torn && (g.wounds > 0 || g.arms[0] + g.arms[1] > 0);
+    const p = this.player, g = p.gore, hurt = !!g && !p.torn && (g.wounds > 0 || g.holes.length > 0 || g.arms[0] + g.arms[1] > 0);
     if (!held) this.tired = false;
     p.mending = held && hurt && this.powers.enabled && !p.helpless && !this.tired;
     if (p.mending) {
       this.energy -= dt / G.time;
       if (this.energy <= 0) { this.energy = 0; this.tired = true; for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 300); }
       g.healT = CONFIG.gore.heal;
-      if (g.arms[0] + g.arms[1] > 0) this._t = 0; // (arms first)
+      const hole = g.holes.at(-1);
+      if (hole) { // holes first, then the arms
+        this._t = 0;
+        if ((hole.k -= dt / G.arm) <= 0) { g.holes.pop(); regrowSound('snap', p.torsoPos); }
+      } else if (g.arms[0] + g.arms[1] > 0) this._t = 0;
       else if ((this._t += dt) >= G.wound) { this._t = 0; g.wounds--; regrowSound('wound', p.torsoPos); if (!g.wounds) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.8, 200); }
       if ((this._pulseT -= dt) <= 0) { this._pulseT = 0.12; for (let i = 0; i < 2; i++) this.api.pulse(i, 0.25, 50); }
     } else { this._t = 0; this.energy = Math.min(1, this.energy + dt / G.rest); }
@@ -46,8 +50,7 @@ export class Regrow {
       if (on && !was) regrowSound('start', s.torsoPos);
       const k = Math.max(0, Math.min(1, was + dt * (on ? 3 : -2.5)));
       if (k) this.glow.set(who, k); else this.glow.delete(who);
-      who.avatar.fur.emissive.copy(this._gold).multiplyScalar(k * (0.07 + 0.04 * Math.sin(performance.now() / 110)));
-      for (const m of who.avatar._open ?? []) if (m.whole === who.avatar.fur) { m.open.emissive.copy(m.whole.emissive); m.bite?.emissive.copy(m.whole.emissive); }
+      for (const m of who.avatar.furs()) m.emissive.copy(this._gold).multiplyScalar(k * (0.07 + 0.04 * Math.sin(performance.now() / 110)));
       if (!on) continue;
       who.hum = (who.hum ?? 0) - dt;
       if (who.hum <= 0) { who.hum = 0.55; regrowSound('hum', s.torsoPos); }

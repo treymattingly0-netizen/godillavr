@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261223.0509.4489';
-import { Wounds, wrapUvs, openMaterial, stumps, woundShapes } from './wounds.js?v=261223.0509.4489';
-import { bitten, biteAt, biteStep, biteWall } from './bite.js?v=261223.0509.4489';
-import { SURFACES } from './world.js?v=261223.0509.4489';
-import { CONFIG } from './config.js?v=261223.0509.4489';
+import { fleshMat, longBone } from './flesh.js?v=261223.0536.cd4a';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.0536.cd4a';
+import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261223.0536.cd4a';
+import { SURFACES } from './world.js?v=261223.0536.cd4a';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -301,7 +301,10 @@ export class Avatar {
     this._bloody = [0, 0];
     this.gone = [0, 0]; // arms: 0 whole, 1 off at the elbow, 2 off at the shoulder
     this.stumps = null;
-    this.bite = { side: -1, k: 0, wall: null }; // a round hole through this side of the chest (js/bite.js)
+    this.holes = [];    // round holes through the chest (js/bite.js)
+    this._holes = ''; this._walls = [];
+    this.cut = [0, 0];  // where a missing arm was cut off (see armLeft in js/bite.js)
+    this._slices = [null, null];
     this.grow = [0, 0]; // 0-1: how far the missing half of an arm has grown back
     this._new = [null, null];
 
@@ -317,6 +320,7 @@ export class Avatar {
     this._wrist = new THREE.Vector3();
     this._elbow = new THREE.Vector3();
     this._tip = new THREE.Vector3();
+    this._from = new THREE.Vector3();
     this._dir = new THREE.Vector3();
     this._pole = new THREE.Vector3();
   }
@@ -324,6 +328,7 @@ export class Avatar {
   setColor(hex) {
     this.fur.color.set(hex);
     for (const s of this._open ?? []) if (s.whole === this.fur) { s.open.color.set(hex); s.bite?.color.set(hex); }
+    for (const s of this._slices ?? []) s?.color.set(hex);
   }
 
   // 0 fine - 3 torn open (see gore.js)
@@ -342,44 +347,55 @@ export class Avatar {
       // The fur, chest and face, once whole and once with a hole in them.
       this._open = pieces.flatMap(([meshes, which, rings]) => meshes.map((mesh) => {
         if (!mesh.geometry.attributes.uv1) mesh.geometry.setAttribute('uv1', wrapUvs(mesh.geometry, rings[0][0], rings.at(-1)[0]));
-        return { mesh, whole: mesh.material, open: openMaterial(mesh.material, which), bite: which === 'torso' ? bitten(mesh.material, this.wounds.hole) : null };
+        return { mesh, whole: mesh.material, open: openMaterial(mesh.material, which), bite: which === 'torso' ? bitten(mesh.material, this.wounds.holes) : null };
       }));
     }
   }
 
-  _dress() { for (const s of this._open) s.mesh.material = this.bite.k && s.bite ? s.bite : this._hurt > 2 ? s.open : s.whole; }
+  _dress() { for (const s of this._open) s.mesh.material = this.holes.length && s.bite ? s.bite : this._hurt > 2 ? s.open : s.whole; }
 
-  // side: which half of the chest is gone; k: 1 the whole hole, down to 0 as it heals
-  setBite(side, k) {
-    const B = this.bite;
-    k = biteStep(k);
-    if (k === B.k && (side === B.side || !k)) return;
-    B.k = k; B.side = k ? side : -1;
+  // Round holes through the chest (js/bite.js)
+  setHoles(holes) {
+    const key = holes.map((h) => [...h.o.toArray(), sizeOf(h)].map((v) => v.toFixed(3)).join()).join('|');
+    if (key === this._holes) return;
+    this._holes = key; this.holes = [...holes];
     this._opened();
-    if (k) {
-      if (!B.wall) { B.wall = new THREE.Mesh(biteWall(side, k, SHAPES, woundShapes(SHAPES).size(TORSO)), fleshMat().flesh); B.wall.receiveShadow = true; this.torso.add(B.wall); }
-      B.wall.geometry = biteWall(side, k, SHAPES, woundShapes(SHAPES).size(TORSO));
-      this.wounds.hole.value.copy(biteAt(side, k));
-    }
-    if (B.wall) B.wall.visible = k > 0;
-    this.wounds.set(Math.max(0, this._hurt), k > 0);
+    setHoles(this.wounds.holes, holes);
+    holes.forEach((h, i) => {
+      let w = this._walls[i];
+      if (!w) { w = this._walls[i] = new THREE.Mesh(undefined, bitten(fleshMat().flesh, this.wounds.holes, true)); w.receiveShadow = true; this.torso.add(w); }
+      w.geometry.dispose(); w.geometry = holeWall(h);
+    });
+    this._walls.forEach((w, i) => { w.visible = i < holes.length; });
+    this.wounds.set(Math.max(0, this._hurt), holes.length > 0);
     this._dress();
   }
 
-  setArm(i, gone) {
-    if (gone === this.gone[i]) return;
-    this.gone[i] = gone;
+  // Everything that has to look like the fur (js/regrow.js makes it glow)
+  *furs() { yield this.fur; for (const s of this._slices) if (s) yield s; for (const s of this._open ?? []) if (s.whole === this.fur) { yield s.open; if (s.bite) yield s.bite; } }
+
+  // gone: 0 whole, 1 the lower half (or part of it), 2 all of it (or down to a bit of the upper half); cut: see armLeft in js/bite.js
+  setArm(i, gone, cut = 0) {
+    const left = armLeft(gone, cut);
+    if (gone === this.gone[i] && left === armLeft(this.gone[i], this.cut[i])) return;
+    this.gone[i] = gone; this.cut[i] = left;
+    this._opened();
+    // The half that's cut through ends there.
+    const half = left % 1 ? Math.floor(left) : -1, arm = this.arms[i];
+    this.wounds.cuts[i].value = left % 1;
+    if (half >= 0 && !this._slices[i]) this._slices[i] = sliced(this.fur, this.wounds.cuts[i]);
+    [arm.upper, arm.fore].forEach((m, k) => { m.material = k === half ? this._slices[i] : this.fur; });
+    this.wounds.setCut(i, half);
     if (!this.stumps) {
       const S = stumps(), add = (on, geo) => { const m = new THREE.Mesh(geo, fleshMat().flesh); m.castShadow = m.receiveShadow = true; m.visible = false; on.add(m); return m; };
       this.stumps = [0, 1].map((k) => [add(this.root, S.elbow), add(this.torso, S.shoulder[k])]);
     }
-    this.stumps[i][1].visible = gone === 2;
   }
 
   // Where arm i came off, and which way that points
   stump(i, at, way) {
-    const g = this.gone[i], m = this.stumps[i][g - 1];
-    if (g === 1) { way.set(0, 0, 1).applyQuaternion(m.quaternion); at.copy(m.position); } else { way.set(i ? 1 : -1, 0.15, 0).applyQuaternion(this.torso.quaternion); at.set(i ? 0.18 : -0.18, 0.08, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position); }
+    const g = this.gone[i], m = this.stumps[i][0];
+    if (armLeft(g, this.cut[i]) > 0) { way.set(0, 0, 1).applyQuaternion(m.quaternion); at.copy(m.position); } else { way.set(i ? 1 : -1, 0.15, 0).applyQuaternion(this.torso.quaternion); at.set(i ? 0.18 : -0.18, 0.08, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position); }
     return at.addScaledVector(way, 0.05);
   }
 
@@ -440,6 +456,9 @@ export class Avatar {
 
   dispose() {
     this.wounds?.dispose();
+    for (const w of this._walls) { w.geometry.dispose(); w.material.dispose(); }
+    for (const s of this._slices) s?.dispose();
+    for (const s of this._open ?? []) s.bite?.dispose();
     for (const s of this._open ?? []) { s.open.dispose(); s.whole.dispose(); }
     this.scene.remove(this.root);
     this._freeTags();
@@ -488,7 +507,7 @@ export class Avatar {
       const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; this.root.add(m); return m; };
       n = this._new[i] = { bone: add(boneGeo(), fleshMat().flesh), meat: add(FORE_GEO, RAW), fur: add(FORE_GEO, this.fur) };
     }
-    const upper = this.gone[i] === 2, from = upper ? this._shoulder : elbow, to = upper ? elbow : wrist, part = (a, b) => { const x = Math.max(0, Math.min(1, (k - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const upper = this.gone[i] === 2, to = upper ? elbow : wrist, from = this._from.copy(upper ? this._shoulder : elbow).lerp(to, armLeft(this.gone[i], this.cut[i]) % 1), part = (a, b) => { const x = Math.max(0, Math.min(1, (k - a) / (b - a))); return x * x * (3 - 2 * x); };
     const grow = (m, len, w) => { m.visible = len > 0.01; if (!m.visible) return; this._place(m, from, this._tip.lerpVectors(from, to, len)); m.scale.x = m.scale.y = w; };
     n.meat.geometry = n.fur.geometry = upper ? UPPER_GEO : FORE_GEO;
     const throb = 1 + 0.04 * Math.sin(performance.now() / 60);
@@ -521,9 +540,11 @@ export class Avatar {
       const side = i === 0 ? -1 : 1;
       const visible = hand.tracked || this.gone[i] > 0; // (a lost hand isn't tracked, but its stump shows)
       const arm = this.arms[i];
-      arm.upper.visible = visible && this.gone[i] < 2;
-      arm.fore.visible = this.handMeshes[i].visible = hand.tracked && !this.gone[i];
-      if (this.stumps) { this.stumps[i][0].visible = visible && this.gone[i] === 1 && this.grow[i] < 0.15; this.stumps[i][1].visible = this.gone[i] === 2 && this.grow[i] < 0.15 && this.bite.side !== i; }
+      const left = armLeft(this.gone[i], this.cut[i]);
+      arm.upper.visible = visible && left > 0;
+      arm.fore.visible = visible && left > 1;
+      this.handMeshes[i].visible = hand.tracked && !this.gone[i];
+      if (this.stumps) { this.stumps[i][0].visible = left > 0 && left < 2 && this.grow[i] < 0.15; this.stumps[i][1].visible = !left && this.grow[i] < 0.15 && !this.holes.some((h) => takesArm(h, i)); }
       if (!visible) continue;
 
       const far = this.stretch?.[i], at = far?.at ?? (hand.view || hand.pos); // far: a rubber arm (js/simian.js); (other players send only where to draw it)
@@ -561,7 +582,11 @@ export class Avatar {
       if (!far && this.handMeshes[i].scale.x !== 1) this.handMeshes[i].scale.setScalar(1);
       if (far) { const d = this._shoulder.distanceTo(wrist), w = Math.max(0.3, 1 - 0.14 * d); this.handMeshes[i].scale.setScalar(1 + Math.min(1.6, 0.25 * d)); arm.upper.scale.x = arm.upper.scale.y = arm.fore.scale.x = arm.fore.scale.y = w; } // stretched thin
       this._regrow(i, arm, elbow, wrist);
-      if (this.gone[i] === 1) { const s = this.stumps[i][0]; s.position.copy(elbow); s.quaternion.copy(arm.upper.quaternion); }
+      if (left > 0 && left < 2) {
+        const s = this.stumps[i][0], w = left % 1 ? 1.25 : 1;
+        if (left > 1) s.position.lerpVectors(elbow, wrist, left - 1); else s.position.lerpVectors(this._shoulder, elbow, left);
+        s.quaternion.copy(left > 1 ? arm.fore.quaternion : arm.upper.quaternion); s.scale.set(w, w, 1);
+      }
     }
   }
 }

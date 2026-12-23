@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { bitten, biteAt } from './bite.js?v=261223.0509.4489';
-import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261223.0509.4489';
+import { bitten, noHoles, sliced } from './bite.js?v=261223.0536.cd4a';
+import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261223.0536.cd4a';
 
 // How hurt a living gorilla looks: blood on the fur (1), deep gashes (2), and at 3 the chest and the
 // side of the head are really open: there's a hole in the model with ribs, a beating heart, lungs
@@ -111,8 +111,10 @@ export class Wounds {
     this.level = 0;
     const mat = (k) => new THREE.MeshStandardMaterial({ map: t[k].map, bumpMap: t[k].bumpMap, bumpScale: 3, roughness: 0.34, envMap: F.envMap, envMapIntensity: 0.18, alphaTest: 0.9 });
     this.mats = { stain: mat('stain'), torso: mat('torso'), head: mat('head') };
-    this.hole = { value: biteAt(0) }; // see bite.js
-    this.mats.bitten = bitten(this.mats.stain, this.hole);
+    this.holes = noHoles(); // see bite.js
+    this.mats.bitten = bitten(this.mats.stain, this.holes);
+    this.cuts = [{ value: 1 }, { value: 1 }]; // where the arms end
+    this.mats.cut0 = sliced(this.mats.stain, this.cuts[0]); this.mats.cut1 = sliced(this.mats.stain, this.cuts[1]);
     this.bite = false;
     const add = (on, geo, m, s = [1, 1, 1]) => { const x = new THREE.Mesh(geo, m); x.scale.set(...s); x.receiveShadow = true; on.add(x); return x; };
     this.shells = [add(torso, g.torso, this.mats.torso, [1.025, 1.01, 1.035]), add(head, g.head, this.mats.head, [1.02, 1.01, 1.035]),
@@ -131,6 +133,9 @@ export class Wounds {
     // The more wounds, the more of the picture shows.
     for (const m of Object.values(this.mats)) m.alphaTest = [0.99, 0.72, 0.5, 0.3][level];
   }
+
+  // half: the half of arm i that's cut through (0 upper, 1 lower), or -1
+  setCut(i, half) { for (let k = 0; k < 2; k++) this.shells[2 + i * 2 + k].material = k === half ? this.mats['cut' + i] : this.mats.stain; }
 
   // Lub-dub, fast. Returns true at the moment it squeezes, when open wounds spurt.
   beat(time) {

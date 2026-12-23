@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -108,6 +108,9 @@ export class Player {
     this.velocity.set(0, 0, 0);
     this.resetHands();
   }
+
+  // Where hand i points: everything it shoots goes that way.
+  pointing(i, out) { return out.set(0, 0, -1).applyQuaternion(this.hands[i].quat).normalize(); }
 
   // Has this arm come off? (js/gore.js) Then the hand can't touch, push or fight until it has grown back.
   lost(i) { return !!this.gore?.arms[i]; }
@@ -272,7 +275,7 @@ export class Player {
         hand.aimed = true;
         hand.quat.copy(hand.aim).premultiply(rig.quaternion);
       }
-      else hand.quat.copy(this._yawQ).multiply(PALM_DOWN[hand.index]);
+      else hand.quat.copy(input.point ? this.headQuat : this._yawQ).multiply(PALM_DOWN[hand.index]);
       if (!q) hand.aimed = false;
       const c = input.handCurls?.[hand.index];
       for (let k = 0; k < 3; k++) hand.curl[k] = c ? c[k] : 0;

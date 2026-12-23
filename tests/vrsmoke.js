@@ -172,7 +172,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('a quick click of the left stick mutes, holding it heals', quick && healed && await p.evaluate(() => window.mutes === 1));
 
   // Slingshot Simian: X grabs and flings, a fist at the mouth blows up
-  await p.evaluate(() => { const g = __game; g.saiyan.toggleFlight(); g.computer.api.setFighter('simian'); g.rig.position.set(15, 0, 15); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); __xr.quaternion.set(-0.04, 0, 0, 0.9992); });
+  await p.evaluate(() => { const g = __game; g.saiyan.toggleFlight(); g.computer.api.setFighter('simian'); g.rig.position.set(15, 0, 15); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); __xr.controllers.left.quaternion.set(-0.04, 0, 0, 0.9992); /* (it goes where the hand points) */ });
   await p.waitForTimeout(500);
   const from = await p.evaluate(() => __game.player.torsoPos.toArray());
   const x = (v) => p.evaluate((v) => __xr.controllers.left.updateButtonValue('x-button', v), v);

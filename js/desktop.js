@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -103,6 +103,6 @@ export class DesktopSim {
     }
 
     this._started = true;
-    return { head: this.headLocal, headQuat: this.headQuat, hands: this.hands, handCurls: this.curls };
+    return { head: this.headLocal, headQuat: this.headQuat, hands: this.hands, handCurls: this.curls, point: true }; // (point: the hands point where you look)
   }
 }

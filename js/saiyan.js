@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0509.4489';
-import { kiSound } from './sfx.js?v=261223.0509.4489';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0509.4489';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
+import { kiSound } from './sfx.js?v=261223.0536.cd4a';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0536.cd4a';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0536.cd4a';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  hold A and X with your hands close together: a ball of energy grows between them, then
-//               a beam bursts out to where you look, for as long as you hold on and keep your hands
-//               together. It follows your eyes and burns a trail; aimed down it lifts you up.
+//               a beam bursts out to where your hands point, for as long as you hold on and keep your hands
+//               together. It follows your hands and burns a trail; aimed down it lifts you up.
 //   Teleport    hold a hand to the side of your head: a mark shows the spot you look at. Grip, and you're there.
 //   Flight      tap A twice; again to stop. The left stick flies you where you look. (A first version.)
 //
@@ -142,7 +142,7 @@ export class Saiyan {
     if (this.charge > 0 && this._pulseT === 0.08) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.15 + 0.75 * this.charge, 60);
     if (this.charge === 1) {
       this.charge = 0; this._spent = true; this.cooldown.kame = G.kame.cooldown;
-      const o = this._between(p, V()), dir = AHEAD.clone().applyQuaternion(p.headQuat).normalize();
+      const o = this._between(p, V()), dir = this._aim(p, V());
       this._fire(o, dir, 'me');
       this.api.send(KAME, o.toArray(), dir.toArray(), 0);
       for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 900);
@@ -167,6 +167,13 @@ export class Saiyan {
   }
 
   _between(state, out) { const [a, b] = state.hands; return out.addVectors(a.view || a.pos, b.view || b.pos).multiplyScalar(0.5); }
+
+  // Where both hands point together (when they point at each other: where you look)
+  _aim(state, out) {
+    out.set(0, 0, 0);
+    for (const h of state.hands) if (h.quat) out.add(this._n.copy(AHEAD).applyQuaternion(h.quat));
+    return out.lengthSq() > 0.3 ? out.normalize() : out.copy(AHEAD).applyQuaternion(state.headQuat).normalize();
+  }
 
   // How far a beam gets before something stops it
   _reach(o, dir) {
@@ -205,9 +212,9 @@ export class Saiyan {
       // Someone else let go: their flag says so.
       if (s && b.owner !== 'me' && !b.over) { b.quiet = s.orbFlags & CHARGING ? 0 : b.quiet + dt; if (b.quiet > 0.2 && t > 0.5) { b.over = true; b.time = Math.min(b.time, t + 0.2); } }
       if (gone || (t > b.time && ![...b.inside.values()].some((x) => !x.done && t - x.at < K.atoms + 1))) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); this.beams.splice(i, 1); continue; }
-      if (s) { // it stays at the hands, and swings heavily after the eyes
+      if (s) { // it stays at the hands, and swings heavily after where they point
         this._between(s, b.o);
-        b.dir.lerp(this._q.copy(AHEAD).applyQuaternion(s.headQuat), 1 - Math.exp(-5 * dt)).normalize();
+        b.dir.lerp(this._aim(s, this._q), 1 - Math.exp(-5 * dt)).normalize();
       }
       b.len = Math.min(t * K.speed + 0.3, this._reach(b.o, b.dir));
       const swell = Math.min(1, t * 8) * Math.min(1, Math.max(0, b.time - t) * 6), end = this._d.copy(b.o).addScaledVector(b.dir, b.len);

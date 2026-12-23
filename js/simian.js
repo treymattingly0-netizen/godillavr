@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0509.4489';
-import { rubberSound } from './sfx.js?v=261223.0509.4489';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0509.4489';
-import { PunchSwing } from './swing.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
+import { rubberSound } from './sfx.js?v=261223.0536.cd4a';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0536.cd4a';
+import { PunchSwing } from './swing.js?v=261223.0536.cd4a';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back
-//   Slingshot   hold A or X: that hand flies to the spot you look at and holds on; the arm pulls tight.
+//   Slingshot   hold A or X: that hand flies to the spot it points at and holds on; the arm pulls tight.
 //               Let go and you're flung there. The longer you held on, the further you get.
 //   Wrecking Fist  a fist held at your mouth: you blow it up like a balloon. Once it's huge you keep it
 //               for five seconds, whatever your fingers do. Swing it to send people flying, bring it down
@@ -128,8 +128,8 @@ export class Simian {
       } else this.grow[i] = 0; // taken away too early: it goes flat
       if (this.big?.i === i) { this.swing.update(i, dt, input, false, way); continue; }
       if (desktop) { // on a computer, letting go of the key punches
-        if (can && was && !fist && !key && !this._key && !this._busy(i) && this.cooldown.snap[i] === 0) this._snap(i, way.copy(AHEAD).applyQuaternion(p.headQuat));
-      } else if (this.swing.update(i, dt, input, fist && !more && this.cooldown.snap[i] === 0, way)) this._snap(i, way);
+        if (can && was && !fist && !key && !this._key && !this._busy(i) && this.cooldown.snap[i] === 0) this._snap(i, p.pointing(i, way));
+      } else if (this.swing.update(i, dt, input, fist && !more && this.cooldown.snap[i] === 0, way)) this._snap(i, p.pointing(i, way));
     }
     this._key = key;
   }
@@ -153,12 +153,10 @@ export class Simian {
       } else { this._letGo(mine); if (can && there && !p.lost(mine.i)) this._fling(mine); }
     } else if (can && this.cooldown.sling === 0) for (let i = 0; i < 2; i++) {
       if (!thumbs[i] || this._thumb[i] || !p.hands[i].tracked || this._busy(i) || this.grow[i] || this.big?.i === i) continue;
-      const eye = p.headPos, look = V().copy(AHEAD).applyQuaternion(p.headQuat), d = this._reach(eye, look, G.sling.reach);
+      const o = p.hands[i].view.clone(), dir = p.pointing(i, V()), len = this._reach(o, dir, G.sling.reach);
       this._thumb[i] = true;
-      if (d >= G.sling.reach) { this.api.pulse(i, 0.3, 40); rubberSound('miss', eye); break; } // nothing there to hold on to
-      const o = p.hands[i].view.clone(), dir = V().copy(eye).addScaledVector(look, d).sub(o), len = dir.length();
+      if (len >= G.sling.reach) { this.api.pulse(i, 0.3, 40); rubberSound('miss', o); break; } // nothing there to hold on to
       if (len < 1) break;
-      dir.divideScalar(len);
       this._stretch(SLING, 'me', i, o, dir);
       p.orbFlags |= (1 + i) << DOING;
       this.api.send(SLING, o.toArray(), dir.toArray(), i);

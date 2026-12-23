@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0509.4489';
-import { orbSound, OrbHum } from './sfx.js?v=261223.0509.4489';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
+import { orbSound, OrbHum } from './sfx.js?v=261223.0536.cd4a';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261223.0536.cd4a';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0536.cd4a';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
@@ -21,7 +22,7 @@ import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0509.44
 
 export const ORB_LEFT = 16, ORB_RIGHT = 32, ORB_MERGED = 64, ORB_VOID = 128;
 const SPEC = [CONFIG.purple.blue, CONFIG.purple.red, CONFIG.purple.purple];
-const SIZES = [0.08, 0.08, 0.16, 0.12]; // on the finger, metres across: purple is twice the others
+const SIZES = [0.08, CONFIG.purple.red.radius * 2, 0.16, 0.12]; // on the finger, metres across: purple is twice blue, red stays this small in flight
 
 export class HollowPurple {
   // api: { hurt(who, { heavy, torn, dir }), send(kind, origin, dir), pulse(hand, strength, ms) }
@@ -65,7 +66,6 @@ export class HollowPurple {
   _chargeUp(dt, desktop) {
     const p = this.player, C = CONFIG.purple, hands = p.hands, [L, R] = hands;
     for (let k = 0; k < 3; k++) this.cooldown[k] = Math.max(0, this.cooldown[k] - dt);
-    this._look.set(0, 0, -1).applyQuaternion(p.headQuat);
     const full = [this.charge[0] === 1, this.charge[1] === 1];
     const wasMerged = this.merged, released = [false, false], pressed = [false, false];
     for (let i = 0; i < 2; i++) {
@@ -118,9 +118,7 @@ export class HollowPurple {
   }
 
   _fire(kind) {
-    const origin = (kind === PURPLE ? this._purpleAt(this.avatar, 1) : this._tip(this.avatar, kind, 1)).clone(), dir = this._look.clone();
-    dir.y = Math.max(dir.y, -0.3); // looking down at the ground still sends it forward
-    dir.normalize();
+    const origin = (kind === PURPLE ? this._purpleAt(this.avatar, 1) : this._tip(this.avatar, kind, 1)).clone(), dir = this.player.pointing(kind === BLUE ? 0 : 1, new THREE.Vector3());
     this.cooldown[kind] = SPEC[kind].cooldown;
     for (let i = 0; i < 2; i++) if (kind === PURPLE || kind === i) {
       this.charge[i] = 0;
@@ -142,15 +140,15 @@ export class HollowPurple {
   _launch(kind, origin, dir, owner) {
     this.shots.push({ kind, orb: new Orb(this.scene, kind, true), hum: new OrbHum(kind), origin, dir, start: performance.now(), dist: 0, owner, hit: new Set(), stopped: 0 });
     orbSound('fire', kind, origin);
-    if (kind !== BLUE) this._burst(kind, origin, kind === PURPLE ? 1.6 : 0.7, 0.35);
+    if (kind !== BLUE) this._burst(kind, origin, kind === PURPLE ? 1.6 : 0.3, 0.35);
   }
 
   _burst(kind, pos, radius, seconds) { this.bursts.push(new Burst(this.scene, kind, pos, radius, seconds)); }
 
-  // Where a shot is after `dist` metres. It skims along the ground instead of sinking into it.
+  // Where a shot is after `dist` metres. Purple skims along the ground instead of sinking into it, and so does Blue unless it's aimed down.
   _shotAt(s, dist, out = this._pos) {
     out.copy(s.origin).addScaledVector(s.dir, dist);
-    out.y = Math.max(out.y, SPEC[s.kind].radius * 0.8 + 0.1);
+    if (s.kind === PURPLE || (s.kind === BLUE && s.dir.y > -0.35)) out.y = Math.max(out.y, SPEC[s.kind].radius * 0.8 + 0.1);
     return out;
   }
 
@@ -166,7 +164,7 @@ export class HollowPurple {
       const s = this.shots[i], S = SPEC[s.kind], t = (now - s.start) / 1000;
       if (!this.active) { this._end(i); continue; }
       const from = s.dist, to = Math.min(t, S.fly) * S.speed;
-      let size = S.radius * 2 * (0.4 + 0.6 * Math.min(1, t * 5));
+      let size = S.radius * 2 * (s.kind === RED ? 1 : 0.4 + 0.6 * Math.min(1, t * 5));
       if (s.kind === PURPLE) {
         if (t > S.fly) { this._end(i); continue; }
         s.dist = to;
@@ -176,7 +174,7 @@ export class HollowPurple {
           if (s.hit.has(who) || !this._passes(s, from, to, p.torsoPos)) continue;
           s.hit.add(who);
           orbSound('hit', PURPLE, p.torsoPos); this._burst(PURPLE, p.torsoPos, 1.6, 0.5);
-          this.api.hurt(who, { heavy: true, torn: true, bite: this._shotAt(s, Math.max(0, this._v.subVectors(p.torsoPos, s.origin).dot(s.dir)), this._w), dir: s.dir, by: s });
+          this.api.hurt(who, { heavy: true, torn: true, bite: holeAt(who.avatar, CHEST, this._shotAt(s, Math.max(0, this._v.subVectors(p.torsoPos, s.origin).dot(s.dir)), this._w), s.dir, S.hole, 0.13), dir: s.dir, by: s });
           if (!p.torn) this._throw(who, s.dir, S.push, S.up); // (gore is switched off)
           else if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 600);
         }
@@ -185,8 +183,8 @@ export class HollowPurple {
         // Blue and red notice blocks and players. Small steps, so nothing is skipped when frames are slow.
         let met = s.stopped > 0;
         while (!met && s.dist < to) {
-          s.dist = Math.min(to, s.dist + 0.15);
-          met = this.world.signedDistance(this._shotAt(s, s.dist)) < S.radius * 0.7 || (s.kind === RED && this._touchesSomeone(s, S.radius));
+          s.dist = Math.min(to, s.dist + (s.kind === RED ? 0.05 : 0.15));
+          met = this.world.signedDistance(this._shotAt(s, s.dist)) < S.radius * 0.7 || (s.kind === RED && this._touchesSomeone(s, S.touch));
         }
         if (s.kind === RED) {
           if (met || t > S.fly) { this._explode(s, S); this._end(i); continue; }
@@ -245,25 +243,26 @@ export class HollowPurple {
     return this._shotAt(s, Math.min(to, Math.max(from, along))).distanceTo(target) < SPEC[s.kind].radius + CONFIG.torsoRadius;
   }
 
-  // Any player's body or head except the shooter's (this._pos is where the shot is).
+  // Red touched someone (not the shooter)? Then s.met says who and where: chest, head or which bit of an arm. (this._pos is where the shot is.)
   _touchesSomeone(s, radius) {
-    const near = (p) => this._pos.distanceTo(p.torsoPos) < radius + 0.24 || this._pos.distanceTo(p.headPos) < radius + 0.15;
-    for (const w of this._targets(s)) if (near(w.state)) return true;
-    for (const r of this.remotes.others()) if (r !== s.owner && !(r.state.orbFlags & 8192) && near(r.state)) return true;
+    const near = (w) => { const on = touched(w.avatar, this._pos, radius); if (on) s.met = { who: w, on }; return !!on; };
+    for (const w of this._targets(s)) if (near(w)) return true;
+    for (const r of this.remotes.others()) if (r !== s.owner && !(r.state.orbFlags & 8192) && near(r)) return true;
     return false;
   }
 
   _explode(s, S) {
     const at = this._shotAt(s, s.dist);
-    orbSound('hit', RED, at); this._burst(RED, at, S.reach * 0.6, 0.6);
+    orbSound('hit', RED, at); this._burst(RED, at, S.reach * 0.35, 0.5);
     for (const who of this._targets(s)) {
-      const away = this._w.subVectors(who.state.torsoPos, at), d = away.length();
-      if (d > S.reach) continue;
+      const away = this._w.subVectors(who.state.torsoPos, at), d = away.length(), on = s.met?.who === who ? s.met.on : null;
+      if (d > S.reach && !on) continue;
       if (Math.hypot(away.x, away.z) < 0.3) away.copy(s.dir); // right on top of it: the way it was flying
-      const k = 1 - 0.6 * (d / S.reach);
-      // A direct hit blows a round hole through them; whoever was already badly hurt doesn't survive that.
-      const direct = d < 1.2;
-      this.api.hurt(who, { heavy: direct, torn: direct && who.state.gore?.wounds === 3, bite: direct ? at : null, dir: away, by: s });
+      const k = 1 - 0.6 * Math.min(1, d / S.reach);
+      // It takes away exactly what it touches: a round hole there, or the arm from there on. Nobody survives one through
+      // the head, or one through the chest when they were already badly hurt.
+      if (on?.part !== undefined) this.api.hurt(who, { heavy: true, torn: on.part === SKULL || who.state.gore?.wounds === 3, bite: holeAt(who.avatar, on.part, at, s.dir, S.hole), dir: away, by: s });
+      else this.api.hurt(who, { arm: on, limb: 0, dir: away, by: s });
       this._throw(who, away, S.push * k, S.up * k);
     }
   }

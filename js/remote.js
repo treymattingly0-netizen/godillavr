@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261223.0509.4489';
-import { MAX_PLAYERS, validPose } from './net.js?v=261223.0509.4489';
+import { Avatar } from './avatar.js?v=261223.0536.cd4a';
+import { packBody, readBody } from './bite.js?v=261223.0536.cd4a';
+import { MAX_PLAYERS, validPose } from './net.js?v=261223.0536.cd4a';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
 // d = [headX, headY, headZ, quatX, quatY, quatZ, quatW, torsoX, torsoY, torsoZ,
 //      leftX, leftY, leftZ, rightX, rightY, rightZ, flags,                       // 0-16
 //      leftQuat(4), rightQuat(4),                                                // 17-24
-//      leftCurl(3), rightCurl(3)]                                                // 25-30
+//      leftCurl(3), rightCurl(3),                                                // 25-30
+//      and only when hurt: how much is left of each arm (2), 8 numbers for every round hole (see packBody in bite.js)]
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching,
 // bits 4-7 orbs (see purple.js), bit 14 slashes around the hands (see king.js), bits 15-18 charged fists (see hero.js), bits 8-13 hits, wounds and torn apart (see gore.js),
 // bit 19 Kamehameha (saiyan.js), bits 20-24 missing arms and how a body was cut (gore.js), bits 25-27 strength in a clash (clash.js),
@@ -28,7 +30,7 @@ export function packPlayer(p) {
     h[1].view.x, h[1].view.y, h[1].view.z,
   ].map(r3).concat(flags,
     [...h[0].quat.toArray(), ...h[1].quat.toArray()].map(r3),
-    [...h[0].curl, ...h[1].curl].map(r2));
+    [...h[0].curl, ...h[1].curl].map(r2), packBody(p.gore));
 }
 
 const validColor = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#3b2f2a');
@@ -72,7 +74,8 @@ class RemotePlayer {
       this.state.hands[i].touching = !!(f & (4 << i));
     }
     this.state.orbFlags = f;
-    if (d.length === LEN) {
+    this.state.body = readBody(d.slice(LEN));
+    if (d.length >= LEN) {
       for (let i = 0; i < 2; i++) {
         t.handQuats[i].fromArray(d, 17 + i * 4).normalize();
         if (!this.state.hands[i].quat) this.state.hands[i].quat = t.handQuats[i].clone();

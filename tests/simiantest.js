@@ -43,7 +43,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('others see it stretch, and spring back', await until(A, () => window.far > 5 && [...window.__game.remotes.players.values()].every((r) => !r.avatar.stretch?.[1])), String(await A.evaluate(() => window.far.toFixed(1))));
 
   // Slingshot
-  await place(A, 24, 17); await place(B, 18, 17, -0.14); await B.waitForTimeout(1200);
+  await place(A, 24, 17); await place(B, 18, 17, -0.05); await B.waitForTimeout(1200);
   const tip = await (async () => { await key(B, 'KeyT', true); await until(B, () => window.__game.simian.arms[0]?.held >= 0.8); return B.evaluate(() => window.__game.simian.arms[0]?.tip.toArray()); })();
   check('others see the hand hold on', await until(A, () => window.__game.simian.arms.length === 1 && !window.__game.simian.arms[0].back && window.__game.simian.arms[0].reached > 2));
   const same = await A.evaluate((t) => window.__game.simian.arms[0]?.tip.distanceTo(window.__game.player.headPos.clone().fromArray(t)), tip);
@@ -67,13 +67,16 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await B.evaluate(() => { window.t0 = window.__game.simian.big.left; });
   check('it stays with the hand open, for five seconds', await B.waitForTimeout(500).then(() => state(B)) === 6 && await B.evaluate(() => window.t0 > 4.5 && window.t0 <= 5));
   // (this computer is slow, so give the rest of the test time)
-  const smash = async () => { await B.evaluate(() => { window.__game.simian.big.left = 60; }); await key(B, 'KeyX', true); await B.waitForTimeout(1200); await key(B, 'KeyX', false); };
+  const smash = async (up) => { await B.evaluate(() => { window.__game.simian.big.left = 60; }); await key(B, 'KeyX', true); await B.waitForTimeout(1200); await up?.(); await key(B, 'KeyX', false); };
   await smash();
   check('smashing the ground makes a crater, for everyone', await until(B, () => window.__game.world.pits.length > 0) && await until(A, () => window.__game.world.pits.length > 0));
   await B.screenshot({ path: __dirname + '/out/fist.png' });
-  await place(B, 12, 17, -0.1); await place(A, 12.2, 15.8); await A.waitForTimeout(700);
+  await place(B, 12, 17, -0.1); await A.waitForTimeout(700);
   let crushed = false; // (a slow computer draws the swing in so few frames that it can miss)
-  for (let n = 0; n < 5 && !crushed; n++) { await smash(); crushed = await until(A, () => window.__game.player.torn, null, 4000); }
+  for (let n = 0; n < 5 && !crushed; n++) { // Ann steps under it once it's up: lifting it would already knock her away
+    await smash(async () => { await place(A, 12.2, 15.8); await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); }); await B.waitForTimeout(700); });
+    crushed = await until(A, () => window.__game.player.torn, null, 4000);
+  }
   check('from above it crushes whoever is under it', crushed);
   await until(A, () => !window.__game.player.torn);
   await B.waitForTimeout(800); await place(B, 24, 17); await place(A, 24, 15.6); await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); }); await A.waitForTimeout(500);

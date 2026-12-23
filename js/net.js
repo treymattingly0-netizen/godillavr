@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0536.cd4a';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -50,7 +50,8 @@ function peerOptions() {
 // Is `d` (see packPlayer in remote.js) a believable pose? Protects everyone from broken or
 // malicious clients: numbers must be finite, in the world, and limbs near the head.
 export function validPose(d) {
-  if (!Array.isArray(d) || (d.length !== 31 && d.length !== 17) || !d.every(Number.isFinite)) return false;
+  // 31 numbers (17 from old versions), and what's cut off someone who's hurt: two more, and 8 for each of at most 3 holes
+  if (!Array.isArray(d) || ![31, 17, 33, 41, 49, 57].includes(d.length) || !d.every(Number.isFinite) || d.slice(31).some((x) => Math.abs(x) > 2)) return false;
   const near = (i) => Math.abs(d[i] - d[0]) < 10 && Math.abs(d[i + 1] - d[1]) < 10 && Math.abs(d[i + 2] - d[2]) < 10;
   if (Math.abs(d[0]) > 1000 || Math.abs(d[1]) > 1000 || Math.abs(d[2]) > 1000 || !near(7)) return false;
   // An untracked hand stays where it was last seen, so it may be far away (it isn't drawn).
