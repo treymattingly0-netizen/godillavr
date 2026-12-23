@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
-import { rubberSound } from './sfx.js?v=261223.0156.0ea1';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0156.0ea1';
-import { PunchSwing } from './swing.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
+import { rubberSound } from './sfx.js?v=261223.0439.fc90';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0439.fc90';
+import { PunchSwing } from './swing.js?v=261223.0439.fc90';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back
@@ -146,11 +146,11 @@ export class Simian {
   _sling(dt, thumbs) {
     const p = this.player, can = this.on && !p.helpless, mine = this.arms.find((a) => a.owner === 'me' && a.kind === SLING && !a.back);
     if (mine) {
-      const on = can && thumbs[mine.i], there = mine.t * G.sling.speed >= mine.len;
+      const on = can && thumbs[mine.i] && !p.lost(mine.i), there = mine.t * G.sling.speed >= mine.len;
       if (on) {
         p.orbFlags |= (1 + mine.i) << DOING;
         if (there) { mine.held += dt; if (this._pulseT === 0.08) this.api.pulse(mine.i, 0.15 + 0.7 * Math.min(1, mine.held / G.sling.full), 60); }
-      } else { this._letGo(mine); if (can && there) this._fling(mine); }
+      } else { this._letGo(mine); if (can && there && !p.lost(mine.i)) this._fling(mine); }
     } else if (can && this.cooldown.sling === 0) for (let i = 0; i < 2; i++) {
       if (!thumbs[i] || this._thumb[i] || !p.hands[i].tracked || this._busy(i) || this.grow[i] || this.big?.i === i) continue;
       const eye = p.headPos, look = V().copy(AHEAD).applyQuaternion(p.headQuat), d = this._reach(eye, look, G.sling.reach);

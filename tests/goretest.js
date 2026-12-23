@@ -34,9 +34,29 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await B.screenshot({ path: __dirname + '/out/limb.png' });
   for (let i = 0; i < 5; i++) { await hit({ limb: 1 }); await A.waitForTimeout(150); }
   check('both can go, to the shoulder', await A.evaluate(() => window.__game.player.gore.arms.join() === '2,2') && await until(B, `${ann}.avatar.gone.join() === '2,2'`));
-  check('your hands still work', await A.evaluate(() => window.__game.player.hands.every((h) => h.tracked)) && await A.evaluate(async () => { const g = window.__game, z = g.player.torsoPos.z; g.desktop.keys.add('KeyW'); for (let i = 0; i < 100 && Math.abs(g.player.torsoPos.z - z) < 0.5; i++) await new Promise((r) => setTimeout(r, 100)); g.desktop.keys.clear(); return Math.abs(g.player.torsoPos.z - z) >= 0.5; }));
+const walk = () => A.evaluate(async () => { const g = window.__game, z = g.player.torsoPos.z; g.desktop.keys.add('KeyW'); for (let i = 0; i < 40 && Math.abs(g.player.torsoPos.z - z) < 0.5; i++) await new Promise((r) => setTimeout(r, 100)); g.desktop.keys.clear(); return Math.abs(g.player.torsoPos.z - z); });
+  await A.waitForTimeout(800);
+  const none = await walk();
+  check('without arms you cannot move or use your hands', none < 0.15 && await A.evaluate(() => window.__game.player.hands.every((h) => !h.tracked && !h.touching)), none.toFixed(2) + ' m');
+  await A.evaluate(() => { const g = window.__game; g.computer.api.setPowers(true); g.computer.api.setFighter('onehit'); g.player.gore.arms = [0, 1]; g.player.gore.healT = 60; g.desktop.keys.add('KeyX'); g.desktop.keys.add('KeyZ'); });
+  check('with one arm only that one fights', await until(A, () => window.__game.hero.time[0] > 0.5) && await A.evaluate(() => window.__game.hero.time[1] === 0));
+  check('and its stump shows, also for others', await A.evaluate(() => window.__game.avatar.stumps[1][0].visible) && await until(B, `${ann}.avatar.stumps?.[1][0].visible && !${ann}.avatar.handMeshes[1].visible`));
+  await A.evaluate(() => { const g = window.__game; g.desktop.keys.clear(); g.computer.api.setPowers(false); });
+  const one = await walk();
+  check('and you can still drag yourself along', one >= 0.5, one.toFixed(2) + ' m');
   await A.evaluate(() => { const g = window.__game.player.gore; g.wounds = 2; g.healT = 0.1; });
-  check('they grow back as you heal', await until(A, () => window.__game.avatar.gone.join() === '0,0') && await until(B, `${ann}.avatar.gone.join() === '0,0'`));
+  check('they grow back as you heal, and work again', await until(A, () => window.__game.avatar.gone.join() === '0,0' && window.__game.player.hands.every((h) => h.tracked)) && await until(B, `${ann}.avatar.gone.join() === '0,0'`));
+  // Regrow
+  await A.evaluate(() => { const g = window.__game, o = g.player.gore; o.wounds = 2; o.healT = 60; o.arms = [2, 1]; g.desktop.keys.add('KeyB'); });
+  await A.waitForTimeout(500);
+  check('with powers off you cannot heal yourself', await A.evaluate(() => window.__game.player.gore.arms.join() === '2,1' && !window.__game.player.mending));
+  await until(B, `${ann}.avatar.gone.join() === '2,1'`);
+  await A.evaluate(() => { const g = window.__game; g.computer.api.setPowers(true); window.steps = []; const u = g.gore.update.bind(g.gore); g.gore.update = (...a) => { u(...a); const o = g.player.gore, k = o.arms.join() + ':' + o.wounds; if (window.steps.at(-1) !== k) window.steps.push(k); }; });
+  check('others see the arm grow: bone, then muscle', await until(B, `(() => { const a = ${ann}.avatar; return a._new[0]?.bone.visible && a._new[0].meat.visible; })()`));
+  await B.screenshot({ path: __dirname + '/out/regrow.png' });
+  check('arms grow back in steps, then the wounds close', await until(A, () => window.__game.player.gore.wounds === 0) && await A.evaluate(() => { const s = window.steps; return s[0] === '2,1:2' && s.includes('1,0:2') && s.includes('0,0:2') && s.includes('0,0:1') && s.at(-1) === '0,0:0'; }), await A.evaluate(() => window.steps.join(' ')));
+  check('it took energy, and the hands work again', await A.evaluate(() => window.__game.regrow.energy < 0.6 && window.__game.player.hands.every((h) => h.tracked)) && await until(B, `${ann}.avatar.gone.join() === '0,0' && !${ann}.avatar._new[0].bone.visible && ${ann}.avatar.handMeshes[0].scale.x === 1`));
+  await A.evaluate(() => { const g = window.__game; g.desktop.keys.clear(); g.computer.api.setPowers(false); });
   const cut = [];
   for (const how of ['head', 'waist']) {
     await until(A, () => !window.__game.player.torn); await until(B, `${ann}.avatar.root.visible`);

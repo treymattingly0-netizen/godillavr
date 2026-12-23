@@ -40,6 +40,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   const B = await open('Ben', 480, 300), C = await open('Cal', 240, 150);
   for (const p of [A, B, C]) await until(p, () => window.__game.remotes.count === 2);
+  for (const p of [A, B, C]) await p.evaluate(() => { window.__game.gore.luck = 0; }); // (no arms lost by chance: they'd stop working)
   // Ben casts; Ann is inside, Cal outside.
   await place(B, 20, 20); await place(A, 20, 15, Math.PI); await place(C, 20, 34); await A.waitForTimeout(1200);
   for (const p of [A, B]) await p.addStyleTag({ content: '#panel,#vr{display:none}' });

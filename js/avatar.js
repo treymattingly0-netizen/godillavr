@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { fleshMat } from './flesh.js?v=261223.0156.0ea1';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.0156.0ea1';
-import { SURFACES } from './world.js?v=261223.0156.0ea1';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
+import { fleshMat, longBone } from './flesh.js?v=261223.0439.fc90';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.0439.fc90';
+import { SURFACES } from './world.js?v=261223.0439.fc90';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -234,6 +234,12 @@ const arm = (r0, r1, r2) => shared(barrel([[0, r0, r0], [0.1, (r0 + r1) / 2 + 0.
   .rotateX(Math.PI / 2).scale(1, 1, 1 / 0.3));
 const UPPER_GEO = arm(0.056, 0.074, 0.056), FORE_GEO = arm(0.056, 0.074, 0.05);
 
+// For arms that grow back: a bare bone along +Z (unit length), and raw muscle
+let BONE = null;
+const boneGeo = () => (BONE ??= shared(longBone(0.3, 0.0165, false).rotateX(Math.PI / 2).scale(1, 1, 1 / 0.3)));
+const RAW = new THREE.MeshStandardMaterial({ color: 0xa3201c, roughness: 0.3, map: noiseTex(0.55, 1, 6) });
+RAW.userData.shared = true;
+
 const TORSO = [[-0.21, 0.108, 0.1], [-0.19, 0.122, 0.112], [-0.03, 0.172, 0.158], [0.03, 0.172, 0.158], [0.16, 0.138, 0.128], [0.195, 0.115, 0.105]];
 const HEAD = [[-0.125, 0.074, 0.076], [-0.115, 0.082, 0.085], [-0.03, 0.11, 0.112], [0.045, 0.11, 0.112], [0.112, 0.086, 0.09], [0.125, 0.07, 0.074]];
 
@@ -294,6 +300,8 @@ export class Avatar {
     this._bloody = [0, 0];
     this.gone = [0, 0]; // arms: 0 whole, 1 off at the elbow, 2 off at the shoulder
     this.stumps = null;
+    this.grow = [0, 0]; // 0-1: how far the missing half of an arm has grown back
+    this._new = [null, null];
 
     // Name tag floating above the head (other players only).
     this.nameTag = null;
@@ -306,6 +314,7 @@ export class Avatar {
     this._shoulder = new THREE.Vector3();
     this._wrist = new THREE.Vector3();
     this._elbow = new THREE.Vector3();
+    this._tip = new THREE.Vector3();
     this._dir = new THREE.Vector3();
     this._pole = new THREE.Vector3();
   }
@@ -445,6 +454,24 @@ export class Avatar {
     c.r += 0.9 * heat + 2.6 * red; c.g = c.g * (1 - red) + 0.22 * heat + 0.03 * red; c.b *= 1 - red;
   }
 
+  // The half of an arm that's growing back: a bone shoots out, muscle creeps along it, then fur; at the end a small hand.
+  _regrow(i, arm, elbow, wrist) {
+    const k = this.gone[i] ? this.grow[i] : 0;
+    let n = this._new[i];
+    if (!k) { if (n) n.bone.visible = n.meat.visible = n.fur.visible = false; return; }
+    if (!n) {
+      const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; this.root.add(m); return m; };
+      n = this._new[i] = { bone: add(boneGeo(), fleshMat().flesh), meat: add(FORE_GEO, RAW), fur: add(FORE_GEO, this.fur) };
+    }
+    const upper = this.gone[i] === 2, from = upper ? this._shoulder : elbow, to = upper ? elbow : wrist, part = (a, b) => { const x = Math.max(0, Math.min(1, (k - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const grow = (m, len, w) => { m.visible = len > 0.01; if (!m.visible) return; this._place(m, from, this._tip.lerpVectors(from, to, len)); m.scale.x = m.scale.y = w; };
+    n.meat.geometry = n.fur.geometry = upper ? UPPER_GEO : FORE_GEO;
+    const throb = 1 + 0.04 * Math.sin(performance.now() / 60);
+    grow(n.bone, part(0, 0.4), 1); grow(n.meat, part(0.2, 0.72), 0.8 * throb); grow(n.fur, part(0.6, 1), 0.98);
+    const hand = this.handMeshes[i], size = upper ? 0 : part(0.7, 1);
+    if (size > 0.02) { hand.visible = true; hand.scale.setScalar(size * (1 + 0.12 * Math.sin(size * 3.14))); }
+  }
+
   // The end of the index finger, or a point `beyond` metres past it.
   fingertip(i, beyond, out) {
     const tip = this.handMeshes[i].userData.joints[0][1];
@@ -467,11 +494,11 @@ export class Avatar {
     for (let i = 0; i < 2; i++) {
       const hand = player.hands[i];
       const side = i === 0 ? -1 : 1;
-      const visible = hand.tracked;
+      const visible = hand.tracked || this.gone[i] > 0; // (a lost hand isn't tracked, but its stump shows)
       const arm = this.arms[i];
       arm.upper.visible = visible && this.gone[i] < 2;
-      arm.fore.visible = this.handMeshes[i].visible = visible && !this.gone[i];
-      if (this.stumps) this.stumps[i][0].visible = visible && this.gone[i] === 1;
+      arm.fore.visible = this.handMeshes[i].visible = hand.tracked && !this.gone[i];
+      if (this.stumps) { this.stumps[i][0].visible = visible && this.gone[i] === 1 && this.grow[i] < 0.15; this.stumps[i][1].visible = this.gone[i] === 2 && this.grow[i] < 0.15; }
       if (!visible) continue;
 
       const far = this.stretch?.[i], at = far?.at ?? (hand.view || hand.pos); // far: a rubber arm (js/simian.js); (other players send only where to draw it)
@@ -508,6 +535,7 @@ export class Avatar {
       this._place(arm.fore, elbow, wrist);
       if (!far && this.handMeshes[i].scale.x !== 1) this.handMeshes[i].scale.setScalar(1);
       if (far) { const d = this._shoulder.distanceTo(wrist), w = Math.max(0.3, 1 - 0.14 * d); this.handMeshes[i].scale.setScalar(1 + Math.min(1.6, 0.25 * d)); arm.upper.scale.x = arm.upper.scale.y = arm.fore.scale.x = arm.fore.scale.y = w; } // stretched thin
+      this._regrow(i, arm, elbow, wrist);
       if (this.gone[i] === 1) { const s = this.stumps[i][0]; s.position.copy(elbow); s.quaternion.copy(arm.upper.quaternion); }
     }
   }

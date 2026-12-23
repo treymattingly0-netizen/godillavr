@@ -160,6 +160,17 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await p.evaluate(async () => { const c = __xr.controllers.right, w = (ms) => new Promise((r) => setTimeout(r, ms)), seen = async (v) => { const t = performance.now(); while (!!__game.xrInput._held[1][4] !== v && performance.now() - t < 3000) await w(4); }; for (let i = 0; i < 2; i++) { c.updateButtonValue('a-button', 1); await seen(true); c.updateButtonValue('a-button', 0); await seen(false); } });
   check('A twice makes you fly, once does not', !single && await until(() => __game.saiyan.flying && !__game.player.grounded && __game.player.torsoPos.y > 0.5));
 
+  // The left stick: a quick click mutes, holding it heals
+  const stick = (v) => p.evaluate((v) => __xr.controllers.left.updateButtonValue('thumbstick', v), v);
+  await p.evaluate(() => { const g = __game, a = g.xrInput.actions; g.gore.luck = 0; window.mutes = 0; a.toggleMute = () => { window.mutes++; }; g.gore.hit(g.remotes.locals[0], { wounds: 1 }); });
+  // (from inside the page: this computer is too slow for a quick click from here)
+  await p.evaluate(async () => { const c = __xr.controllers.left, seen = async (v) => { while (!!__game.xrInput._held[0][3] !== v) await new Promise((r) => setTimeout(r, 4)); }, now = performance.now.bind(performance); const t = now(); performance.now = () => t; c.updateButtonValue('thumbstick', 1); await seen(true); c.updateButtonValue('thumbstick', 0); await seen(false); performance.now = now; });
+  const quick = await p.evaluate(() => window.mutes === 1 && __game.player.gore.wounds === 1);
+  await stick(1);
+  const healed = await until(() => __game.player.gore.wounds === 0);
+  await stick(0); await p.waitForTimeout(400);
+  check('a quick click of the left stick mutes, holding it heals', quick && healed && await p.evaluate(() => window.mutes === 1));
+
   // Slingshot Simian: X grabs and flings, a fist at the mouth blows up
   await p.evaluate(() => { const g = __game; g.saiyan.toggleFlight(); g.computer.api.setFighter('simian'); g.rig.position.set(15, 0, 15); g.player.lastRigPos.copy(g.rig.position); g.player.velocity.set(0, 0, 0); g.player.resetHands(); __xr.quaternion.set(-0.04, 0, 0, 0.9992); });
   await p.waitForTimeout(500);

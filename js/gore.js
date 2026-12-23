@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
-import { goreSound } from './sfx.js?v=261223.0156.0ea1';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261223.0156.0ea1';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261223.0156.0ea1';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261223.0156.0ea1';
-import { TornBodies } from './ragdoll.js?v=261223.0156.0ea1';
-import { Atoms } from './atoms.js?v=261223.0156.0ea1';
-import { SHAPES } from './avatar.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
+import { goreSound, regrowSound } from './sfx.js?v=261223.0439.fc90';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261223.0439.fc90';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261223.0439.fc90';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261223.0439.fc90';
+import { TornBodies } from './ragdoll.js?v=261223.0439.fc90';
+import { Atoms } from './atoms.js?v=261223.0439.fc90';
+import { SHAPES } from './avatar.js?v=261223.0439.fc90';
 
 // What happens when someone is hit: Red wounds them, Purple tears them apart. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -85,7 +85,7 @@ export class Gore {
     let i = R() < 0.5 ? 0 : 1;
     if (dir && R() < 0.75) { const right = this._d.set(1, 0, 0).applyQuaternion(who.avatar.torso.quaternion); if (Math.abs(right.dot(dir)) > 0.25) i = right.dot(dir) < 0 ? 1 : 0; }
     if (g.arms[i] === 2) i = 1 - i;
-    if (g.arms[i] === 2 || !s.hands[i].tracked) return;
+    if (g.arms[i] === 2 || (!s.hands[i].tracked && !g.arms[i])) return;
     g.arms[i] = g.arms[i] === 1 || R() < 0.35 ? 2 : 1;
     g.wounds = Math.max(g.wounds, 1);
   }
@@ -132,10 +132,10 @@ export class Gore {
   _show(who, g, dt) {
     const { state, avatar } = who;
     let s = this.seen.get(who);
-    if (!s) this.seen.set(who, s = { touching: [false, false], drip: 0, ink: [0, 0], arms: [...g.arms], spurt: [9, 9] });
+    if (!s) this.seen.set(who, s = { touching: [false, false], drip: 0, ink: [0, 0], arms: [...g.arms], spurt: [9, 9], grow: [0, 0] });
     s.hits = g.hits; s.torn = g.torn;
     avatar.setTorn(g.torn);
-    if (g.torn) { s.ink = [0, 0]; s.arms = [0, 0]; return; }
+    if (g.torn) { s.ink = [0, 0]; s.arms = [0, 0]; s.grow = [0, 0]; return; }
     this._arms(who, g, s, dt);
     avatar.setWounds(g.wounds);
     if (g.wounds > 0 && (s.drip -= dt) <= 0) {
@@ -165,17 +165,22 @@ export class Gore {
   }
 
   _arms(who, g, s, dt) {
-    const { avatar } = who;
+    const { avatar, state } = who;
     for (let i = 0; i < 2; i++) {
       const was = s.arms[i], is = g.arms[i];
       if (is > was) {
-        const at = who.state.hands[i].tracked && this.torn.shed(avatar, i, was, is, this.api.wayAt(who.state.torsoPos), !!who.me);
-        avatar.setArm(i, is); s.spurt[i] = 0;
+        const at = avatar.arms[i].upper.position.lengthSq() > 0 && this.torn.shed(avatar, i, was, is, this.api.wayAt(who.state.torsoPos), !!who.me);
+        avatar.setArm(i, is); s.spurt[i] = 0; s.grow[i] = 0;
         goreSound('limb', who.state.torsoPos);
         if (at) { this.blood.spray(at, this._d.set(0, 0, 0), { n: 45, speed: 3, up: 3.2, size: 0.02, mark: 0.4, threads: 10, mist: 6 }); this._lumps([0, 1, 3, 2, 2, 0, 0, 0, 0], at, this._d.set(0, 0, 0), false, avatar.fur.color); }
-      } else if (is < was) avatar.setArm(i, is);
+      } else if (is < was) { avatar.setArm(i, is); s.grow[i] = 0; s.spurt[i] = 9; if (state.mending || state.orbFlags < 0) regrowSound('snap', avatar.arms[i].upper.position); }
       s.arms[i] = is;
-      if (!is || (is === 1 && !who.state.hands[i].tracked)) continue;
+      // Growing back while they heal themselves (js/regrow.js): half an arm at a time. If they stop, it withers.
+      const mends = state.mending || (state.orbFlags || 0) < 0;
+      s.grow[i] = is ? Math.max(0, Math.min(1, s.grow[i] + (mends ? dt / CONFIG.regrow.arm : -dt * 1.5))) : 0;
+      avatar.grow[i] = s.grow[i];
+      if (s.grow[i] === 1 && state.gore === g) { g.arms[i]--; continue; } // (only on the device that moves them)
+      if (!is || s.grow[i] > 0) continue;
       // The stump pumps blood with every heartbeat, less and less.
       const old = s.spurt[i], t = s.spurt[i] += dt, beat = t < 6 ? 0.42 : 1.1;
       if (Math.floor(t / beat) === Math.floor(old / beat)) continue;

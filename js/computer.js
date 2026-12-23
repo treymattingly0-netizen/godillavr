@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
-import { MAX_PLAYERS } from './net.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
+import { MAX_PLAYERS } from './net.js?v=261223.0439.fc90';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -318,7 +318,7 @@ export class Computer {
       opt(2, `Turning: ${info.turnMode.toUpperCase()}`, 235);
       line('Snap / smooth use the right stick', 268, 22, '#9fb3c8');
       opt(3, `Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 310);
-      line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Clicking a thumbstick in also mutes / unmutes', 343, 22, '#9fb3c8');
+      line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'A quick click of a thumbstick also mutes / unmutes', 343, 22, '#9fb3c8');
       opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
       if (!this.message) line('Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
     } else if (page === 'FIGHTER') {
@@ -333,7 +333,7 @@ export class Computer {
       const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
       moves.forEach((m, i) => line(m, 322 + i * 32, 24, color));
       if (over) line('This event is over: these powers no longer work', 422, 26, '#ff8a7a', true);
-      else line(info.powersOn ? 'Powers are ON' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
+      else line(info.powersOn ? 'Powers are ON.  HEAL: click the left stick in and hold it' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

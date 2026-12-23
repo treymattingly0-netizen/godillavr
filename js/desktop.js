@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -8,6 +8,7 @@ import { CONFIG } from './config.js?v=261223.0156.0ea1';
 //   Z / X / F  hold to charge Blue / Red / Hollow Purple, let go to fire (while available); as King of Capuchins Z / X slash, F is the barrage; as One Hit Kill Z / X are your fists
 //   As Super Saiyan Gorilla Z / X punch when let go, F is the Kamehameha, T teleports, H flies (W/A/S/D steer)
 //   As Slingshot Simian Z / X punch when let go, hold T for the slingshot, hold F to blow up a fist; then hold X to lift it and let go to smash
+//   B        hold to heal (js/regrow.js)
 //   G        hold for the domain expansion
 //   R        hold for five seconds to respawn
 //   Q / E    press left / right hand into the ground and hold

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261223.0156.0ea1';
-import { MAX_PLAYERS, validPose } from './net.js?v=261223.0156.0ea1';
+import { Avatar } from './avatar.js?v=261223.0439.fc90';
+import { MAX_PLAYERS, validPose } from './net.js?v=261223.0439.fc90';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -10,7 +10,8 @@ import { MAX_PLAYERS, validPose } from './net.js?v=261223.0156.0ea1';
 //      leftCurl(3), rightCurl(3)]                                                // 25-30
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching,
 // bits 4-7 orbs (see purple.js), bit 14 slashes around the hands (see king.js), bits 15-18 charged fists (see hero.js), bits 8-13 hits, wounds and torn apart (see gore.js),
-// bit 19 Kamehameha (saiyan.js), bits 20-24 missing arms and how a body was cut (gore.js), bits 25-27 strength in a clash (clash.js)
+// bit 19 Kamehameha (saiyan.js), bits 20-24 missing arms and how a body was cut (gore.js), bits 25-27 strength in a clash (clash.js),
+// bits 28-30 Slingshot Simian (simian.js), bit 31 healing (regrow.js)
 // (Older 17-number packets are still accepted.)
 const LEN = 31;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -18,7 +19,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 export function packPlayer(p) {
   const h = p.hands;
-  const flags = (h[0].tracked ? 1 : 0) | (h[1].tracked ? 2 : 0) | (h[0].touching ? 4 : 0) | (h[1].touching ? 8 : 0) | (p.orbFlags || 0) | (p.goreFlags || 0) | (p.clashFlags || 0);
+  const flags = (h[0].tracked ? 1 : 0) | (h[1].tracked ? 2 : 0) | (h[0].touching ? 4 : 0) | (h[1].touching ? 8 : 0) | (p.orbFlags || 0) | (p.goreFlags || 0) | (p.clashFlags || 0) | (p.mending ? 1 << 31 : 0);
   return [
     p.headPos.x, p.headPos.y, p.headPos.z,
     p.headQuat.x, p.headQuat.y, p.headQuat.z, p.headQuat.w,

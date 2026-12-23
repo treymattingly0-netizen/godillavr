@@ -44,7 +44,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - The status bar shows the room, connection status, players (n/10) and the build version.
 - **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
-  - Button 3 mutes.
+  - Button 3 mutes. On the left stick only a quick click does; holding it in heals (`js/regrow.js`).
   - A twice (button 4, right hand): Super Saiyan Gorilla flies. A and X are also part of the domains. (The button that showed the hitboxes was removed at the owner's request.)
   - Button 5 (B / Y) respawns, but only when held for 5 seconds (`CONFIG.respawnHold`).
 
@@ -69,6 +69,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/hero.js` | The third fighter, One Hit Kill: charging fists, recognising a punch, what each stage does (shot kind 7, `r` = stage). Settings in `CONFIG.hero`. |
 | `js/saiyan.js` | The fourth fighter, Super Saiyan Gorilla: Kamehameha, teleport, far punch, flight (shot kinds 8, 9, 10). Settings in `CONFIG.saiyan`. |
 | `js/simian.js` | The fifth fighter, Slingshot Simian: Snap Punch, Slingshot, Wrecking Fist (shot kinds 13, 14, 15, `r` = hand; pose flag bits 28-30). Sets `avatar.stretch`, where a stretched arm is drawn to. Settings in `CONFIG.simian`. |
+| `js/regrow.js` | Regrow, the healing every fighter has: energy, glow, steam. Arms growing back are timed in `gore.js` and drawn in `avatar.js` (`_regrow`). Flag bit 31. Settings in `CONFIG.regrow`. |
 | `js/clash.js` | Two domains fighting: the border, the sign, how hard you shake. Settings in `CONFIG.clash`. |
 | `js/swing.js` | Notices a punch (used by both fighters who punch). |
 | `js/fistfx.js` | How it looks: fire, dust, sparks and wind (one draw call), the wind around a fist, shock waves. |
@@ -124,18 +125,18 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `mpfull.js` | Multiplayer: 3 players, room isolation, movement sync, host migration, 6 players in one room | 17/17 |
 | `nettest.js` | Bad networks: matchmaking server lost, failed voice calls, late audio, dropping out of a full room, host asleep, junk data, older versions | 12/12 |
 | `domaintest.js` | Infinite Void: hold time, freezing, cooldown, end date; surfaces light the fingers | 16/16 |
-| `kingtest.js` | King of Capuchins: swings, slash, barrage to atoms, Malevolent Shrine, cooldowns, remembered choice | 24/24 |
+| `kingtest.js` | King of Capuchins: swings, slash, barrage to atoms, Malevolent Shrine and no way out of it, cooldowns, remembered choice | 28/28 |
 | `herotest.js` | One Hit Kill: three stages, punches, wounds and knockback, cone split, crater, blocks, ground closing, host limits | 18/18 |
 | `carvetest.js` | Cutting blocks: the smaller piece falls off, Purple's tunnels and trench, the same for everyone, solid in the new shape, growing back | 12/12 |
 | `voicetest.js` | Measures voices with fake microphones: nobody goes quiet by dying, both ways; muting while dead | 9/9 |
-| `goretest.js` | Arms coming off and growing back, bodies cut in two, others see the same | 10/10 |
+| `goretest.js` | Arms coming off and growing back, bodies cut in two, a lost arm does nothing, Regrow, others see the same | 17/17 |
 | `clashtest.js` | Domain clashes: no effect meanwhile, shaking decides, everyone agrees, breaking out, ties | 12/12 |
 | `saiyantest.js` | Super Saiyan Gorilla: beam, carving, atoms, teleport, far knockback, flight, what others see | 16/16 |
 | `simiantest.js` | Slingshot Simian: stretching arm, being flung, the blown-up fist, what others see | 17/17 |
 | `purpletest.js` | The powers: Blue pulls, Red blasts and wounds, Purple tears apart, cooldown, end date; gore, healing, coming back | 22/22 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
-| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, leaving VR, failed VR start, the powers of all fighters with controllers | 30/30 |
+| `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, respawn, mute and heal on the left stick, leaving VR, failed VR start, the powers of all fighters with controllers | 31/31 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
 Screenshots go to `tests/out/`, which is git-ignored.
@@ -165,8 +166,9 @@ Test notes:
 - **Fighters:** picked on the FIGHTER page (saved per player, default Strongest Gorilla of Today = Blue/Red/Purple/Infinite Void). The OPT 4 powers switch covers both and is off by default. No fighter has an end date.
 - **King of Capuchins:** grip + swing = slash (one wound; a fourth takes them apart). Both grips, hands together 0.6 s = a box of slashes for 2.5 s; one second inside turns you to atoms. Both grips + X + A for 5 s = Malevolent Shrine: 10 s, 10 m, everyone but the caster is cut every 0.3 s but never killed; they can run out.
 - **One Hit Kill:** the owner's idea: one punch in three stages, by how long the fist (grip + trigger) is held. 2.5 s fire: two wounds and a knock. 5 s glowing red: splits the ground in a cone. 7.5 s wind: kills whoever it hits, a 4 m crater, blocks shatter. No end date. Holes are real for hands and bodies: `World.distanceTo` cuts them out of the ground box, and `js/player.js` is unchanged. They close after about 30 s, and are never dug under the computer or the gorilla machine. Someone who joins while there's a hole doesn't see it. (The owner had the times halved from 5 / 10 / 15.)
-- **Domain clash (`js/clash.js`):** the owner left it to us what decides. Two overlapping domains cancel each other's effect; both casters shake their fists, wounds make you weaker, and the border moves. Strength travels in pose flag bits 25-27; the host decides and sends shot kind 12 (clients can't). The winner's domain lasts its full time and wounds the loser; a near tie breaks both and throws everyone. Someone inside a domain can open their own in 3 s instead of 5, even while frozen.
-- **Losing body parts:** hits can take an arm off at the elbow or shoulder (`CONFIG.gore.limb`), it grows back as you heal. It's only what you see: the hand keeps working, or people couldn't move. The fourth King slash cuts the head off or the body in two. All of it is in the pose flags (bits 20-24).
+- **Domain clash (`js/clash.js`):** the owner left it to us what decides. Two overlapping domains cancel each other's effect; both casters shake their fists, wounds make you weaker, and the border moves. Strength travels in pose flag bits 25-27; the host decides and sends shot kind 12 (clients can't). The winner's domain lasts its full time and wounds the loser; a near tie breaks both and throws everyone. Someone inside a domain can open their own in 3 s instead of 5, even while frozen. **Nobody gets out of someone else's domain** (the owner's wish, `Domain.contain`): thrown, flying, teleporting or dying, they stay in it; holding respawn doesn't work there. Only the caster can leave. The only answer is a clash.
+- **Regrow:** the owner asked for step-by-step healing on the held left stick, in the style of a well-known anime technique; name and looks are our own. Arms first (bone, muscle, fur, 1.3 s for each half), then wounds. 7 s of energy, 15 s to refill. Needs powers on; not while frozen or dead.
+- **Losing body parts:** hits can take an arm off at the elbow or shoulder (`CONFIG.gore.limb`), it grows back as you heal. A lost arm doesn't work (the owner's wish): no pushing off, no powers, no keys (`Player.lost`); with both gone you can't move until they're back, or you hold respawn. The fourth King slash cuts the head off or the body in two. All of it is in the pose flags (bits 20-24).
 - **Super Saiyan Gorilla:** the owner asked for a DBZ fighter. A + X held with hands together 1.2 s = Kamehameha (the owner chose those buttons, not the triggers): a thin beam that follows your eyes for up to 4 s, ends as soon as you let go or your hands come apart, burns a trail (shot kind 11), lifts you when aimed down, carries people off and turns them to atoms after a second. Hand at the side of the head marks the spot you look at; gripping teleports you there. A punch does one wound but throws very far. **Flight is a first version** (A twice, left stick flies where you look): the owner said they will work on the mechanic later. It only sets the body's velocity before `js/player.js` runs, which is unchanged.
 - **Slingshot Simian:** the owner asked for rubber powers in the style of a well-known pirate anime, with three moves of our choice. He's deliberately our own character: own name, colors and move names; keep it that way. Fist + punch = the arm shoots out 12 m. A or X held = that hand grabs the spot you look at (up to 26 m), letting go flings you there. A fist held at the mouth 1.5 s blows up; you keep it for 5 s (the owner asked for this instead of a bouncing ball) and swing it: sideways throws people, from above crushes them (dead), on the ground it makes a crater. The attacker decides when it hits and sends a slam; the host only takes those while the pose flags say the fist is blown up. The hand's collider never moves, only where the arm is drawn, so climbing and running are untouched.
 - **Cutting the map:** the owner asked for slashes to cut the smaller piece off whatever block they hit, and for Hollow Purple to carve holes. Only blocks marked `breakable` in `main.js`, and the ground. The loose piece is only for looks (you can't stand on it); what stays is solid in its new shape and grows back.

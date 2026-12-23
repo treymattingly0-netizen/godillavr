@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 
@@ -19,6 +19,7 @@ export class XRInput {
     this.hands = [null, null];
     this.handQuats = [null, null]; // which way each hand points (only for drawing)
     this.domainHands = [false, false]; // X / A + grip on that hand
+    this.healHeld = false;        // left stick clicked in, and held
     this.stick = [0, 0];          // left thumbstick: right, back
     this.thumbs = [false, false]; // X, A down
     this.respawnHeld = false;     // B or Y down
@@ -77,7 +78,11 @@ export class XRInput {
 
     const b = gp.buttons, held = this._held[s];
     const pressed = (i) => b[i]?.pressed && !held[i];
-    if (pressed(3)) this.actions.toggleMute();  // thumbstick click
+    // Thumbstick click: mutes. The left one heals while it's held (js/regrow.js), so there only a short click mutes.
+    if (s === 0) {
+      const now = performance.now();
+      if (b[3]?.pressed) { if (!held[3]) this._stickAt = now; this.healHeld = now - this._stickAt > 350; } else { if (held[3] && !this.healHeld) this.actions.toggleMute(); this.healHeld = false; }
+    } else if (pressed(3)) this.actions.toggleMute();
     this.thumbs[s] = !!b[4]?.pressed;
     if (s === 1 && pressed(4) && !this.thumbs[0]) { // A twice, quickly (with X it's the Kamehameha)
       const now = performance.now();

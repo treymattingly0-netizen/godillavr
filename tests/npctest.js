@@ -58,6 +58,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const B = await open('Ben', 240, 150), C = await open('Cal', 240, 150);
   for (const p of [B, C]) check('a newcomer sees them all', await until(p, () => window.__game.remotes.npcs.size === 6 && window.__game.herd.list.length === 0));
   await until(B, () => window.__game.remotes.count === 2);
+  for (const p of [A, B, C]) await p.evaluate(() => { window.__game.gore.luck = 0; }); // (no arms lost by chance)
   const same = async () => { const [a, c] = await Promise.all([A, B].map((p) => p.evaluate(() => { const g = window.__game, l = g.net.isHost ? g.herd.list.map((n) => [n.id, n.player.torsoPos]) : [...g.remotes.npcs].map(([id, r]) => [id, r.state.torsoPos]); return Object.fromEntries(l.map(([id, p]) => [id, p.toArray()])); }))); return Object.keys(a).every((id) => c[id] && Math.hypot(a[id][0] - c[id][0], a[id][2] - c[id][2]) < 1.5); };
   let ok = false; for (let i = 0; i < 10 && !ok; i++) { ok = await same(); await A.waitForTimeout(150); }
   check('in the same places', ok);

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
-import { kiSound } from './sfx.js?v=261223.0156.0ea1';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0156.0ea1';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0156.0ea1';
-import { PunchSwing } from './swing.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
+import { kiSound } from './sfx.js?v=261223.0439.fc90';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0439.fc90';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0439.fc90';
+import { PunchSwing } from './swing.js?v=261223.0439.fc90';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  hold A and X with your hands close together: a ball of energy grows between them, then
@@ -273,6 +273,7 @@ export class Saiyan {
     }
     if (desktop ? !key : p.hands.every((h) => h.curl[1] <= 0.6)) this._ported = false; // let go before the next one
     this.spot = aim >= 0 && !this._ported ? this._lookSpot() : null;
+    if (this.spot && this.allowed && !this.allowed(this.spot)) this.spot = null; // (not out of a domain)
     this.mark.show(this.spot);
     if (!this.spot || !grip) { this._port = 0; return; }
     if (this._port === 0) this.api.pulse(aim, 0.4, 60);

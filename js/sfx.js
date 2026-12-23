@@ -256,6 +256,17 @@ export function rubberSound(what, pos, n) {
   if (ctx) RUBBER[what](placed(pos), n);
 }
 
+// Healing yourself (js/regrow.js)
+const REGROW = {
+  start: (o) => { air(o, 'bandpass', 600, 3200, 0.7, 0.6, 0.2, 1.5); [220, 330, 440].forEach((f, i) => tone(o, 'sine', f, f * 1.5, 0.9, 0.22, 0.15, i * 0.07)); },
+  hum: (o) => { tone(o, 'sine', 196, 208, 0.65, 0.16, 0.2); tone(o, 'triangle', 294, 311, 0.65, 0.07, 0.2); air(o, 'highpass', 5000, 6500, 0.6, 0.12, 0.2); for (let i = 0; i < 4; i++) air(o, 'bandpass', 700 + Math.random() * 900, 400, 0.05, 0.35, 0.004, 5, Math.random() * 0.5); },
+  wound: (o) => { tone(o, 'sine', 392, 587, 0.35, 0.3, 0.02); air(o, 'bandpass', 900, 500, 0.15, 0.5, 0.01, 3); },
+  snap: (o) => { air(o, 'bandpass', 2400, 900, 0.06, 0.9, 0.001, 2); tone(o, 'triangle', 330, 660, 0.3, 0.35, 0.01, 0.04); air(o, 'lowpass', 900, 250, 0.25, 0.7, 0.01, 1, 0.03); },
+};
+export function regrowSound(what, pos) {
+  if (ctx) REGROW[what](placed(pos));
+}
+
 // Two domains fighting (js/clash.js)
 const CLASH = {
   start: (o) => { tone(o, 'sine', 62, 30, 3, 1, 0.01); [131, 196, 277, 415].forEach((f, i) => tone(o, 'sawtooth', f, f * 0.98, 2.4, 0.12, 0.01, i * 0.02)); air(o, 'lowpass', 8000, 150, 1.6, 1, 0.005); air(o, 'highpass', 4500, 1200, 0.2, 1, 0.002); },

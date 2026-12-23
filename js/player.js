@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -109,6 +109,9 @@ export class Player {
     this.resetHands();
   }
 
+  // Has this arm come off? (js/gore.js) Then the hand can't touch, push or fight until it has grown back.
+  lost(i) { return !!this.gore?.arms[i]; }
+
   // Can't do anything right now
   get helpless() { return this.frozen || this.torn; }
 
@@ -149,6 +152,13 @@ export class Player {
     this.resetHands();
     this.velocity.copy(velocity);
     this.knockT = Math.max(this.knockT, 0.1);
+  }
+
+  // Put the player somewhere else, `by` from here, without changing anything about how they move.
+  shift(by) {
+    this.rig.position.add(by); this.rig.updateMatrixWorld();
+    this.lastRigPos.add(by); this.headPos.add(by); this.torsoPos.add(by);
+    for (const h of this.hands) { h.pos.add(by); h.view.add(by); }
   }
 
   // Turn the player around their head (snap or smooth turning). Like GorillaLocomotion's Turn,
@@ -280,11 +290,12 @@ export class Player {
     this._bodyCollision(input, head);
 
     // 2. First hand pass: does each hand hit something, and how should the body move?
+    const handAt = (hand) => (this.lost(hand.index) ? null : input.hands[hand.index]);
     const gravityNudge = this._move.set(0, 2 * C.gravity * dt * dt, 0);
     const colliding = [false, false];
     for (const hand of this.hands) {
       hand.first.set(0, 0, 0);
-      const local = input.hands[hand.index];
+      const local = handAt(hand);
       if (!local) { hand.tracked = false; hand.touching = false; hand.needsInit = true; continue; }
       hand.tracked = true;
       const cur = this._currentHand(hand, local, head);
@@ -324,7 +335,7 @@ export class Player {
 
     // 3. Final hand positions (with a little slide when both hands are down).
     for (const hand of this.hands) {
-      const local = input.hands[hand.index];
+      const local = handAt(hand);
       if (!local) continue;
       const cur = this._currentHand(hand, local, head);
       if (knocked) { hand.pos.copy(cur); continue; }
@@ -355,7 +366,7 @@ export class Player {
 
     // A hand left far behind (e.g. stuck behind a wall) lets go.
     for (const hand of this.hands) {
-      const local = input.hands[hand.index];
+      const local = handAt(hand);
       if (!local || !colliding[hand.index]) continue;
       const c = this._currentHand(hand, local, head);
       if (c.distanceTo(hand.pos) > C.unStickDistance && !this.world.sweep(head, c, r * C.precision, this._end, this._n2)) {
@@ -392,7 +403,11 @@ export class Player {
   _placeHands(dt, input, head) {
     for (const hand of this.hands) {
       const local = input.hands[hand.index];
-      if (!local) { hand.slack.set(0, 0, 0); hand.lay = 0; continue; }
+      if (!local) {
+        hand.slack.set(0, 0, 0); hand.lay = 0;
+        if (this.lost(hand.index)) hand.view.set(hand.index ? 0.3 : -0.3, -0.4, -0.05).applyQuaternion(this._yawQ).add(head); // (the stump hangs down)
+        continue;
+      }
       // In the air, exactly at the controller (the body may have been nudged since hand.pos was
       // worked out). On a surface, where it's held; on letting go it glides back instead of jumping.
       const at = this._currentHand(hand, local, head);

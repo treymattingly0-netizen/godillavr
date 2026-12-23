@@ -20,6 +20,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await until(A, () => window.__game.net.isHost);
   const B = await open('Ben', 240, 150);
   for (const p of [A, B]) await until(p, () => window.__game.remotes.count === 1);
+  for (const p of [A, B]) await p.evaluate(() => { window.__game.gore.luck = 0; }); // (no arms lost by chance: they'd stop working)
   const place = (p, x, z, yaw = 0) => p.evaluate(([x, z, yaw]) => { const g = window.__game; g.rig.position.x = x; g.rig.position.z = z; g.desktop.yaw = yaw; g.desktop.pitch = 0; g.player.velocity.set(0, 0, 0); }, [x, z, yaw]);
   const key = (p, k, on) => p.evaluate(([k, on]) => window.__game.desktop.keys[on ? 'add' : 'delete'](k), [k, on]);
   await A.addStyleTag({ content: '#panel,#vr{display:none}' });

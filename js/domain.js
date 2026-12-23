@@ -1,24 +1,27 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0156.0ea1';
-import { SHRINE } from './king.js?v=261223.0156.0ea1';
-import { ShrineView } from './shrine.js?v=261223.0156.0ea1';
-import { orbSound, slashSound, clashSound } from './sfx.js?v=261223.0156.0ea1';
-import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261223.0156.0ea1';
-import { Shock } from './fistfx.js?v=261223.0156.0ea1';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261223.0156.0ea1';
+import { CONFIG } from './config.js?v=261223.0439.fc90';
+import { SHRINE } from './king.js?v=261223.0439.fc90';
+import { ShrineView } from './shrine.js?v=261223.0439.fc90';
+import { orbSound, slashSound, clashSound } from './sfx.js?v=261223.0439.fc90';
+import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261223.0439.fc90';
+import { Shock } from './fistfx.js?v=261223.0439.fc90';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261223.0439.fc90';
 
 // Domain expansions. Two fighters, two domains:
 //
 // Malevolent Shrine (King of Capuchins): hold both grips, A and X for five seconds. A giant head
-// rises behind you and everyone around but you is slashed without end until it's over. It has no
-// walls, so you can run out. Its picture is in js/shrine.js.
+// rises behind you and everyone around but you is slashed without end until it's over. Its
+// picture is in js/shrine.js.
 //
 // Infinite Void (Strongest Gorilla of Today). Hold A + grip on the right hand for five seconds and a black
 // sphere swallows everything around you. Inside there is only space and a black hole, and
 // everyone in it but you is frozen until it breaks.
 //
 // Two domains that overlap clash (js/clash.js). Someone caught in a domain can still open their own,
-// faster than usual: that's the way out.
+// faster than usual: that's the only way to fight back.
+//
+// Nobody gets out of someone else's domain (see contain): not by running, flying, being thrown or teleporting,
+// and who dies in one comes back in it. Only the caster can leave. You can walk in, though.
 //
 // They're sent like a shot (kind 3 or 6: where, and which way the caster looks). Every player then runs
 // the same sphere and freezes only themselves (and the host the NPCs). The void belongs to the first fighter's powers: same switch
@@ -26,6 +29,7 @@ import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261223.0156.0ea1';
 
 const C = CONFIG.purple.domain, KD = CONFIG.king.domain, VERDICT = 12;
 const npcNumber = (id) => +id.slice(3) + 1; // 'npc12' -> 13 (0 means: a player's)
+const WALL = 0.35; // how far from the edge your body is stopped
 const BREAK = 0.8; // seconds the sphere takes to fall apart
 
 // Everything around you is drawn by direction only, as if it were endlessly far away.
@@ -169,7 +173,7 @@ export class Domain {
     this.decides = () => true; // is this the device that says who won a clash? (main.js)
     this.puffs = null;
     this.marks = [];    // light streaming into the heads of frozen players
-    this._pulseT = 0;
+    this._pulseT = 0; this._wallT = 0; this._n = new THREE.Vector3(); this._by = new THREE.Vector3();
     this._look = new THREE.Vector3();
   }
 
@@ -178,7 +182,7 @@ export class Domain {
     const p = this.player, P = this.powers, K = this.king, king = K.on;
     this.cooldown = Math.max(0, this.cooldown - dt);
     // A finished purple orb sits on the right hand: that comes first.
-    const can = holding && (king || P.on) && this.cooldown === 0 && !p.torn && P.merged === 0;
+    const can = holding && (king || P.on) && this.cooldown === 0 && !p.torn && P.merged === 0 && !p.lost(1) && !(king && p.lost(0));
     this.charge = can ? this.charge + dt / (this.trapped ? CONFIG.clash.trapped : (king ? KD : C).hold) : 0;
     if (this.charge > 0 && (this._pulseT -= dt) <= 0) {
       this._pulseT = 0.1;
@@ -320,7 +324,7 @@ export class Domain {
           this.king.cutGround(s.centre, KD.radius * 0.6, KD.radius * 0.6);
           for (const who of this.remotes.targets(s.owner)) if (who.state.torsoPos.distanceTo(s.centre) < s.radius) {
             const a = Math.random() * 6.283;
-            this.api.hurt(who, { dir: this._look.set(Math.cos(a), 0, Math.sin(a)), by: s });
+            this.api.hurt(who, { dir: this._look.set(Math.cos(a), 0, Math.sin(a)), by: s, limb: 0.03 }); // (so many cuts: or nobody would keep the arms to fight back)
             if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.8, 70);
           }
         }
@@ -335,6 +339,37 @@ export class Domain {
       who.state.freeze(on);
     }
     this._markFrozen();
+  }
+
+  // The part of the map someone caught in `cage` can be in: that domain, and while it clashes the other one too.
+  _rooms(cage) { const c = cage.clash; return c ? [c.a, c.b] : [cage]; }
+  allows(spot) { const s = this.remotes.locals[0].cage; return !s || this._rooms(s).some((q) => spot.distanceTo(q.centre) < q.radius - WALL); }
+
+  // Call after everyone moved. Who is in someone else's domain stays in it until it's over.
+  contain() {
+    for (const who of this.remotes.locals) {
+      const p = who.state, me = who.me ? 'me' : who;
+      if (who.cage && (who.cage.ending || !this.spheres.includes(who.cage))) who.cage = null;
+      if (p.torn) continue; // (remembered: they come back inside)
+      who.cage ??= this.spheres.find((s) => !s.ending && s.owner !== me && p.torsoPos.distanceTo(s.centre) < s.radius) ?? null;
+      if (!who.cage || p.frozen) continue;
+      let room = null, over = Infinity;
+      for (const s of this._rooms(who.cage)) { const d = p.torsoPos.distanceTo(s.centre) - Math.max(0.2, s.radius - WALL); if (d < over) { over = d; room = s; } }
+      if (over <= 0) continue;
+      const r = Math.max(0.2, room.radius - WALL), n = this._n.subVectors(p.torsoPos, room.centre), by = this._by.copy(p.torsoPos);
+      n.y = Math.max(-0.85 * r, Math.min(0.85 * r, n.y));
+      const flat = Math.hypot(n.x, n.z), most = Math.sqrt(r * r - n.y * n.y);
+      if (flat > most) { n.x *= most / flat; n.z *= most / flat; } // (sideways where that's enough, not into the ground)
+      by.copy(room.centre).add(n).sub(p.torsoPos);
+      p.shift(by);
+      const out = p.velocity.dot(n.normalize());
+      if (out > 0) p.velocity.addScaledVector(n, -1.3 * out);
+      if (!who.me || performance.now() < this._wallT) continue;
+      this._wallT = performance.now() + 450;
+      this.shocks.push(new Shock(this.scene, p.torsoPos.clone().addScaledVector(n, WALL), null, 1.1, 0.35, room.shrine ? 0xff6a50 : 0x9ab8ff));
+      clashSound('grind', p.torsoPos);
+      for (let i = 0; i < 2; i++) this.api.pulse(i, 0.8, 90);
+    }
   }
 
   _markFrozen() {

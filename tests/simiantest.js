@@ -80,7 +80,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('sideways it sends them flying, hurt but alive', await until(A, () => window.__game.player.torsoPos.z < 11 && window.__game.player.gore?.wounds >= 2 && !window.__game.player.torn));
   await B.evaluate(() => { window.__game.simian.big.left = 0.2; });
   check('then it goes flat, and needs a rest', await until(B, () => !window.__game.simian.big && !window.__game.simian.mitts.size && window.__game.simian.cooldown.fist > 0) && await until(A, () => !window.__game.simian.mitts.size));
-  await until(A, () => !window.__game.player.gore?.wounds, null, 60000);
+  await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); });
   await place(A, 24, 15.6); await A.waitForTimeout(500);
   await B.evaluate(() => window.__game.simian.api.send(15, [24.1, 0.9, 15.7], [0, 0, -1], 1)); await A.waitForTimeout(1200);
   // (Ann is the host: she only believes it from a blown-up fist)

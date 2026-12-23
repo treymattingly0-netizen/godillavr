@@ -22,6 +22,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await until(A, () => window.__game.net.isHost);
   const B = await open('Ben', 240, 150), C = await open('Cal', 240, 150);
   for (const p of [A, B, C]) await until(p, () => window.__game.remotes.count === 2);
+  for (const p of [A, B, C]) await p.evaluate(() => { window.__game.gore.luck = 0; }); // (no arms lost by chance: they'd stop working)
   const place = (p, x, z) => p.evaluate(([x, z]) => { const g = window.__game; g.rig.position.x = x; g.rig.position.z = z; g.desktop.yaw = 0; g.desktop.pitch = 0; }, [x, z]);
   const press = (p, on) => p.evaluate((on) => window.__game.desktop.keys[on ? 'add' : 'delete']('KeyF'), on);
   const spy = (p) => p.evaluate(() => { const g = window.__game; window.__knocks = 0; window.__top = -9; const k = g.player.knock.bind(g.player); g.player.knock = (v) => { window.__knocks++; k(v); }; const r = g.purple.receive.bind(g.purple); window.__seen = 0; g.purple.receive = (...a) => { window.__seen++; r(...a); }; setInterval(() => { window.__top = Math.max(window.__top, g.player.torsoPos.y); }, 10); });
