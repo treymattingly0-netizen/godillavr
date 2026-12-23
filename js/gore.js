@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0439.fc90';
-import { goreSound, regrowSound } from './sfx.js?v=261223.0439.fc90';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261223.0439.fc90';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261223.0439.fc90';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261223.0439.fc90';
-import { TornBodies } from './ragdoll.js?v=261223.0439.fc90';
-import { Atoms } from './atoms.js?v=261223.0439.fc90';
-import { SHAPES } from './avatar.js?v=261223.0439.fc90';
+import { CONFIG } from './config.js?v=261223.0509.4489';
+import { goreSound, regrowSound } from './sfx.js?v=261223.0509.4489';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261223.0509.4489';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261223.0509.4489';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261223.0509.4489';
+import { bitten } from './bite.js?v=261223.0509.4489';
+import { TornBodies } from './ragdoll.js?v=261223.0509.4489';
+import { Atoms } from './atoms.js?v=261223.0509.4489';
+import { SHAPES } from './avatar.js?v=261223.0509.4489';
 
-// What happens when someone is hit: Red wounds them, Purple tears them apart. This file decides
+// What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
 // ragdoll.js (torn apart) and blood.js.
 //
@@ -20,11 +21,12 @@ const G = CONFIG.gore, LUMPS = 16; // most chunks of each kind (the oldest are r
 const R = Math.random, V = () => new THREE.Vector3();
 
 // Torn apart with one wound means cut to atoms: nothing left but dust. With two: cut in two, at the neck or the waist.
-// Bits 20-21 / 22-23 the left / right arm (1 off at the elbow, 2 at the shoulder), bit 24 cut at the waist
-// Losing an arm is only what you see: your hand still works, or you couldn't walk.
+// With none: dead with a round hole through the chest.
+// Bits 20-21 / 22-23 the left / right arm (1 off at the elbow, 2 at the shoulder, 3 a round hole where the
+// shoulder was, see bite.js), bit 24 cut at the waist. A lost arm doesn't work (Player.lost).
 // Bits 8-9 number of hits (mod 4), bit 10 the last one was heavy, bits 11-12 wounds, bit 13 torn apart
 const packGore = (g) => (g.hits & 3) << 8 | (g.heavy ? 1024 : 0) | g.wounds << 11 | (g.torn ? 8192 : 0) | g.arms[0] << 20 | g.arms[1] << 22 | (g.waist ? 1 << 24 : 0);
-const readGore = (f) => ({ hits: (f >> 8) & 3, heavy: !!(f & 1024), wounds: (f >> 11) & 3, torn: !!(f & 8192), atoms: !!(f & 8192) && ((f >> 11) & 3) === 1, cut: !!(f & 8192) && ((f >> 11) & 3) === 2, arms: [(f >> 20) & 3, (f >> 22) & 3], waist: !!(f & (1 << 24)) });
+const readGore = (f) => ({ hits: (f >> 8) & 3, heavy: !!(f & 1024), wounds: (f >> 11) & 3, torn: !!(f & 8192), holed: !!(f & 8192) && ((f >> 11) & 3) === 0, atoms: !!(f & 8192) && ((f >> 11) & 3) === 1, cut: !!(f & 8192) && ((f >> 11) & 3) === 2, arms: [(f >> 20) & 3, (f >> 22) & 3], waist: !!(f & (1 << 24)) });
 
 export class Gore {
   // api: { wayAt(position) -> direction of an attack near there, or null }
@@ -52,7 +54,7 @@ export class Gore {
     this.warmGroup = new THREE.Group();
     const probe = new Wounds(SHAPES, { torso: this.warmGroup, head: this.warmGroup, arms: [] });
     probe.set(3);
-    this.warmGroup.add(this.atoms.sample, ...this.torn.samples, new THREE.Mesh(w.torso, openMaterial(std({ map: SHAPES.FUR_TEX }), 'torso')), new THREE.Mesh(w.head, openMaterial(std({ map: SHAPES.FACE_TEX, alphaTest: 0.5 }), 'head')));
+    this.warmGroup.add(this.atoms.sample, ...this.torn.samples, new THREE.Mesh(w.torso, bitten(std({ map: SHAPES.FUR_TEX }), probe.hole)), new THREE.Mesh(w.torso, bitten(std({ map: SHAPES.CHEST_TEX, alphaTest: 0.5 }), probe.hole)), new THREE.Mesh(w.torso, probe.mats.bitten), new THREE.Mesh(w.torso, openMaterial(std({ map: SHAPES.FUR_TEX }), 'torso')), new THREE.Mesh(w.head, openMaterial(std({ map: SHAPES.FACE_TEX, alphaTest: 0.5 }), 'head')));
     this.warmGroup.traverse((o) => { o.frustumCulled = false; o.castShadow = o.isMesh; });
     this.warmGroup.scale.setScalar(1e-4);
     scene.add(this.warmGroup);
@@ -67,16 +69,26 @@ export class Gore {
 
   // Something hit a gorilla this device moves. who: see `locals` in remote.js.
   // wounds: how many steps (of three) it adds
+  // bite: it punches a round hole through one side of the chest: where it hit
   // cut: when it kills, 'head' or 'waist' for a clean cut there. limb: chance to take an arm off
-  hit(who, { heavy = false, torn = false, atoms = false, wounds = 1, dir = null, cut = null, limb = heavy ? G.limbHeavy : G.limb }) {
+  hit(who, { heavy = false, torn = false, atoms = false, wounds = 1, dir = null, cut = null, bite = null, limb = heavy ? G.limbHeavy : G.limb }) {
     if (!G.on) return;
     const g = this._of(who.state);
     if (g.torn) return;
     g.hits = (g.hits + 1) & 3; g.heavy = heavy; g.torn = torn;
-    g.waist = cut === 'waist'; g.wounds = atoms ? 1 : torn && cut ? 2 : heavy || torn ? 3 : Math.min(3, g.wounds + wounds);
+    g.waist = cut === 'waist';
+    const side = bite ? this._biteSide(who, g, bite) : -1;
+    g.wounds = atoms ? 1 : torn && bite ? 0 : torn && cut ? 2 : heavy || torn ? 3 : Math.min(3, g.wounds + wounds);
     g.healT = G.heal;
-    if (!torn && R() < limb * this.luck) this._limb(who, g, dir);
-    if (atoms) this._atomise(who, dir); else if (torn && cut) this._cleave(who, g.waist, dir); else if (torn) this._rip(who, dir); else this._wound(who, heavy, dir);
+    if (bite && !atoms) g.arms[side] = 3; else if (!torn && R() < limb * this.luck) this._limb(who, g, dir);
+    if (atoms) this._atomise(who, dir); else if (torn && bite) this._holed(who, side, dir); else if (torn && cut) this._cleave(who, g.waist, dir); else if (torn) this._rip(who, dir); else this._wound(who, heavy, dir);
+  }
+
+  // Which half of the chest goes: where there's a hole already, or else where it hit
+  _biteSide(who, g, at) {
+    if (g.arms.includes(3)) return g.arms.indexOf(3);
+    const x = this._d.set(1, 0, 0).applyQuaternion(who.avatar.torso.quaternion).dot(this._p.subVectors(at, who.state.torsoPos));
+    return Math.abs(x) < 0.05 ? (R() < 0.5 ? 0 : 1) : x > 0 ? 1 : 0;
   }
 
   // Which arm comes off: mostly the one on the side the blow came from. _show makes it fly.
@@ -84,8 +96,8 @@ export class Gore {
     const s = who.state;
     let i = R() < 0.5 ? 0 : 1;
     if (dir && R() < 0.75) { const right = this._d.set(1, 0, 0).applyQuaternion(who.avatar.torso.quaternion); if (Math.abs(right.dot(dir)) > 0.25) i = right.dot(dir) < 0 ? 1 : 0; }
-    if (g.arms[i] === 2) i = 1 - i;
-    if (g.arms[i] === 2 || (!s.hands[i].tracked && !g.arms[i])) return;
+    if (g.arms[i] >= 2) i = 1 - i;
+    if (g.arms[i] >= 2 || (!s.hands[i].tracked && !g.arms[i])) return;
     g.arms[i] = g.arms[i] === 1 || R() < 0.35 ? 2 : 1;
     g.wounds = Math.max(g.wounds, 1);
   }
@@ -116,7 +128,7 @@ export class Gore {
       const g = readGore(who.state.orbFlags || 0), was = this.seen.get(who);
       if (was && was.hits !== g.hits) {
         const at = who.state.torsoPos;
-        if (g.torn && !was.torn) { if (g.atoms) this._atomise(who, this.api.wayAt(at)); else if (g.cut) this._cleave(who, g.waist, this.api.wayAt(at)); else this._rip(who, this.api.wayAt(at)); } else if (!g.torn) this._wound(who, g.heavy, null);
+        if (g.torn && !was.torn) { if (g.atoms) this._atomise(who, this.api.wayAt(at)); else if (g.holed) this._holed(who, Math.max(0, g.arms.indexOf(3)), this.api.wayAt(at)); else if (g.cut) this._cleave(who, g.waist, this.api.wayAt(at)); else this._rip(who, this.api.wayAt(at)); } else if (!g.torn) this._wound(who, g.heavy, null);
       }
       if (was?.torn && !g.torn) who.snap(); // back in one piece, somewhere else
       this._show(who, g, dt);
@@ -167,18 +179,20 @@ export class Gore {
   _arms(who, g, s, dt) {
     const { avatar, state } = who;
     for (let i = 0; i < 2; i++) {
-      const was = s.arms[i], is = g.arms[i];
+      const was = s.arms[i], is = g.arms[i], off = Math.min(is, 2);
       if (is > was) {
-        const at = avatar.arms[i].upper.position.lengthSq() > 0 && this.torn.shed(avatar, i, was, is, this.api.wayAt(who.state.torsoPos), !!who.me);
-        avatar.setArm(i, is); s.spurt[i] = 0; s.grow[i] = 0;
+        const at = avatar.arms[i].upper.position.lengthSq() > 0 && this.torn.shed(avatar, i, was, is === 3 ? (was ? was : 1) : is, this.api.wayAt(who.state.torsoPos), !!who.me);
+        s.spurt[i] = 0; s.grow[i] = 0;
         goreSound('limb', who.state.torsoPos);
         if (at) { this.blood.spray(at, this._d.set(0, 0, 0), { n: 45, speed: 3, up: 3.2, size: 0.02, mark: 0.4, threads: 10, mist: 6 }); this._lumps([0, 1, 3, 2, 2, 0, 0, 0, 0], at, this._d.set(0, 0, 0), false, avatar.fur.color); }
-      } else if (is < was) { avatar.setArm(i, is); s.grow[i] = 0; s.spurt[i] = 9; if (state.mending || state.orbFlags < 0) regrowSound('snap', avatar.arms[i].upper.position); }
+      } else if (is < was) { s.grow[i] = 0; s.spurt[i] = 9; if (state.mending || state.orbFlags < 0) regrowSound('snap', avatar.arms[i].upper.position); }
+      if (avatar.gone[i] !== off) avatar.setArm(i, off);
       s.arms[i] = is;
       // Growing back while they heal themselves (js/regrow.js): half an arm at a time. If they stop, it withers.
       const mends = state.mending || (state.orbFlags || 0) < 0;
       s.grow[i] = is ? Math.max(0, Math.min(1, s.grow[i] + (mends ? dt / CONFIG.regrow.arm : -dt * 1.5))) : 0;
-      avatar.grow[i] = s.grow[i];
+      avatar.grow[i] = is === 3 ? 0 : s.grow[i];
+      if (is === 3) avatar.setBite(i, 1 - s.grow[i]); else if (avatar.bite.side === i) avatar.setBite(i, 0); // (first the hole closes)
       if (s.grow[i] === 1 && state.gore === g) { g.arms[i]--; continue; } // (only on the device that moves them)
       if (!is || s.grow[i] > 0) continue;
       // The stump pumps blood with every heartbeat, less and less.
@@ -206,6 +220,20 @@ export class Gore {
     this.blood.pool(at, 1.6, 9);
     this._soak(at, 1.7);
     this._lumps(waist ? [2, 4, 5, 3, 1, 2, 3, 0, 1] : [1, 2, 4, 2, 1, 0, 3, 0, 0], at, way, false, who.avatar.fur.color);
+  }
+
+  // Dead, with a round hole right through: they stay on their feet for a moment, then drop.
+  _holed(who, side, dir) {
+    const at = who.state.torsoPos, way = V();
+    if (dir) way.set(dir.x, 0, dir.z).normalize(); else way.set(R() - 0.5, 0, R() - 0.5).normalize();
+    this.torn.hole(who.avatar, side, way, !!who.me);
+    who.avatar.setTorn(true);
+    goreSound('limb', at); goreSound('burst', at);
+    this.blood.spray(at, way.clone().multiplyScalar(6), { n: 170, speed: 3, up: 3.2, size: 0.022, mark: 0.55, threads: 24, mist: 20 });
+    this.blood.gouts(at, way, 10, 11, 0.6);
+    this.blood.pool(at, 1.5, 9);
+    this._soak(at, 1.7);
+    this._lumps([3, 5, 9, 4, 5, 7, 2, 0, 0], at, way.multiplyScalar(5), false, who.avatar.fur.color);
   }
 
   // One of many quick cuts makes less of a mess than a single big hit.

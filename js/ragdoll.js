@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0439.fc90';
-import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261223.0439.fc90';
-import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261223.0439.fc90';
-import { SHAPES } from './avatar.js?v=261223.0439.fc90';
-import { STREAK } from './blood.js?v=261223.0439.fc90';
+import { CONFIG } from './config.js?v=261223.0509.4489';
+import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261223.0509.4489';
+import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261223.0509.4489';
+import { SHAPES } from './avatar.js?v=261223.0509.4489';
+import { bitten, biteAt, biteWall } from './bite.js?v=261223.0509.4489';
+import { STREAK } from './blood.js?v=261223.0509.4489';
 
 // A gorilla torn to pieces: head with the spine hanging out, chest, belly and arms fly apart, held
 // together for a moment by gut and sinew that stretch and snap. Each piece is a stick with a ball
@@ -42,6 +43,9 @@ function pieces() {
     trunk: { a: V(0, 0.08, 0), b: V(0, -0.1, 0), ra: 0.14, rb: 0.13, wounds: [V(0, 0.22, 0), V(0, 0.22, 0)], pull: 0.3, gush: 3,
       fur: soak(barrel(TORSO), (p) => 0.2 - p.y + Math.hypot(p.x, p.z) * 0.3), chest: soak(frontPatch(TORSO), (p) => 0.2 - p.y),
       flesh: merge([tornEnd(0.085, 0.08, { strips: 16, length: 0.08 }).translate(0, 0.19, 0), spine(3, 0.1).translate(0, 0.185, 0.015)]) },
+    // With a round hole through the left / right side (bite.js)
+    ...Object.fromEntries([0, 1].map((side) => { const c = biteAt(side), near = (p) => Math.hypot(p.x - c.x, p.y - c.y) - c.z + 0.04, s = side ? 1 : -1; return ['bit' + side, { a: V(0, 0.08, 0), b: V(0, -0.1, 0), ra: 0.14, rb: 0.13, wounds: [V(s * 0.01, 0.05, 0.03), V(s * 0.07, -0.08, -0.03), V(s * 0.05, 0.13, 0)], pull: 0.3, gush: 2,
+      ['bitFur' + side]: soak(barrel(TORSO), near), ['bitChest' + side]: soak(frontPatch(TORSO), near), flesh: biteWall(side, 1, SHAPES, woundShapes(SHAPES).size(TORSO)) }]; })),
     headWhole: { a: V(0, 0.03, 0), b: V(0, -0.1, 0), ra: 0.1, rb: 0.08, wounds: [], pull: 1, fur: clean(barrel(HEAD)), face: clean(frontPatch(HEAD)) },
     upperWhole: { a: V(0, 0, 0), b: V(0, 0, 0.3), ra: 0.055, rb: 0.055, wounds: [], pull: 1, fur: clean(limb(UPPER_GEO)) },
     foreWhole: { a: V(0, 0, 0), b: V(0, 0, 0.37), ra: 0.055, rb: 0.042, wounds: [], pull: 1, fur: clean(limb(FORE_GEO)) },
@@ -139,7 +143,7 @@ class Rope {
   dispose() { this.scene.remove(this.mesh); this.geo.dispose(); }
 }
 
-const LAYERS = ['fur', 'face', 'chest', 'flesh', 'open', 'openFace', 'openBody', 'openChest'];
+const LAYERS = ['fur', 'face', 'chest', 'flesh', 'open', 'openFace', 'openBody', 'openChest', 'bitFur0', 'bitFur1', 'bitChest0', 'bitChest1'];
 
 class Piece {
   constructor(scene, def, mats, matrix) {
@@ -173,6 +177,7 @@ export class TornBodies {
     // The same with holes in them, so you see the skull and the ribs
     const holes = (map, which, o = {}) => soaked(openMaterial(new THREE.MeshStandardMaterial({ map, roughness: 0.9, flatShading: true, ...o }), which));
     this.furBases = { open: holes(SHAPES.FUR_TEX, 'head'), openBody: holes(SHAPES.FUR_TEX, 'torso') };
+    for (const side of [0, 1]) { const at = { value: biteAt(side) }; this.furBases['bitFur' + side] = bitten(this.furBase, at); this.mats['bitChest' + side] = bitten(this.mats.chest, at); }
     this.mats.openFace = holes(SHAPES.FACE_TEX, 'head'); this.mats.openChest = holes(SHAPES.CHEST_TEX, 'torso', { color: 0xc9c6c2 });
     this.hand = new THREE.MeshStandardMaterial({ color: 0x401012, roughness: 0.35, envMap: M.envMap, envMapIntensity: 0.4, flatShading: true });
     this.tmp = { a: V(), b: V(), c: V(), n: V(), q: new THREE.Quaternion(), push: V() };
@@ -222,7 +227,7 @@ export class TornBodies {
     if (same.length >= (part ? MAX_PARTS : MAX_BODIES)) { this._remove(same[0]); this.bodies.splice(this.bodies.indexOf(same[0]), 1); }
     const D = pieces(), tint = (base) => { const m = base.clone(); m.color.copy(avatar.fur.color); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; return m; };
     avatar.root.updateMatrixWorld(true);
-    const furs = part ? { fur: tint(this.furBase) } : { fur: tint(this.furBase), open: tint(this.furBases.open), openBody: tint(this.furBases.openBody) };
+    const furs = part ? { fur: tint(this.furBase) } : { fur: tint(this.furBase), ...Object.fromEntries(Object.entries(this.furBases).map(([k, m]) => [k, tint(m)])) };
     const body = { furs, born: this.blood.now, pieces: [], links: [], joints: [], ropes: [], mine, part };
     const add = (name, obj) => { const p = new Piece(this.scene, D[name], { ...this.mats, ...furs }, obj.matrixWorld); p.name = name; body.pieces.push(p); return p; };
     return { body, add };
@@ -281,6 +286,31 @@ export class TornBodies {
     this.bodies.push(body);
   }
 
+  // A round hole right through one side, and the arm there gone. They stay up for a moment, then fall over.
+  hole(avatar, side, way, mine) {
+    const { body, add } = this._begin(avatar, mine, false);
+    for (const a of avatar.arms) for (const m of [a.upper, a.fore]) if (m.position.distanceTo(avatar.torso.position) > 1.6) { m.position.copy(avatar.torso.position); m.updateMatrixWorld(true); }
+    const top = add('bit' + side, avatar.torso), head = add('headWhole', avatar.head), arm = avatar.arms[1 - side], left = avatar.gone[1 - side];
+    body.joints.push([top, V(0, 0.27, 0), head, 'b']);
+    if (left < 2) {
+      const up = add(left ? 'upper' : 'upperWhole', arm.upper);
+      body.joints.push([top, V(side ? -0.15 : 0.15, 0.11, 0), up, 'a']);
+      if (!left) { const fore = add('foreWhole', arm.fore); this._hand(avatar, 1 - side, fore); body.links.push([up, fore]); }
+    }
+    for (const p of body.pieces) {
+      const v = way.clone().multiplyScalar(0.5).setY(0.1);
+      p.throwIt(p === top || p === head ? v.clone().addScaledVector(way, 0.9) : v, v);
+      p.roll *= 0.05; p.twitch = p === top ? 3 : 0;
+    }
+    if (!avatar.gone[side]) { // what's left of the arm just drops
+      const fore = add('fore', avatar.arms[side].fore), v = way.clone().multiplyScalar(1.5).setY(1.2);
+      this._hand(avatar, side, fore); fore.free = true;
+      fore.throwIt(v, v.clone().add(V((R() - 0.5) * 5, R() * 2, (R() - 0.5) * 5)));
+    }
+    body.hold = top.a.y < 0.8 ? 0.9 : 0; // (not in mid-air)
+    this.bodies.push(body);
+  }
+
   _remove(b) { for (const p of b.pieces) p.dispose(this.scene); for (const r of b.ropes) r.dispose(); for (const m of Object.values(b.furs)) m.dispose(); }
   clear() { for (const b of this.bodies) this._remove(b); this.bodies = []; }
 
@@ -291,7 +321,9 @@ export class TornBodies {
       if (age > stay) { this._remove(b); this.bodies.splice(i, 1); continue; }
       const fade = Math.min(1, (stay - age) / 2), sub = 2, h = dt / sub;
       for (let k = 0; k < sub; k++) {
-        for (const p of b.pieces) if (!p.still) this._move(p, h, b);
+        const held = age < (b.hold ?? 0);
+        for (const p of b.pieces) if (!p.still && (!held || p.free)) this._move(p, h, b);
+        if (held) continue;
         for (const [u, f] of b.links) { // the elbow
           const d = T.a.subVectors(f.a, u.b).multiplyScalar(0.5);
           if (d.lengthSq() > 1e-7) { u.b.add(d); f.a.sub(d); u.still = f.still = false; }

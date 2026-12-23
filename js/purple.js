@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0439.fc90';
-import { orbSound, OrbHum } from './sfx.js?v=261223.0439.fc90';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0439.fc90';
+import { CONFIG } from './config.js?v=261223.0509.4489';
+import { orbSound, OrbHum } from './sfx.js?v=261223.0509.4489';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261223.0509.4489';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
@@ -176,7 +176,7 @@ export class HollowPurple {
           if (s.hit.has(who) || !this._passes(s, from, to, p.torsoPos)) continue;
           s.hit.add(who);
           orbSound('hit', PURPLE, p.torsoPos); this._burst(PURPLE, p.torsoPos, 1.6, 0.5);
-          this.api.hurt(who, { heavy: true, torn: true, dir: s.dir, by: s });
+          this.api.hurt(who, { heavy: true, torn: true, bite: this._shotAt(s, Math.max(0, this._v.subVectors(p.torsoPos, s.origin).dot(s.dir)), this._w), dir: s.dir, by: s });
           if (!p.torn) this._throw(who, s.dir, S.push, S.up); // (gore is switched off)
           else if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 600);
         }
@@ -261,7 +261,9 @@ export class HollowPurple {
       if (d > S.reach) continue;
       if (Math.hypot(away.x, away.z) < 0.3) away.copy(s.dir); // right on top of it: the way it was flying
       const k = 1 - 0.6 * (d / S.reach);
-      this.api.hurt(who, { heavy: d < 1.2, dir: away, by: s });
+      // A direct hit blows a round hole through them; whoever was already badly hurt doesn't survive that.
+      const direct = d < 1.2;
+      this.api.hurt(who, { heavy: direct, torn: direct && who.state.gore?.wounds === 3, bite: direct ? at : null, dir: away, by: s });
       this._throw(who, away, S.push * k, S.up * k);
     }
   }

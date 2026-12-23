@@ -1,26 +1,26 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0439.fc90';
-import { World } from './world.js?v=261223.0439.fc90';
-import { Player } from './player.js?v=261223.0439.fc90';
-import { Avatar } from './avatar.js?v=261223.0439.fc90';
-import { DesktopSim } from './desktop.js?v=261223.0439.fc90';
-import { Net, MAX_PLAYERS } from './net.js?v=261223.0439.fc90';
-import { RemotePlayers, packPlayer } from './remote.js?v=261223.0439.fc90';
-import { Voice } from './voice.js?v=261223.0439.fc90';
-import { Computer } from './computer.js?v=261223.0439.fc90';
-import { HollowPurple } from './purple.js?v=261223.0439.fc90';
-import { King } from './king.js?v=261223.0439.fc90';
-import { Saiyan } from './saiyan.js?v=261223.0439.fc90';
-import { Regrow } from './regrow.js?v=261223.0439.fc90';
-import { Simian } from './simian.js?v=261223.0439.fc90';
-import { OneHit } from './hero.js?v=261223.0439.fc90';
-import { ShrineView } from './shrine.js?v=261223.0439.fc90';
-import { Domain } from './domain.js?v=261223.0439.fc90';
-import { Gore } from './gore.js?v=261223.0439.fc90';
-import { Herd, Spawner } from './npc.js?v=261223.0439.fc90';
-import { tickFx } from './orbfx.js?v=261223.0439.fc90';
-import { XRInput } from './xrinput.js?v=261223.0439.fc90';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261223.0439.fc90';
+import { CONFIG } from './config.js?v=261223.0509.4489';
+import { World } from './world.js?v=261223.0509.4489';
+import { Player } from './player.js?v=261223.0509.4489';
+import { Avatar } from './avatar.js?v=261223.0509.4489';
+import { DesktopSim } from './desktop.js?v=261223.0509.4489';
+import { Net, MAX_PLAYERS } from './net.js?v=261223.0509.4489';
+import { RemotePlayers, packPlayer } from './remote.js?v=261223.0509.4489';
+import { Voice } from './voice.js?v=261223.0509.4489';
+import { Computer } from './computer.js?v=261223.0509.4489';
+import { HollowPurple } from './purple.js?v=261223.0509.4489';
+import { King } from './king.js?v=261223.0509.4489';
+import { Saiyan } from './saiyan.js?v=261223.0509.4489';
+import { Regrow } from './regrow.js?v=261223.0509.4489';
+import { Simian } from './simian.js?v=261223.0509.4489';
+import { OneHit } from './hero.js?v=261223.0509.4489';
+import { ShrineView } from './shrine.js?v=261223.0509.4489';
+import { Domain } from './domain.js?v=261223.0509.4489';
+import { Gore } from './gore.js?v=261223.0509.4489';
+import { Herd, Spawner } from './npc.js?v=261223.0509.4489';
+import { tickFx } from './orbfx.js?v=261223.0509.4489';
+import { XRInput } from './xrinput.js?v=261223.0509.4489';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261223.0509.4489';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -226,6 +226,7 @@ const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.p
 const powerApi = {
   // hit.by: the attack. Many cuts of the same barrage are one attack.
   hurt: (who, hit) => {
+    if (who.state.torn) return;
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
     if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) backAt = performance.now() + CONFIG.gore.dead * 1000; }
@@ -344,7 +345,7 @@ renderer.setAnimationLoop((time, frame) => {
   if (renderer.xr.isPresenting && frame) {
     input = xrInput.read(frame, dt);
   } else {
-    desktop.fists = hero.on || saiyan.on || simian.on;
+    desktop.fists = hero.on || simian.on;
     desktop.raise = simian.on; desktop.club = simian.big?.i ?? -1;
     input = desktop.update(dt);
     camera.position.copy(input.head);

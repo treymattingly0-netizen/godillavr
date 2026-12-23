@@ -40,19 +40,17 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('others see the ball grow between the hands', await until(A, () => window.__game.saiyan.balls.size === 1));
   check('it becomes a beam, for everyone', await until(B, () => window.__game.saiyan.beams[0]?.len > 2) && await until(A, () => window.__game.saiyan.beams.length === 1));
   await B.screenshot({ path: __dirname + '/out/kamehameha.png' });
-  check('it wounds and carries off whoever it hits', await until(A, () => window.__game.player.gore?.wounds === 3 || window.__game.player.torn) && await until(A, () => window.__game.player.torn || window.__game.player.torsoPos.z < 12));
+  check('it kills whoever it hits', await until(A, () => window.__game.player.torn));
   check('it ends by itself, and holding on does not fire again', await until(B, () => !window.__game.saiyan.beams.length) && await B.evaluate(() => window.__game.saiyan.charge === 0 && window.__game.saiyan.cooldown.kame > 0));
   await key(B, 'KeyF', false);
   const holes = (p) => p.evaluate(() => window.__game.world.pits.map((q) => [q.x, q.z, q.r].map((v) => v.toFixed(1)).join(':')).join(' '));
   await until(A, () => window.__game.world.pits.length > 0);
   const h = [await holes(A), await holes(B)];
   check('where it met the ground there is a crater, the same for everyone', h[0] && h[0] === h[1], h.join(' | '));
-  // Straight at someone who can't get away: nothing is left
-  await until(A, () => !window.__game.player.torn && window.__game.player.grounded); // (landed: or they'd fall out of the beam)
-  await A.evaluate(() => { const g = window.__game, p = g.player, P = Object.getPrototypeOf(p); g.gore.clean(p); p.drag = () => {}; window.__at = [...p.torsoPos.toArray()]; });
-  await A.evaluate(() => { const g = window.__game, t = g.player.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); });
-  check('a second inside turns you to atoms', await until(A, () => window.__game.player.torn && window.__game.gore._of(window.__game.player).wounds === 1));
-  await A.evaluate(() => { delete window.__game.player.drag; });
+  // One short touch is enough, also when they're out of it again at once
+  await until(A, () => !window.__game.player.torn && window.__game.player.grounded);
+  await A.evaluate(() => { const g = window.__game, p = g.player; g.gore.clean(p); const t = p.torsoPos, V = (x, y, z) => t.clone().set(x, y, z); g.saiyan._fire(V(t.x, t.y, t.z + 4), V(0, 0, -1), null); const b = g.saiyan.beams.at(-1); window.iv = setInterval(() => { if (b.inside.size) { clearInterval(window.iv); window.left = true; b.time = 0; g.rig.position.x += 12; g.player.lastRigPos.copy(g.rig.position); } }, 1); });
+  check('whoever it touches is turned to atoms, even if they get out of it', await until(A, () => window.left && window.__game.player.torn && window.__game.gore._of(window.__game.player).wounds === 1));
   await A.evaluate(() => { const g = window.__game, w = window.wall = g.world.boxes.find((x) => x.breakable && x.max.y > 2.5 && x.max.y < 5), V = (x, y, z) => g.player.headPos.clone().set(x, y, z); g.saiyan._fire(V((w.min.x + w.max.x) / 2, 1.5, w.max.z + 2), V(0, 0, -1), null); });
   check('it bores through blocks', await A.evaluate(() => window.wall.cuts?.length === 1 && window.wall.cuts[0].r > 0.3));
 
@@ -75,14 +73,13 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   });
   check('not into the sky or a wall, but onto a block or in front of it', spots.sky === null && spots.wall && spots.wall[2] > spots.front && spots.wall[1] < 0.3 && spots.top && Math.abs(spots.top[1] - spots.height) < 0.15, JSON.stringify(spots));
 
-  // Punch
+  // His punch is gone: fists do nothing, and nobody can send one
   await until(A, () => !window.__game.player.torn);
-  await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); });
-  await place(A, 30, 15.8); await place(B, 30, 17); await A.waitForTimeout(900);
-  const a0 = await A.evaluate(() => { const g = window.__game, P = g.player; window.__far = 0; window.__hurt = 0; window.__from = P.torsoPos.clone(); setInterval(() => { window.__hurt = Math.max(window.__hurt, P.torn ? 9 : P.gore?.wounds ?? 0); window.__far = Math.max(window.__far, Math.hypot(P.torsoPos.x - window.__from.x, P.torsoPos.z - window.__from.z)); }, 20); return P.torsoPos.toArray(); });
-  await key(B, 'KeyX', true); await until(B, () => window.__game.saiyan._held[1]); await B.waitForTimeout(200); await key(B, 'KeyX', false);
-  check('a punch sends someone really far', await until(A, () => window.__far > 35), `${(await A.evaluate(() => window.__far)).toFixed(0)} m, from ${a0.map((v) => v.toFixed(1))}`);
-  check('hurting, but not killing them', await A.evaluate(() => window.__hurt === 1));
+  await A.evaluate(() => { const g = window.__game; g.gore.clean(g.player); window.shots = []; const f = g.net.onShot; g.net.onShot = (k, ...a) => { window.shots.push(k); f(k, ...a); }; });
+  await place(A, 30, 15.8); await place(B, 30, 17); await A.waitForTimeout(600);
+  await key(B, 'KeyX', true); await B.waitForTimeout(500); await key(B, 'KeyX', false);
+  await B.evaluate(() => { const g = window.__game, h = g.player.headPos; g.net.sendShot(10, h.toArray(), [0, 0, -1], 0); }); await A.waitForTimeout(1200);
+  check('he has no punch', await A.evaluate(() => !window.shots.length && !window.__game.player.gore.wounds && Math.abs(window.__game.player.torsoPos.z - 15.8) < 1));
 
   // Flight
   await place(B, 18, 17, 0.4); await B.waitForTimeout(300);

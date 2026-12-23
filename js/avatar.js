@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261223.0439.fc90';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261223.0439.fc90';
-import { SURFACES } from './world.js?v=261223.0439.fc90';
-import { CONFIG } from './config.js?v=261223.0439.fc90';
+import { fleshMat, longBone } from './flesh.js?v=261223.0509.4489';
+import { Wounds, wrapUvs, openMaterial, stumps, woundShapes } from './wounds.js?v=261223.0509.4489';
+import { bitten, biteAt, biteStep, biteWall } from './bite.js?v=261223.0509.4489';
+import { SURFACES } from './world.js?v=261223.0509.4489';
+import { CONFIG } from './config.js?v=261223.0509.4489';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -300,6 +301,7 @@ export class Avatar {
     this._bloody = [0, 0];
     this.gone = [0, 0]; // arms: 0 whole, 1 off at the elbow, 2 off at the shoulder
     this.stumps = null;
+    this.bite = { side: -1, k: 0, wall: null }; // a round hole through this side of the chest (js/bite.js)
     this.grow = [0, 0]; // 0-1: how far the missing half of an arm has grown back
     this._new = [null, null];
 
@@ -321,24 +323,47 @@ export class Avatar {
 
   setColor(hex) {
     this.fur.color.set(hex);
-    for (const s of this._open ?? []) if (s.whole === this.fur) s.open.color.set(hex);
+    for (const s of this._open ?? []) if (s.whole === this.fur) { s.open.color.set(hex); s.bite?.color.set(hex); }
   }
 
   // 0 fine - 3 torn open (see gore.js)
   setWounds(level) {
     if (level === this._hurt) return;
     this._hurt = level;
+    this._opened();
+    this.wounds.set(level);
+    this._dress();
+  }
+
+  _opened() {
     if (!this.wounds) {
       const pieces = [[this.torso, 'torso', TORSO], [this.head, 'head', HEAD]].map(([group, which, rings]) => [[...group.children], which, rings]);
       this.wounds = new Wounds(SHAPES, this);
       // The fur, chest and face, once whole and once with a hole in them.
       this._open = pieces.flatMap(([meshes, which, rings]) => meshes.map((mesh) => {
         if (!mesh.geometry.attributes.uv1) mesh.geometry.setAttribute('uv1', wrapUvs(mesh.geometry, rings[0][0], rings.at(-1)[0]));
-        return { mesh, whole: mesh.material, open: openMaterial(mesh.material, which) };
+        return { mesh, whole: mesh.material, open: openMaterial(mesh.material, which), bite: which === 'torso' ? bitten(mesh.material, this.wounds.hole) : null };
       }));
     }
-    this.wounds.set(level);
-    for (const s of this._open) s.mesh.material = level > 2 ? s.open : s.whole;
+  }
+
+  _dress() { for (const s of this._open) s.mesh.material = this.bite.k && s.bite ? s.bite : this._hurt > 2 ? s.open : s.whole; }
+
+  // side: which half of the chest is gone; k: 1 the whole hole, down to 0 as it heals
+  setBite(side, k) {
+    const B = this.bite;
+    k = biteStep(k);
+    if (k === B.k && (side === B.side || !k)) return;
+    B.k = k; B.side = k ? side : -1;
+    this._opened();
+    if (k) {
+      if (!B.wall) { B.wall = new THREE.Mesh(biteWall(side, k, SHAPES, woundShapes(SHAPES).size(TORSO)), fleshMat().flesh); B.wall.receiveShadow = true; this.torso.add(B.wall); }
+      B.wall.geometry = biteWall(side, k, SHAPES, woundShapes(SHAPES).size(TORSO));
+      this.wounds.hole.value.copy(biteAt(side, k));
+    }
+    if (B.wall) B.wall.visible = k > 0;
+    this.wounds.set(Math.max(0, this._hurt), k > 0);
+    this._dress();
   }
 
   setArm(i, gone) {
@@ -498,7 +523,7 @@ export class Avatar {
       const arm = this.arms[i];
       arm.upper.visible = visible && this.gone[i] < 2;
       arm.fore.visible = this.handMeshes[i].visible = hand.tracked && !this.gone[i];
-      if (this.stumps) { this.stumps[i][0].visible = visible && this.gone[i] === 1 && this.grow[i] < 0.15; this.stumps[i][1].visible = this.gone[i] === 2 && this.grow[i] < 0.15; }
+      if (this.stumps) { this.stumps[i][0].visible = visible && this.gone[i] === 1 && this.grow[i] < 0.15; this.stumps[i][1].visible = this.gone[i] === 2 && this.grow[i] < 0.15 && this.bite.side !== i; }
       if (!visible) continue;
 
       const far = this.stretch?.[i], at = far?.at ?? (hand.view || hand.pos); // far: a rubber arm (js/simian.js); (other players send only where to draw it)

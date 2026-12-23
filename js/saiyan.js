@@ -1,22 +1,20 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0439.fc90';
-import { kiSound } from './sfx.js?v=261223.0439.fc90';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0439.fc90';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0439.fc90';
-import { PunchSwing } from './swing.js?v=261223.0439.fc90';
+import { CONFIG } from './config.js?v=261223.0509.4489';
+import { kiSound } from './sfx.js?v=261223.0509.4489';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0509.4489';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0509.4489';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  hold A and X with your hands close together: a ball of energy grows between them, then
 //               a beam bursts out to where you look, for as long as you hold on and keep your hands
 //               together. It follows your eyes and burns a trail; aimed down it lifts you up.
 //   Teleport    hold a hand to the side of your head: a mark shows the spot you look at. Grip, and you're there.
-//   Punch       a fist (grip + trigger) and a real punch: sends whoever it hits flying very far
 //   Flight      tap A twice; again to stop. The left stick flies you where you look. (A first version.)
 //
 // Like the other fighters' moves each is one message (see SHOT_GAP in net.js), every device works
 // out the same, and applies it only to the gorillas it moves itself.
 
-export const KAME = 8, PORT = 9, FAR = 10, SWEEP = 11; // message kinds
+export const KAME = 8, PORT = 9, SWEEP = 11; // message kinds (10 was a punch, removed at the owner's request)
 const CHARGING = 1 << 19;                  // pose flag: the ball between the hands, or the beam
 const G = CONFIG.saiyan, V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, -1), R = Math.random;
 
@@ -105,7 +103,7 @@ export class Saiyan {
   constructor(scene, world, player, remotes, powers, ruin, puffs, api) {
     Object.assign(this, { scene, world, player, remotes, powers, ruin, puffs, api });
     this.charge = 0;          // 0-1: the ball between your hands
-    this.cooldown = { kame: 0, port: 0, punch: 0 };
+    this.cooldown = { kame: 0, port: 0 };
     this.beams = [];          // { owner, start, o, dir, len, view, ball, tip, inside, dust }
     this.shocks = []; this.bursts = [];
     this.balls = new Map();   // gorilla -> { orb, size } while charging
@@ -113,8 +111,7 @@ export class Saiyan {
     this.mark = new Mark(scene);
     this.spot = null;         // where a teleport would take you
     this.recent = [];         // { at, dir, t }: for wayAt
-    this.swing = new PunchSwing(player);
-    this._held = [false, false]; this._spent = false; this._port = 0; this._ported = false; this._pulseT = 0;
+    this._spent = false; this._port = 0; this._ported = false; this._pulseT = 0;
     this._fly = V(); this._p = V(); this._q = V(); this._d = V(); this._n = V(); this._spot = V(); this._turn = new THREE.Quaternion();
   }
 
@@ -129,7 +126,6 @@ export class Saiyan {
     if ((this._pulseT -= dt) <= 0) this._pulseT = 0.08;
     this._kame(dt, kame);
     this._teleport(dt, input, desktop, port);
-    this._punches(dt, input, desktop);
     this._drawBalls(dt);
     this._moveBeams(dt);
     this.shocks = this.shocks.filter((s) => s.update());
@@ -203,12 +199,12 @@ export class Saiyan {
   _moveBeams(dt) {
     const K = G.kame, now = performance.now();
     for (let i = this.beams.length - 1; i >= 0; i--) {
-      const b = this.beams[i], t = (now - b.start) / 1000, step = Math.min(0.4, t - b.t), s = b.owner === 'me' ? this.player : b.owner?.state;
+      const b = this.beams[i], t = (now - b.start) / 1000, s = b.owner === 'me' ? this.player : b.owner?.state;
       b.t = t;
       const gone = s && (s.torn || s.orbFlags & 8192 || (b.owner !== 'me' && !this.remotes.has(b.owner)));
       // Someone else let go: their flag says so.
       if (s && b.owner !== 'me' && !b.over) { b.quiet = s.orbFlags & CHARGING ? 0 : b.quiet + dt; if (b.quiet > 0.2 && t > 0.5) { b.over = true; b.time = Math.min(b.time, t + 0.2); } }
-      if (t > b.time || gone) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); this.beams.splice(i, 1); continue; }
+      if (gone || (t > b.time && ![...b.inside.values()].some((x) => !x.done && t - x.at < K.atoms + 1))) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); this.beams.splice(i, 1); continue; }
       if (s) { // it stays at the hands, and swings heavily after the eyes
         this._between(s, b.o);
         b.dir.lerp(this._q.copy(AHEAD).applyQuaternion(s.headQuat), 1 - Math.exp(-5 * dt)).normalize();
@@ -221,16 +217,17 @@ export class Saiyan {
         if (b.len < K.reach - 1 && b.len >= this._reach(b.o, b.dir) - 0.01) this.puffs.add(DUST, end.x, end.y + 0.1, end.z, (R() - 0.5) * 6 - b.dir.x * 3, 1 + R() * 3, (R() - 0.5) * 6 - b.dir.z * 3, 0.7 + R() * 0.7, 0.8 + R() * 0.7, 2.5);
         this.puffs.add(AIR, b.o.x + (R() - 0.5) * 0.9, b.o.y + (R() - 0.5) * 0.9, b.o.z + (R() - 0.5) * 0.9, b.dir.x * 22, b.dir.y * 22, b.dir.z * 22, 0.5, 0.35, 1);
       }
+      // Whoever it touched is done for, also if they're thrown out of it or it ends.
+      for (const [who, x] of b.inside) if (!x.done && t - x.at >= K.atoms) { x.done = true; this._note(who.state.torsoPos, b.dir); this.api.hurt(who, { heavy: true, torn: true, atoms: true, dir: b.dir, by: b }); if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, 500); }
+      if (t > b.time) continue; // (only waiting for that)
       for (const who of this.remotes.targets(b.owner)) {
         const at = who.state.torsoPos, along = this._q.subVectors(at, b.o).dot(b.dir);
         if (along < 0 || along > b.len + 0.5 || this._q.addScaledVector(b.dir, -along).length() > K.radius + CONFIG.torsoRadius) continue;
         let x = b.inside.get(who);
-        if (!x) b.inside.set(who, x = { t: 0, next: 0 });
-        x.t += step;
-        if (x.t >= x.next) {
-          x.next = x.t + 0.25;
-          const atoms = x.t >= K.atoms;
-          if (!x.hit || atoms) { this.api.hurt(who, { heavy: true, torn: atoms, atoms, dir: b.dir, by: b }); x.hit = true; kiSound('hit', at); }
+        if (!x) b.inside.set(who, x = { at: t, next: 0, done: false });
+        if (t >= x.next) {
+          x.next = t + 0.25;
+          if (!x.hit) { this.api.hurt(who, { heavy: true, dir: b.dir, by: b }); x.hit = true; kiSound('hit', at); }
           this._note(at, b.dir);
           if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, 260);
         }
@@ -321,46 +318,6 @@ export class Saiyan {
     }
   }
 
-  // ---------- Punch ----------
-  _punches(dt, input, desktop) {
-    const p = this.player, can = this.on && !p.helpless, way = this._d, was = [...this._held];
-    for (let i = 0; i < 2; i++) {
-      const h = p.hands[i], fist = this._held[i] = can && h.tracked && h.curl[1] > 0.6 && h.curl[0] > 0.6;
-      const armed = fist && this.charge === 0 && this.cooldown.punch === 0 && !this.beams.some((b) => b.owner === 'me');
-      if (desktop) { // on a computer, letting go of the key punches (both at once is the Kamehameha)
-        if (can && was[i] && !fist && !was[1 - i] && this.cooldown.punch === 0) this._punch(i, way.copy(AHEAD).applyQuaternion(p.headQuat));
-      } else if (this.swing.update(i, dt, input, armed, way)) this._punch(i, way);
-    }
-  }
-
-  _punch(i, way) {
-    const o = this.player.hands[i].view.clone(), dir = way.clone().normalize();
-    this.cooldown.punch = G.punch.cooldown;
-    this.api.pulse(i, 1, 220);
-    this._land(o, dir, 'me');
-    this.api.send(FAR, o.toArray(), dir.toArray(), 0);
-  }
-
-  _land(o, dir, owner) {
-    const S = G.punch;
-    kiSound('punch', o);
-    this.shocks.push(new Shock(this.scene, o.clone(), dir, 3.2, 0.32, 0xfff2c0));
-    this.puffs.blast(AIR, 30, o, dir, { speed: 20, spread: 0.3, size: 0.6, life: 0.4, drag: 2.5, from: 0.2 });
-    for (const who of this.remotes.targets(owner)) {
-      const s = who.state, off = (q) => { const d = this._q.subVectors(q, o); return d.addScaledVector(dir, -Math.max(0, Math.min(S.reach, d.dot(dir)))).length(); };
-      if (Math.min(off(s.torsoPos) - 0.2, off(s.headPos) - 0.1) > S.wide) continue;
-      this._note(s.torsoPos, dir);
-      this.api.hurt(who, { wounds: 1, dir, by: null });
-      kiSound('hit', s.torsoPos);
-      this.shocks.push(new Shock(this.scene, s.torsoPos.clone(), null, 2.4, 0.35, 0xfff2c0));
-      this.puffs.blast(SPARK, 24, s.torsoPos, dir, { speed: 12, spread: 0.5, size: 0.02, life: 0.6, drag: 1 });
-      if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, 500);
-      const push = V().set(dir.x, 0, dir.z);
-      if (push.lengthSq() < 0.01) push.set(0, 0, 0); else push.normalize();
-      s.knock(push.multiplyScalar(S.push).setY(S.up));
-    }
-  }
-
   _note(at, dir) { const now = performance.now(); this.recent = this.recent.filter((r) => now - r.t < 900); this.recent.push({ at: at.clone(), dir: dir.clone(), t: now }); }
   // The way something that just hit a gorilla here was going, or null (see Gore).
   wayAt(at) { const n = performance.now(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 4)?.dir ?? null; }
@@ -368,7 +325,7 @@ export class Saiyan {
   // Someone else's move (the network layer has checked the numbers).
   receive(kind, o, v, peerId, r) {
     const owner = this.remotes.byPeer(peerId), from = V().fromArray(o), dir = V().fromArray(v).normalize();
-    if (kind === KAME) { if (this.beams.length < 6) this._fire(from, dir, owner); } else if (kind === SWEEP) this._burn(from, dir, false); else if (kind === FAR) this._land(from, dir, owner); else if (r > 0 && r <= G.port.reach + 10) this._flash(from, dir, r);
+    if (kind === KAME) { if (this.beams.length < 6) this._fire(from, dir, owner); } else if (kind === SWEEP) this._burn(from, dir, false); else if (r > 0 && r <= G.port.reach + 10) this._flash(from, dir, r);
   }
 
   // ---------- Flight (a first version; the owner wants to work on how it feels later) ----------

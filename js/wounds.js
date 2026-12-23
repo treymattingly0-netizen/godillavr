@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261223.0439.fc90';
+import { bitten, biteAt } from './bite.js?v=261223.0509.4489';
+import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261223.0509.4489';
 
 // How hurt a living gorilla looks: blood on the fur (1), deep gashes (2), and at 3 the chest and the
 // side of the head are really open: there's a hole in the model with ribs, a beating heart, lungs
@@ -110,6 +111,9 @@ export class Wounds {
     this.level = 0;
     const mat = (k) => new THREE.MeshStandardMaterial({ map: t[k].map, bumpMap: t[k].bumpMap, bumpScale: 3, roughness: 0.34, envMap: F.envMap, envMapIntensity: 0.18, alphaTest: 0.9 });
     this.mats = { stain: mat('stain'), torso: mat('torso'), head: mat('head') };
+    this.hole = { value: biteAt(0) }; // see bite.js
+    this.mats.bitten = bitten(this.mats.stain, this.hole);
+    this.bite = false;
     const add = (on, geo, m, s = [1, 1, 1]) => { const x = new THREE.Mesh(geo, m); x.scale.set(...s); x.receiveShadow = true; on.add(x); return x; };
     this.shells = [add(torso, g.torso, this.mats.torso, [1.025, 1.01, 1.035]), add(head, g.head, this.mats.head, [1.02, 1.01, 1.035]),
       ...arms.flatMap((a) => [add(a.upper, g.upper, this.mats.stain, [1.03, 1.03, 1]), add(a.fore, g.fore, this.mats.stain, [1.03, 1.03, 1])])];
@@ -119,10 +123,11 @@ export class Wounds {
     this.set(0);
   }
 
-  set(level) {
-    this.level = level;
+  set(level, bite = this.bite) {
+    this.level = level; this.bite = bite;
+    this.shells[0].material = bite ? this.mats.bitten : this.mats.torso;
     for (const s of this.shells) s.visible = level > 0;
-    for (const s of this.inside) s.visible = level > 2;
+    this.inside.forEach((s, i) => { s.visible = level > 2 && !(bite && i !== 1); }); // (a round hole instead of the open chest)
     // The more wounds, the more of the picture shows.
     for (const m of Object.values(this.mats)) m.alphaTest = [0.99, 0.72, 0.5, 0.3][level];
   }

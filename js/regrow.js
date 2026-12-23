@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0439.fc90';
-import { regrowSound } from './sfx.js?v=261223.0439.fc90';
-import { AIR, SPARK } from './fistfx.js?v=261223.0439.fc90';
+import { CONFIG } from './config.js?v=261223.0509.4489';
+import { regrowSound } from './sfx.js?v=261223.0509.4489';
+import { AIR, SPARK } from './fistfx.js?v=261223.0509.4489';
 
 // Regrow: every fighter can heal. Click the left stick in and hold it: golden light, steam, and what's missing
 // grows back before your eyes: first bone, then muscle, then fur (drawn in js/avatar.js, timed in js/gore.js).
@@ -47,6 +47,7 @@ export class Regrow {
       const k = Math.max(0, Math.min(1, was + dt * (on ? 3 : -2.5)));
       if (k) this.glow.set(who, k); else this.glow.delete(who);
       who.avatar.fur.emissive.copy(this._gold).multiplyScalar(k * (0.07 + 0.04 * Math.sin(performance.now() / 110)));
+      for (const m of who.avatar._open ?? []) if (m.whole === who.avatar.fur) { m.open.emissive.copy(m.whole.emissive); m.bite?.emissive.copy(m.whole.emissive); }
       if (!on) continue;
       who.hum = (who.hum ?? 0) - dt;
       if (who.hum <= 0) { who.hum = 0.55; regrowSound('hum', s.torsoPos); }
