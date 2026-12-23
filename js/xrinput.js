@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0701.39a9';
+import { CONFIG } from './config.js?v=261223.0800.515b';
 
 // Reads the headset and controllers: head and hand poses, finger curls, turning and buttons.
 
@@ -84,7 +84,7 @@ export class XRInput {
       if (b[3]?.pressed) { if (!held[3]) this._stickAt = now; this.healHeld = now - this._stickAt > 350; } else { if (held[3] && !this.healHeld) this.actions.toggleMute(); this.healHeld = false; }
     } else if (pressed(3)) this.actions.toggleMute();
     this.thumbs[s] = !!b[4]?.pressed;
-    if (s === 1 && pressed(4) && !this.thumbs[0]) { // A twice, quickly (with X it's the Kamehameha)
+    if (s === 1 && pressed(4) && !this.thumbs[0]) { // A twice, quickly (not together with X)
       const now = performance.now();
       if (now - this._lastA < 450) { this._lastA = -1e9; this.actions.doubleA(); } else this._lastA = now;
     }

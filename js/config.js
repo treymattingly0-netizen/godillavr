@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261223.0701.39a9', // set by tools/stamp.py, shown on the computer screen
+  version: '261223.0800.515b', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -84,7 +84,7 @@ export const CONFIG = {
   // The fourth fighter, Super Saiyan Gorilla (js/saiyan.js). Speeds in m/s, sizes in metres, times in seconds.
   saiyan: {
     // together: how close your hands must be; atoms: seconds after the beam touches someone until nothing is left of them; push: how fast it carries people off
-    // time: longest it lasts (letting go or moving your hands apart ends it); every: seconds between the holes it burns as you sweep it
+    // time: longest it lasts (moving your hands apart ends it sooner); every: seconds between the holes it burns as you sweep it
     kame: { together: 0.3, apart: 0.42, charge: 1.2, time: 4, speed: 55, reach: 45, radius: 0.22, push: 11, atoms: 0.45, cooldown: 7, every: 0.3, recoil: 24 },
     port: { reach: 40, wait: 0.2, cooldown: 0.8 }, // wait: how long you grip with your hand at your head
     fly: { speed: 9, lift: 2.5 },

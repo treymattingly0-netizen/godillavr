@@ -21,7 +21,7 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261223.0701.39a9';
+import { CONFIG } from './config.js?v=261223.0800.515b';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;

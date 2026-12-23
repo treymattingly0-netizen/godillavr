@@ -38,10 +38,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await place(A, 18, 14.2); await place(B, 18, 17, -0.1); await A.waitForTimeout(600);
   await key(B, 'KeyF', true);
   check('others see the ball grow between the hands', await until(A, () => window.__game.saiyan.balls.size === 1));
-  check('it becomes a beam, for everyone', await until(B, () => window.__game.saiyan.beams[0]?.len > 2) && await until(A, () => window.__game.saiyan.beams.length === 1));
+  await until(B, () => window.__game.saiyan.charge === 1); await B.waitForTimeout(400);
+  check('it waits when it is full', await B.evaluate(() => window.__game.saiyan.charge === 1 && !window.__game.saiyan.beams.length));
+  await key(B, 'KeyF', false);
+  check('let go, it becomes a beam, for everyone', await until(B, () => window.__game.saiyan.beams[0]?.len > 2) && await until(A, () => window.__game.saiyan.beams.length === 1));
   await B.screenshot({ path: __dirname + '/out/kamehameha.png' });
   check('it kills whoever it hits', await until(A, () => window.__game.player.torn));
-  check('it ends by itself, and holding on does not fire again', await until(B, () => !window.__game.saiyan.beams.length) && await B.evaluate(() => window.__game.saiyan.charge === 0 && window.__game.saiyan.cooldown.kame > 0));
+  await key(B, 'KeyF', true);
+  check('it ends by itself, and needs a rest', await until(B, () => !window.__game.saiyan.beams.length) && await B.evaluate(() => window.__game.saiyan.charge === 0 && window.__game.saiyan.cooldown.kame > 0));
   await key(B, 'KeyF', false);
   const holes = (p) => p.evaluate(() => window.__game.world.pits.map((q) => [q.x, q.z, q.r].map((v) => v.toFixed(1)).join(':')).join(' '));
   await until(A, () => window.__game.world.pits.length > 0);

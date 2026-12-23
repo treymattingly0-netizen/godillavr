@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0701.39a9';
-import { sharedFx } from './orbfx.js?v=261223.0701.39a9';
-import { Shock, SPARK } from './fistfx.js?v=261223.0701.39a9';
-import { clashSound } from './sfx.js?v=261223.0701.39a9';
+import { CONFIG } from './config.js?v=261223.0800.515b';
+import { sharedFx } from './orbfx.js?v=261223.0800.515b';
+import { Shock, SPARK } from './fistfx.js?v=261223.0800.515b';
+import { clashSound } from './sfx.js?v=261223.0800.515b';
 
 // Two domains that overlap fight for the place. While they do, neither has any effect. Both casters
 // shake their fists as hard and fast as they can (being hurt makes you weaker), and the border between

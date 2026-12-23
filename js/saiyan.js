@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.0701.39a9';
-import { kiSound } from './sfx.js?v=261223.0701.39a9';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0701.39a9';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0701.39a9';
+import { CONFIG } from './config.js?v=261223.0800.515b';
+import { kiSound } from './sfx.js?v=261223.0800.515b';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261223.0800.515b';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261223.0800.515b';
 
 // The fourth fighter, Super Saiyan Gorilla:
-//   Kamehameha  hold A and X with your hands close together: a ball of energy grows between them, then
-//               a beam bursts out to where your hands point, for as long as you hold on and keep your hands
-//               together. It follows your hands and burns a trail; aimed down it lifts you up.
+//   Kamehameha  squeeze both grips and both triggers with your hands close together: a ball of energy grows
+//               between them. Once it's full, open your hands but keep them together: a beam bursts out to
+//               where your hands point, until you move them apart or it runs out. It follows your hands and
+//               burns a trail; aimed down it lifts you up.
 //   Teleport    hold a hand to the side of your head: a mark shows the spot you look at. Grip, and you're there.
 //   Flight      tap A twice; again to stop. The left stick flies you where you look. (A first version.)
 //
@@ -111,7 +112,7 @@ export class Saiyan {
     this.mark = new Mark(scene);
     this.spot = null;         // where a teleport would take you
     this.recent = [];         // { at, dir, t }: for wayAt
-    this._spent = false; this._port = 0; this._ported = false; this._pulseT = 0;
+    this._port = 0; this._ported = false; this._pulseT = 0;
     this._fly = V(); this._p = V(); this._q = V(); this._d = V(); this._n = V(); this._spot = V(); this._turn = new THREE.Quaternion();
   }
 
@@ -120,11 +121,11 @@ export class Saiyan {
   // One of everything, for the graphics chip to prepare (see Gore.warmUp).
   samples() { const orb = new Orb(this.scene, KI), mark = new Mark(this.scene); orb.group.visible = mark.group.visible = true; return [mark.group, new Beam(this.scene).group, orb.group, new Burst(this.scene, KI, V(), 1, 1e6).group]; }
 
-  // input: where the hands are in the play space. port: a key that stands for the hand at your head; kame: A and X are held
+  // input: where the hands are in the play space. port: a key that stands for the hand at your head; kame: a key that stands for both grips and triggers
   update(dt, input, { desktop = false, port = false, kame = false } = {}) {
     for (const k in this.cooldown) this.cooldown[k] = Math.max(0, this.cooldown[k] - dt);
     if ((this._pulseT -= dt) <= 0) this._pulseT = 0.08;
-    this._kame(dt, kame);
+    this._kame(dt, desktop, kame);
     this._teleport(dt, input, desktop, port);
     this._drawBalls(dt);
     this._moveBeams(dt);
@@ -133,15 +134,19 @@ export class Saiyan {
   }
 
   // ---------- Kamehameha ----------
-  _kame(dt, held) {
-    const p = this.player, [L, r] = p.hands, down = held && this.on && !p.helpless && L.tracked && r.tracked, apart = down && L.view.distanceTo(r.view), beam = this.beams.find((b) => b.owner === 'me');
-    if (beam) this._hold(beam, down && apart < G.kame.apart, dt);
-    if (!down) this._spent = false; // let go before the next one
-    const near = down && apart < (this.charge > 0 ? G.kame.apart : G.kame.together);
-    this.charge = near && !this._spent && this.cooldown.kame === 0 ? Math.min(1, this.charge + dt / G.kame.charge) : 0;
-    if (this.charge > 0 && this._pulseT === 0.08) for (let i = 0; i < 2; i++) this.api.pulse(i, 0.15 + 0.75 * this.charge, 60);
-    if (this.charge === 1) {
-      this.charge = 0; this._spent = true; this.cooldown.kame = G.kame.cooldown;
+  // Squeeze both hands (grip and trigger) close together until it's full, then open them to let it go.
+  _kame(dt, desktop, key) {
+    const p = this.player, H = p.hands, can = this.on && !p.helpless && H[0].tracked && H[1].tracked, beam = this.beams.find((b) => b.owner === 'me');
+    const apart = can ? H[0].view.distanceTo(H[1].view) : 9, together = can && (apart < (this.charge > 0 || beam ? G.kame.apart : G.kame.together) || (desktop && (this.charge > 0 || !!beam)));
+    // (While it grows a finger may slip a little. On a computer a key stands for squeezing.)
+    const firm = this.charge > 0 ? 0.4 : 0.7, squeezed = desktop ? key : H.every((h) => h.curl[0] > firm && h.curl[1] > firm), open = desktop ? !key : H.every((h) => h.curl[0] < 0.3 && h.curl[1] < 0.3);
+    if (beam) this._hold(beam, together, dt);
+    const full = this.charge === 1;
+    if (!together || this.cooldown.kame > 0 || (!squeezed && !full)) this.charge = 0; // moved apart, or let go too early
+    else if (squeezed) this.charge = Math.min(1, this.charge + dt / G.kame.charge);
+    if (this.charge > 0 && this._pulseT === 0.08) for (let i = 0; i < 2; i++) this.api.pulse(i, full ? 1 : 0.1 + 0.5 * this.charge, 60); // (strong: ready)
+    if (full && this.charge === 1 && open) {
+      this.charge = 0; this.cooldown.kame = G.kame.cooldown;
       const o = this._between(p, V()), dir = this._aim(p, V());
       this._fire(o, dir, 'me');
       this.api.send(KAME, o.toArray(), dir.toArray(), 0);
@@ -264,7 +269,8 @@ export class Saiyan {
 
   // ---------- Teleport ----------
   _teleport(dt, input, desktop, key) {
-    const p = this.player, can = this.on && !p.helpless && this.charge === 0 && this.cooldown.port === 0;
+    const p = this.player, can = this.on && !p.helpless && this.charge === 0 && this.cooldown.port === 0
+      && (desktop || p.hands[0].view.distanceTo(p.hands[1].view) > G.kame.together); // (hands together is the Kamehameha)
     let aim = -1, grip = false;
     if (can && desktop) { if (key) { aim = 1; grip = true; } } else if (can) for (let i = 0; i < 2; i++) {
       const h = input.hands[i];
