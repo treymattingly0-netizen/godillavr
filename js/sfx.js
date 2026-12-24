@@ -352,3 +352,31 @@ const ROUND = {
   out: (o) => { [392, 330, 262].forEach((f, i) => tone(o, 'triangle', f, f * 0.97, 0.4, 0.28, 0.005, i * 0.2)); },
 };
 export function roundSound(what) { if (ctx) { orbBus(); ROUND[what](dry); } }
+
+// Midnight Toll and Four of a Kind (js/stands.js). w: 0 the clock, 1 the jester
+const bell = (o, f, len, vol, delay = 0) => { [[1, 1], [2, 0.6], [2.76, 0.45], [3.01, 0.25], [5.4, 0.2], [0.5, 0.7]].forEach(([k, v], i) => tone(o, 'sine', f * k, f * k * 0.997, len / (1 + i * 0.35), vol * v, 0.003, delay)); };
+const STAND = {
+  summon: (o, w) => { air(o, 'bandpass', 500, 2600, 0.5, 0.45, 0.2, 1.5); if (w) for (let i = 0; i < 5; i++) tone(o, 'triangle', [880, 1108, 1318, 1108, 1760][i], [880, 1108, 1318, 1108, 1760][i], 0.18, 0.13, 0.004, i * 0.07); else bell(o, 392, 1.4, 0.16, 0.1); },
+  cry: (o, w) => { air(o, 'bandpass', 700, 3400, 0.3, 0.8, 0.04, 1.2); for (let i = 0; i < 4; i++) tone(o, 'sawtooth', (w ? 330 : 165) * (1 + i * 0.06), (w ? 300 : 150) * (1 + i * 0.06), 0.11, 0.2, 0.01, i * 0.07); },
+  hit: (o, w) => { const p = 0.85 + Math.random() * 0.4; tone(o, 'sine', 190 * p, 60, 0.11, 0.85, 0.002); air(o, 'lowpass', 3600 * p, 350, 0.08, 0.7, 0.001); if (Math.random() < 0.3) tone(o, 'triangle', (w ? 1900 : 1250) * p, (w ? 1700 : 1200) * p, 0.07, 0.12, 0.002); },
+  swish: (o) => { air(o, 'bandpass', 900 + Math.random() * 700, 2600, 0.09, 0.32, 0.02, 1.4); },
+  blow: (o, w) => { tone(o, 'sine', 170, 30, 0.8, 1, 0.002); air(o, 'lowpass', 6500, 160, 0.6, 1, 0.002); if (w) for (let i = 0; i < 6; i++) tone(o, 'triangle', 1400 + i * 260, 900, 0.12, 0.1, 0.002, i * 0.03); else bell(o, 233, 1.8, 0.35); },
+  wind: (o, w) => { if (w) for (let i = 0; i < 26; i++) air(o, 'bandpass', 1800 + i * 60, 3200, 0.03, 0.4, 0.002, 2, i * 0.036); else for (let i = 0; i < 7; i++) tone(o, 'square', i % 2 ? 1500 : 2000, i % 2 ? 1400 : 1900, 0.03, 0.18, 0.001, 1 - Math.pow(1 - i / 7, 2)); tone(o, 'sine', 80, 260, 1, 0.4, 0.5); },
+  // One huge bell, everything sucked away, then nothing at all
+  stop: (o) => { bell(o, 98, 4, 0.75); bell(o, 147, 3, 0.3, 0.02); air(o, 'lowpass', 9000, 90, 1.5, 1, 0.004); tone(o, 'sawtooth', 420, 26, 1.3, 0.35, 0.01, 0.08); for (let i = 0; i < 6; i++) tone(o, 'square', 1700, 1500, 0.03, 0.2, 0.001, 0.25 + i * i * 0.05); },
+  tick: (o) => { tone(o, 'square', 1500, 1300, 0.035, 0.3, 0.001); tone(o, 'sine', 300, 240, 0.1, 0.4, 0.002); },
+  go: (o) => { air(o, 'bandpass', 250, 7000, 0.45, 0.9, 0.35, 1); bell(o, 196, 2, 0.4, 0.4); air(o, 'highpass', 3000, 9000, 0.3, 0.4, 0.01, 1, 0.42); },
+  throw: (o) => { air(o, 'bandpass', 2600, 6000, 0.16, 0.6, 0.01, 2); for (let i = 0; i < 4; i++) air(o, 'highpass', 5000, 4000, 0.02, 0.2, 0.002, 1, 0.03 + i * 0.03); },
+  shuffle: (o) => { for (let i = 0; i < 16; i++) air(o, 'bandpass', 2400 + (i % 4) * 300, 1700, 0.025, 0.4, 0.002, 2, i * 0.022); tone(o, 'triangle', 880, 1320, 0.16, 0.12, 0.01, 0.36); },
+  stick: (o) => { tone(o, 'triangle', 620, 380, 0.08, 0.5, 0.001); air(o, 'bandpass', 3000, 1200, 0.05, 0.6, 0.001, 2); for (let i = 0; i < 4; i++) tone(o, 'sine', 260, 240, 0.03, 0.2 - i * 0.04, 0.002, 0.03 + i * 0.03); },
+  cut: (o) => { air(o, 'highpass', 6500, 2200, 0.12, 0.8, 0.002); tone(o, 'sawtooth', 1200, 300, 0.1, 0.2, 0.002); tone(o, 'sine', 160, 70, 0.14, 0.6, 0.002); },
+  heart: (o) => { STAND.cut(o); for (const d of [0, 0.16]) tone(o, 'sine', 78, 48, 0.13, 0.9, 0.004, d); },
+  heal: (o) => { [523, 659, 784].forEach((f, i) => tone(o, 'sine', f, f, 0.4, 0.2, 0.01, i * 0.07)); },
+  club: (o) => { tone(o, 'sine', 240, 70, 0.3, 1, 0.002); tone(o, 'triangle', 620, 420, 0.2, 0.4, 0.002); tone(o, 'triangle', 930, 700, 0.35, 0.2, 0.002, 0.04); },
+  burst: (o) => { tone(o, 'sine', 150, 32, 0.6, 1, 0.002); air(o, 'lowpass', 7000, 200, 0.5, 1, 0.002); for (let i = 0; i < 9; i++) { const f = 2200 + Math.random() * 3200; tone(o, 'sine', f, f, 0.2, 0.09, 0.002, Math.random() * 0.2); } },
+  four: (o) => { [523, 659, 784, 1047].forEach((f, i) => bell(o, f, 0.9, 0.16, i * 0.09)); tone(o, 'sine', 110, 26, 1.2, 1, 0.003, 0.3); for (let i = 0; i < 7; i++) tone(o, 'sawtooth', 520 - i * 26, 420 - i * 26, 0.08, 0.14, 0.01, 0.5 + i * 0.12); },
+  pickup: (o) => { for (let i = 0; i < 52; i++) air(o, 'bandpass', 2000 + (i % 7) * 350, 3600, 0.035, 0.3, 0.004, 2, i * 0.032); air(o, 'bandpass', 400, 1900, 1.7, 0.7, 0.4, 1); },
+};
+export function standSound(what, pos, w = 0) {
+  if (ctx) STAND[what](placed(pos), w);
+}

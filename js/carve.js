@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { slashSound } from './sfx.js?v=261224.0806.8098';
-import { sharedFx } from './orbfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { slashSound } from './sfx.js?v=261224.1018.16d5';
+import { sharedFx } from './orbfx.js?v=261224.1018.16d5';
 
 // Cutting blocks: a slash slices one clean in two and the smaller piece falls off; Hollow Purple
 // drills a tunnel right through. Hands and bodies feel the new shape (World.distanceTo).
@@ -33,7 +34,7 @@ vec2 carve(float now) {
 }`;
 const VERT = (s, at) => s.replace('#include <common>', '#include <common>\nattribute float own; uniform vec3 mid; varying vec3 vAt; varying float vOwn;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvAt = position + mid; vOwn = own;${at}`);
 
-const start = performance.now(), clock = () => 1 + (performance.now() - start) / 1000, time = { value: 1 };
+const start = clock(), secs = () => 1 + (clock() - start) / 1000, time = { value: 1 };
 function materials(color) {
   const u = { cutA: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, cutB: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, cuts: { value: 0 }, lo: { value: V() }, hi: { value: V() }, mid: { value: V() }, carveNow: time, grit: { value: sharedFx().noise } };
   const look = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
@@ -134,7 +135,7 @@ export class Carver {
     const cuts = box.cuts ?? [], c = at.dot(normal), all = this._points(box, cuts), over = all.filter((p) => p.dot(normal) > c), few = all.length * 0.012;
     if (over.length < few || all.length - over.length < few) return false; // hardly touches it
     // The smaller side comes off.
-    const flip = over.length * 2 > all.length ? -1 : 1, off = flip > 0 ? over : all.filter((p) => p.dot(normal) <= c), k = { x: normal.x * flip, y: normal.y * flip, z: normal.z * flip, c: c * flip, at: clock() };
+    const flip = over.length * 2 > all.length ? -1 : 1, off = flip > 0 ? over : all.filter((p) => p.dot(normal) <= c), k = { x: normal.x * flip, y: normal.y * flip, z: normal.z * flip, c: c * flip, at: secs() };
     if (cuts.length < MOST) this._piece(box, [...cuts, { x: -k.x, y: -k.y, z: -k.z, c: -k.c, at: k.at }], off, V(k.x, k.y, k.z), way);
     this._add(box, k, all.length - off.length, way);
     slashSound('slice', at);
@@ -144,7 +145,7 @@ export class Carver {
   // Drill a tunnel along a line. True if it hit anything.
   drill(box, o, dir, r) {
     if (!box.breakable || !this.world.boxes.includes(box)) return false;
-    const k = { x: dir.x, y: dir.y, z: dir.z, o: o.clone(), r, full: r, at: clock() }, all = this._points(box, box.cuts ?? []), left = all.filter((p) => distToLine(k, p) >= r);
+    const k = { x: dir.x, y: dir.y, z: dir.z, o: o.clone(), r, full: r, at: secs() }, all = this._points(box, box.cuts ?? []), left = all.filter((p) => distToLine(k, p) >= r);
     if (left.length === all.length) return false;
     for (let i = 0; i < 12; i++) { const p = all[Math.floor(R() * all.length)]; if (distToLine(k, p) < r) this.ruin.rock(p, V((R() - 0.5) * 4, 1 + R() * 3, (R() - 0.5) * 4).addScaledVector(dir, 3 + R() * 6), 0.05 + R() * 0.13, box.mesh.material.color); }
     this._add(box, k, left.length, dir);
@@ -157,7 +158,7 @@ export class Carver {
     (box.cuts ??= []).push(k);
     let c = this.cut.get(box);
     if (!c) this.cut.set(box, c = { shape: new Shape(this.scene, box.mesh.material.color), at: 0 });
-    c.at = performance.now();
+    c.at = clock();
     box.mesh.visible = false;
     c.shape.set(box, box.cuts, box.getCenter(V()));
     const p = this._p, b = box, e = 0.05;
@@ -180,7 +181,7 @@ export class Carver {
     const ends = new Set();
     for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) ends.add(points.reduce((a, p) => ((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z > 1e-9 ? p : a)));
     const shape = new Shape(this.scene, box.mesh.material.color).set(box, cuts, mid);
-    this.pieces.push({ shape, pos: mid.clone().addScaledVector(out, 0.03), q: new THREE.Quaternion(), vel: out.clone().multiplyScalar(1.5).addScaledVector(way, 1.1), spin: V(0, 1, 0).cross(out).multiplyScalar(1.1).add(V((R() - 0.5) * 0.4, (R() - 0.5) * 0.4, (R() - 0.5) * 0.4)), points: [...ends].map((p) => p.clone().sub(mid).multiplyScalar(cell)), k2: Math.max(0.004, k2), start: performance.now(), calm: 0, still: false, hits: 0, age: 0 });
+    this.pieces.push({ shape, pos: mid.clone().addScaledVector(out, 0.03), q: new THREE.Quaternion(), vel: out.clone().multiplyScalar(1.5).addScaledVector(way, 1.1), spin: V(0, 1, 0).cross(out).multiplyScalar(1.1).add(V((R() - 0.5) * 0.4, (R() - 0.5) * 0.4, (R() - 0.5) * 0.4)), points: [...ends].map((p) => p.clone().sub(mid).multiplyScalar(cell)), k2: Math.max(0.004, k2), start: clock(), calm: 0, still: false, hits: 0, age: 0 });
   }
 
   _step(b, h) {
@@ -214,8 +215,8 @@ export class Carver {
   }
 
   update(dt) {
-    time.value = clock();
-    const now = performance.now();
+    time.value = secs();
+    const now = clock();
     for (let i = this.pieces.length - 1; i >= 0; i--) {
       const b = this.pieces[i], left = Q.stay * 0.8 - (now - b.start) / 1000;
       if (left <= 0 || b.pos.y < -20) { b.shape.dispose(); this.pieces.splice(i, 1); continue; }

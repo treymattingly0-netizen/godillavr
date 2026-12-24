@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { SHRINE } from './king.js?v=261224.0806.8098';
-import { ShrineView } from './shrine.js?v=261224.0806.8098';
-import { orbSound, slashSound, clashSound } from './sfx.js?v=261224.0806.8098';
-import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261224.0806.8098';
-import { Shock } from './fistfx.js?v=261224.0806.8098';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { SHRINE } from './king.js?v=261224.1018.16d5';
+import { ShrineView } from './shrine.js?v=261224.1018.16d5';
+import { orbSound, slashSound, clashSound } from './sfx.js?v=261224.1018.16d5';
+import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261224.1018.16d5';
+import { Shock } from './fistfx.js?v=261224.1018.16d5';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261224.1018.16d5';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -230,7 +231,7 @@ export class Domain {
     centre.y = Math.min(Math.max(centre.y, 0.3), C.radius * 0.7);
     const color = owner === 'me' ? this.remotes.locals[0].avatar.fur.color : owner?.avatar.fur.color ?? new THREE.Color(0x3b2f2a);
     const view = kind === SHRINE ? new ShrineView(this.scene, centre, dir, color) : new VoidSphere(this.scene, centre, dir);
-    const now = performance.now();
+    const now = clock();
     this.spheres.push({ kind, shrine: kind === SHRINE, owner, centre, dir, view, full: (kind === SHRINE ? KD : C).radius, clash: null, born: now, start: now, radius: 0, ending: false, next: 0, cuts: 0, fate: new Map() });
     if (kind === SHRINE) slashSound('shrine', centre); else orbSound('fire', VOID, centre);
   }
@@ -278,7 +279,7 @@ export class Domain {
   }
 
   _settle(c, winner) {
-    const now = performance.now(), at = c.at.clone();
+    const now = clock(), at = c.at.clone();
     c.dispose(); this.clashes.splice(this.clashes.indexOf(c), 1);
     this.lastClash = { winner: winner?.owner ?? null };
     clashSound(winner ? 'win' : 'tie', at);
@@ -312,7 +313,7 @@ export class Domain {
   }
 
   _run() {
-    const now = performance.now(), locals = this.remotes.locals, frozen = new Set();
+    const now = clock(), locals = this.remotes.locals, frozen = new Set();
     const immune = new Set(); // your own void protects you from someone else's
     for (let i = this.spheres.length - 1; i >= 0; i--) {
       const s = this.spheres[i], shrine = s.kind === SHRINE, Q = shrine ? KD : C, end = Q.grow + Q.time;
@@ -344,8 +345,8 @@ export class Domain {
       for (const who of locals) if (!(who.me && s.owner === 'me') && who !== s.owner && who.state.torsoPos.distanceTo(s.centre) < s.radius) frozen.add(who);
     }
     for (const who of locals) {
-      const on = frozen.has(who) && !immune.has(who.me ? 'me' : who);
-      if (on && !who.state.frozen && who.npc) this.api.attacked(who, null);
+      const on = frozen.has(who) && !immune.has(who.me ? 'me' : who) || !!who.state.halted; // (or stopped time, js/stands.js)
+      if (on && !who.state.frozen && who.npc && !who.state.halted) this.api.attacked(who, null);
       if (on && who.me && !who.state.frozen) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 500);
       who.state.freeze(on);
     }
@@ -378,8 +379,8 @@ export class Domain {
       p.shift(by);
       const out = p.velocity.dot(n.normalize());
       if (out > 0) p.velocity.addScaledVector(n, -1.3 * out);
-      if (!who.me || performance.now() < this._wallT) continue;
-      this._wallT = performance.now() + 450;
+      if (!who.me || clock() < this._wallT) continue;
+      this._wallT = clock() + 450;
       this.shocks.push(new Shock(this.scene, p.torsoPos.clone().addScaledVector(n, WALL), null, 1.1, 0.35, room.shrine ? 0xff6a50 : 0x9ab8ff));
       clashSound('grind', p.torsoPos);
       for (let i = 0; i < 2; i++) this.api.pulse(i, 0.8, 90);

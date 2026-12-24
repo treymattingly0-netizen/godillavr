@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261224.0806.8098';
-import { Quads } from './blood.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { sharedFx } from './orbfx.js?v=261224.1018.16d5';
+import { Quads } from './blood.js?v=261224.1018.16d5';
 
 // How cuts look: one flying slash, a storm of them, and the marks they leave on the world.
 
@@ -159,7 +160,7 @@ void main() {
 
 export class CutMarks {
   constructor(scene, world) {
-    this.world = world; this.start = performance.now();
+    this.world = world; this.start = clock();
     this.now = { value: 0 };
     this.quads = new Quads(scene, 220, { a: 4, b: 4, c: 4, lo: 3, hi: 3 }, overlay({ uniforms: { now: this.now, map: { value: sharedFx().noise } }, vertexShader: MARK_VS, fragmentShader: MARK_FS }));
     this.quads.mesh.renderOrder = -1;
@@ -179,7 +180,7 @@ export class CutMarks {
   }
 
   update(warm) {
-    this.now.value = (performance.now() - this.start) / 1000;
+    this.now.value = (clock() - this.start) / 1000;
     this.quads.flush();
     this.quads.mesh.visible = warm || this.now.value < this.quads.lastUntil;
   }

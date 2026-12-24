@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { sharedFx } from './orbfx.js?v=261224.1018.16d5';
 
 // A gorilla cut so finely that only dust is left: thousands of grains, first in the shape of the
 // body, then drifting apart and fading.
@@ -64,7 +65,7 @@ export class Atoms {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('seed', new THREE.BufferAttribute(Float32Array.from({ length: GRAINS * 4 }, R), 4));
     const cloud = new THREE.Points(g, this._material(way.clone()));
-    cloud.frustumCulled = false; cloud.renderOrder = 1; cloud.userData.start = performance.now();
+    cloud.frustumCulled = false; cloud.renderOrder = 1; cloud.userData.start = clock();
     this.scene.add(cloud); this.clouds.push(cloud);
   }
 
@@ -72,7 +73,7 @@ export class Atoms {
 
   update() {
     for (let i = this.clouds.length - 1; i >= 0; i--) {
-      const c = this.clouds[i], age = c.material.uniforms.age.value = (performance.now() - c.userData.start) / 1000;
+      const c = this.clouds[i], age = c.material.uniforms.age.value = (clock() - c.userData.start) / 1000;
       if (age > SECONDS + 1) this._remove(i);
     }
   }

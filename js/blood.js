@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { mix, step } from './flesh.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { mix, step } from './flesh.js?v=261224.1018.16d5';
 
 // Blood: drops, threads and mist in the air (one draw call), and everything it leaves on surfaces
 // (one more). The graphics chip works out the flights; the processor only works out, once per
@@ -223,7 +224,7 @@ const R = Math.random;
 export class Blood {
   constructor(scene, world) {
     this.world = world;
-    this.start = performance.now(); this.now = 0;
+    this.start = clock(); this.now = 0;
     const now = this._uNow = { value: 0 }, map = { value: splatTexture() };
     const mat = (vertexShader, fragmentShader) => new THREE.ShaderMaterial({ uniforms: { now, map }, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     this.drops = new Quads(scene, DROPS, { a: 4, b: 4, e: 3 }, mat(DROP_VS, DROP_FS));
@@ -235,7 +236,7 @@ export class Blood {
   }
 
   update(warm) {
-    this.now = this._uNow.value = (performance.now() - this.start) / 1000;
+    this.now = this._uNow.value = (clock() - this.start) / 1000;
     for (let i = this.landing.length - 1; i >= 0; i--) if (this.landing[i].at <= this.now) {
       const s = this.landing[i];
       this.landing.splice(i, 1);

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { goreSound, regrowSound } from './sfx.js?v=261224.0806.8098';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261224.0806.8098';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261224.0806.8098';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261224.0806.8098';
-import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261224.0806.8098';
-import { TornBodies } from './ragdoll.js?v=261224.0806.8098';
-import { Atoms } from './atoms.js?v=261224.0806.8098';
-import { SHAPES } from './avatar.js?v=261224.0806.8098';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { goreSound, regrowSound } from './sfx.js?v=261224.1018.16d5';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261224.1018.16d5';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261224.1018.16d5';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261224.1018.16d5';
+import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261224.1018.16d5';
+import { TornBodies } from './ragdoll.js?v=261224.1018.16d5';
+import { Atoms } from './atoms.js?v=261224.1018.16d5';
+import { SHAPES } from './avatar.js?v=261224.1018.16d5';
 
 // What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -134,8 +134,7 @@ export class Gore {
       this._show(who, g, dt);
     }
     for (const who of this.seen.keys()) if (!this.remotes.has(who) && !this.remotes.locals.includes(who)) this.seen.delete(who);
-    this._moveLumps(dt);
-    this.torn.update(dt, eye);
+    if (dt > 0) { this._moveLumps(dt); this.torn.update(dt, eye); } // (time can stand still, js/stands.js)
     this.atoms.update();
     if (this.warm > 0) this.warm--;
   }

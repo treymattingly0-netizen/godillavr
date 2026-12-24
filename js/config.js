@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261224.0806.8098', // set by tools/stamp.py, shown on the computer screen
+  version: '261224.1018.16d5', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -108,6 +108,19 @@ export const CONFIG = {
     smoke: { together: 0.35, time: 5, cooldown: 5 },
     // flick: how quickly (m/s) you pull a hand away to let go; pull: or how far (m); push: pushing yourself off this fast (m/s) lets go too; again: seconds until it can hold again
     cling: { flick: 0.9, pull: 0.25, push: 1.2, again: 0.25 },
+  },
+  // The seventh and eighth fighters, Midnight Toll and Four of a Kind, who fight with a stand (js/stands.js)
+  stand: {
+    // The rush of punches. time: longest it lasts; rest: seconds to recover from all of that; reach / wide: how far ahead, and how far off that line;
+    // every: seconds of being hit per wound; kill: seconds that kill; finish: seconds after which the last punch sends them flying (push / up)
+    rush: { time: 3, rest: 3, reach: 2.7, wide: 0.8, every: 0.8, kill: 2.4, finish: 0.5, push: 17, up: 6 },
+    // hold: seconds on A or X; time: how long it stands still; area: everyone closer than this (all of the map, not the lobby)
+    stop: { hold: 1, time: 5, cooldown: 25, area: 150 },
+    // Cards: between: seconds between two; shuffle: until there are four new ones; radius: how close is a hit; four: seconds in which all four suits have to hit
+    // someone to kill them; stun: how long a club keeps your hands from holding on; blast / push: of a diamond
+    card: { speed: 19, fly: 1.4, between: 0.35, shuffle: 2, radius: 0.13, four: 15, stun: 1.4, blast: 1.5, push: 11, stay: 6 },
+    // 52 Pickup: hold: seconds on A or X; out / wait / back: seconds; reach: metres
+    pickup: { hold: 1, cards: 52, reach: 5, out: 0.6, wait: 0.55, back: 0.6, cooldown: 14, push: 9 },
   },
   // Rounds and the lobby (js/rounds.js), in seconds. lobby: how long you wait in it; hurry: what's left once everyone is ready;
   // late: after this, a round with lives can't be joined; keep: how long someone who left keeps their score; alone: until you play by yourself without a connection

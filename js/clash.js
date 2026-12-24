@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { sharedFx } from './orbfx.js?v=261224.0806.8098';
-import { Shock, SPARK } from './fistfx.js?v=261224.0806.8098';
-import { clashSound } from './sfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { sharedFx } from './orbfx.js?v=261224.1018.16d5';
+import { Shock, SPARK } from './fistfx.js?v=261224.1018.16d5';
+import { clashSound } from './sfx.js?v=261224.1018.16d5';
 
 // Two domains that overlap fight for the place. While they do, neither has any effect. Both casters
 // shake their fists as hard and fast as they can (being hurt makes you weaker), and the border between
@@ -37,7 +38,7 @@ export class Clash {
   // a, b: the two spheres (see domain.js). names: what to call their casters
   constructor(scene, a, b, names, puffs) {
     Object.assign(this, { scene, a, b, names, puffs });
-    this.start = performance.now(); this.t = 0;
+    this.start = clock(); this.t = 0;
     this.balance = 0;           // 1: a has won, -1: b has
     this.effort = [0, 0];       // smoothed, as shown
     this.n = V().subVectors(b.centre, a.centre).setY(0);
@@ -69,7 +70,7 @@ export class Clash {
 
   // strength: how hard a and b push (0-1). mine: is a caster on this device a player who must shake?
   update(dt, strength, mine) {
-    this.t = (performance.now() - this.start) / 1000;
+    this.t = (clock() - this.start) / 1000;
     for (let i = 0; i < 2; i++) this.effort[i] += (strength[i] - this.effort[i]) * Math.min(1, dt * 8);
     if (this.t > Q.ready) this.balance = Math.max(-1, Math.min(1, this.balance + (strength[0] - strength[1]) * Q.pull * dt));
     const shake = 0.12 * (this.effort[0] + this.effort[1]);

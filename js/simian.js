@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { rubberSound } from './sfx.js?v=261224.0806.8098';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261224.0806.8098';
-import { balloonHand } from './avatar.js?v=261224.0806.8098';
-import { PunchSwing } from './swing.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { rubberSound } from './sfx.js?v=261224.1018.16d5';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261224.1018.16d5';
+import { balloonHand } from './avatar.js?v=261224.1018.16d5';
+import { PunchSwing } from './swing.js?v=261224.1018.16d5';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back
@@ -262,7 +263,7 @@ export class Simian {
   }
 
   _hit(who, dir, hit, push, up, by) {
-    const s = who.state, now = performance.now();
+    const s = who.state, now = clock();
     this.recent = this.recent.filter((r) => now - r.t < 900); this.recent.push({ at: s.torsoPos.clone(), dir: dir.clone(), t: now });
     rubberSound('hit', s.torsoPos);
     if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 1, 260);
@@ -274,7 +275,7 @@ export class Simian {
   }
 
   // The way something that just hit a gorilla here was going, or null (see Gore).
-  wayAt(at) { const n = performance.now(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 4)?.dir ?? null; }
+  wayAt(at) { const n = clock(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 4)?.dir ?? null; }
 
   // ---------- Wrecking Fist ----------
   // Everyone's blown-up fists. They sit past the end of the arm, so your own doesn't cover your eyes.
@@ -302,7 +303,7 @@ export class Simian {
       }
       if (doing > 4 && !m.full) { m.full = true; m.view.v += 7; m.view.ripple = 1; this._shock(m.at, null, 1.1, 0.3); } // there: it pops out to its full size
       m.view.show(hand, s.hands[m.i].quat ?? s.headQuat, out, blowing ? 0.8 * (n + ease((f - 0.35) / 0.4)) / BREATHS : m.size, radius, m.flat, dt);
-      const full = Math.min(1, m.view.size), beat = 0.05 * Math.sin(performance.now() / 160);
+      const full = Math.min(1, m.view.size), beat = 0.05 * Math.sin(clock() / 160);
       who.avatar.swell = { i: m.i, upper: blowing ? 0.55 * bump(f, 0.1, 0.22) : 0.12 * full, fore: (blowing ? 0.75 * bump(f, 0.32, 0.22) : 0) + (0.55 + beat) * full };
       if (!on && R() < dt * 90) this.puffs.add(AIR, hand.x, hand.y, hand.z, -out.x * 5 + R() * 2 - 1, -out.y * 5 + R() * 2 - 1, -out.z * 5 + R() * 2 - 1, 0.3, 0.3, 1); // the air rushing out
     }
@@ -343,7 +344,7 @@ export class Simian {
   }
 
   _slam(owner, o, dir) {
-    const F = G.fist, now = performance.now(), ground = o.y < F.radius + 0.15, down = dir.y < -0.55, m = this.mitts.get(this._bodyOf(owner));
+    const F = G.fist, now = clock(), ground = o.y < F.radius + 0.15, down = dir.y < -0.55, m = this.mitts.get(this._bodyOf(owner));
     if (m) m.view.bonk(dir);
     rubberSound(ground ? 'slam' : 'crush', o);
     this._shock(o, null, ground ? F.quake : 1.6, 0.35);

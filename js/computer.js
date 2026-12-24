@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { MAX_PLAYERS } from './net.js?v=261224.0806.8098';
-import { MAPS } from './maps.js?v=261224.0806.8098';
-import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.0806.8098';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { MAX_PLAYERS } from './net.js?v=261224.1018.16d5';
+import { MAPS } from './maps.js?v=261224.1018.16d5';
+import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1018.16d5';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -18,6 +18,8 @@ const FIGHTERS = [
   ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hands together, squeeze, open. 3 s on target kills', 'TELEPORT: hand to side of head, look at a spot, then grip', 'FLY: tap A twice, steer with the left stick']],
   ['simian', 'SLINGSHOT SIMIAN', '#4fe3c1', ['SNAP PUNCH: fist + swing, long arm. The third hit kills', 'SLINGSHOT: point at a spot, hold A or X, let go to fly there', 'WRECKING FIST: hold a fist to your mouth, then smash for 5 s']],
   ['ninja', 'SHADOW NINJA GORILLA', '#ff9f43', ['SPIRAL ORB: hold one grip, circle your other hand around it, hit!', 'SMOKE BOMB: squeeze both grips at once, unseen for 5 seconds', 'WALL CLING: hands stick to walls, pull one off quickly to let go']],
+  ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip, your stand pummels what you look at', 'TIME STOP: hold A or X. For 5 seconds only you can move', 'What your stand hits in stopped time feels it all at once after']],
+  ['jest', 'FOUR OF A KIND', '#ff7d93', ['CARDS: trigger. Spade cuts, heart heals, diamond blasts, club stuns', 'Hit one gorilla with all four: dead.   STAND RUSH: hold a grip', '52 PICKUP: hold A or X, the whole deck flies out and back']],
 ];
 const MAX_TEXT = 12;
 const TURN_MODES = ['snap', 'smooth', 'off'];
@@ -336,14 +338,14 @@ export class Computer {
     } else if (page === 'FIGHTER') {
       line('PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
       FIGHTERS.forEach(([id, name, color], i) => {
-        const y = 114 + i * 32, sel = info.fighter === id;
+        const y = 110 + i * 26, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
-        g.beginPath(); g.roundRect(x, y, W - x - 30, 28, 9); g.fill();
-        g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 24px system-ui, sans-serif';
-        g.fillText(`${sel ? '▶' : ' '} ${i + 1}   ${name}`, x + 18, y + 15, W - x - 66);
+        g.beginPath(); g.roundRect(x, y, W - x - 30, 24, 8); g.fill();
+        g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 21px system-ui, sans-serif';
+        g.fillText(`${sel ? '▶' : ' '} ${i + 1}   ${name}`, x + 18, y + 13, W - x - 66);
       });
       const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
-      moves.forEach((m, i) => line(m, 322 + i * 32, 24, color));
+      moves.forEach((m, i) => line(m, 336 + i * 29, 23, color));
       if (over) line('This event is over: these powers no longer work', 422, 26, '#ff8a7a', true);
       else if (R && !R.playing) line('Powers work once the round starts.  HEAL: hold the left stick in', 422, 25, '#7dff9a', true);
       else line(info.powersNow ? 'Powers are ON.  HEAL: click the left stick in and hold it' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersNow ? '#7dff9a' : '#ffd166', true);

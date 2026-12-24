@@ -6,7 +6,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const errs = [];
   const open = async (name, room) => {
-    const ctx = await b.newContext({ viewport: { width: 480, height: 300 } });
+    const ctx = await b.newContext({ viewport: { width: 240, height: 150 } });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto(BASE + '&room=' + room);
@@ -26,7 +26,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('others still see only 2', (await sees(A)).length === 2 && (await sees(B)).length === 2, JSON.stringify([await sees(A), await sees(B)]));
   check('status shows 3/3', /3\/3 players/.test(await status(A)), await status(A));
   await C.context().close();
-  await waitFor(async () => (await sees(A)).length === 1);
+  // (until the host has let go of them: it waits 6 seconds, longer than they stay visible)
+  await waitFor(() => A.evaluate(() => window.__game.net.clients.size === 1), 30000);
   await D.evaluate(() => window.__game.net.join('cap'));
   check('4th gets in after someone leaves', await waitFor(async () => (await sees(D)).length === 2, 45000), JSON.stringify(await sees(D)));
   check('no page errors', errs.length === 0, errs.join(' | '));

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { Carver } from './carve.js?v=261224.0806.8098';
-import { sharedFx } from './orbfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { Carver } from './carve.js?v=261224.1018.16d5';
+import { sharedFx } from './orbfx.js?v=261224.1018.16d5';
 
 // Destruction: real holes in the ground (you can climb into them), blocks that shatter, flying
 // rocks and slabs of earth pushed up around the edge. After a while the ground closes and the
@@ -116,7 +117,7 @@ export class Ruin {
 
   // list: [{ x, z, r, depth }]. Returns the holes that were made.
   dig(list) {
-    const now = performance.now(), made = [];
+    const now = clock(), made = [];
     for (const { x, z, r: want, depth } of list) {
       const r = this._room(x, z, want);
       if (r < 0.3 || this.pits.length >= Q.most) continue;
@@ -132,13 +133,13 @@ export class Ruin {
   // A trench that starts here and grows with `extend`. null if there's no room.
   trench(x, z, dx, dz, r, depth) {
     if (this._room(x, z, r) < r || this.pits.length >= Q.most) return null;
-    const p = { x, z, dx, dz, len: 0, r, depth, born: performance.now(), s: 1 };
+    const p = { x, z, dx, dz, len: 0, r, depth, born: clock(), s: 1 };
     this._shape(p); this.pits.push(p); this.dirty = true;
     return p;
   }
 
   extend(p, len) {
-    const from = p.len; p.len = len; p.born = performance.now(); this.dirty = true;
+    const from = p.len; p.len = len; p.born = clock(); this.dirty = true;
     this.clearMarks((x, y, z) => { if (y > 0.06) return false; const k = (x - p.x) * p.dx + (z - p.z) * p.dz; return k > from - p.r && k < len + p.r && Math.abs((x - p.x) * p.dz - (z - p.z) * p.dx) < p.r; });
   }
 
@@ -158,7 +159,7 @@ export class Ruin {
     this.carver.restore(box);
     this.world.boxes.splice(i, 1);
     box.mesh.visible = false;
-    this.broken.push({ box, at: performance.now() });
+    this.broken.push({ box, at: clock() });
     const size = box.getSize(V()), n = Math.round(Math.min(46, 14 + size.x * size.y * size.z * 3)), big = Math.min(0.75, Math.cbrt((size.x * size.y * size.z) / n) * 1.5), p = V(), v = V();
     for (let k = 0; k < n; k++) {
       p.set(R(), R(), R()).multiply(size).add(box.min);
@@ -187,7 +188,7 @@ export class Ruin {
       if (w.lengthSq() < 0.6) break;
     }
     const i = this._rock; this._rock = (i + 1) % ROCKS;
-    this.rocks[i] = { start: performance.now(), hops, end: t, x: p.x, y: p.y, z: p.z, size, axis: V().set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), spin: (R() - 0.5) * 16, still: false };
+    this.rocks[i] = { start: clock(), hops, end: t, x: p.x, y: p.y, z: p.z, size, axis: V().set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), spin: (R() - 0.5) * 16, still: false };
     this.rockMesh.setColorAt(i, color ? this._c.copy(color).multiplyScalar(0.7 + R() * 0.4) : this._c.setHex(EARTH[Math.floor(R() * EARTH.length)]));
     this.rockMesh.instanceColor.needsUpdate = true;
   }
@@ -198,7 +199,7 @@ export class Ruin {
     const i = this._slab; this._slab = (i + 1) % SLABS;
     const out = V().set(x - cx, 0, z - cz).normalize(), q = new THREE.Quaternion().setFromAxisAngle(V().set(out.z, 0, -out.x), -lean);
     q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, R() * 6.283));
-    this.slabs[i] = { start: performance.now(), x, z, size, q, y: size * (0.16 + Math.sin(lean) * 0.2), wait: R() * 0.08, still: false };
+    this.slabs[i] = { start: clock(), x, z, size, q, y: size * (0.16 + Math.sin(lean) * 0.2), wait: R() * 0.08, still: false };
   }
 
   // How deep the ground is here (0 or less), and { x: distance from the middle of the nearest hole, 1 = its edge; y: how open that is }
@@ -280,7 +281,7 @@ export class Ruin {
 
   update(dt = 1 / 60) {
     this.carver.update(dt);
-    const now = performance.now(), warm = this.warm > 0;
+    const now = clock(), warm = this.warm > 0;
     if (warm) this.warm--;
     // Holes close slowly, so the ground lifts whoever is in them.
     let closing = false, gone = false;

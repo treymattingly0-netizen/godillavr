@@ -99,8 +99,10 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await tap('5'); picked.push(await fighter()); await p.waitForTimeout(400);
   await tap('6'); picked.push(await fighter()); await p.waitForTimeout(400);
   require('fs').writeFileSync(__dirname + '/out/fighter5.png', Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
+  for (const k of ['7', '8']) { await tap(k); picked.push(await fighter()); await p.waitForTimeout(400); }
+  require('fs').writeFileSync(__dirname + '/out/fighter8.png', Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
   await tap('OPT 1'); picked.push(await fighter());
-  check('FIGHTER page switches between the six fighters', picked.join() === '4,strongest,king,onehit,saiyan,simian,ninja,strongest', picked.join());
+  check('FIGHTER page switches between the eight fighters', picked.join() === '4,strongest,king,onehit,saiyan,simian,ninja,toll,jest,strongest', picked.join());
 
   await tap('▼');
   await tap('▼'); await tap('▼');

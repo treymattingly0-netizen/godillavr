@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261224.0806.8098';
-import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261224.0806.8098';
-import { CHEST, holeAt, touched } from './bite.js?v=261224.0806.8098';
-import { Log, logMesh } from './log.js?v=261224.0806.8098';
-import { OrbHum, ninjaSound } from './sfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261224.1018.16d5';
+import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261224.1018.16d5';
+import { CHEST, holeAt, touched } from './bite.js?v=261224.1018.16d5';
+import { Log, logMesh } from './log.js?v=261224.1018.16d5';
+import { OrbHum, ninjaSound } from './sfx.js?v=261224.1018.16d5';
 
 // Shadow Ninja Gorilla, the sixth fighter.
 //   Spiral Orb: hold one grip and a ball of spinning energy forms on that palm (one at a time). Circle
@@ -93,7 +94,7 @@ class SpiralView {
 
   show(at, size, power, quat) {
     this.group.position.copy(at); if (quat) this.group.quaternion.copy(quat);
-    this.group.scale.setScalar(Math.max(0.001, size * (1 + 0.03 * Math.sin(performance.now() / 21))));
+    this.group.scale.setScalar(Math.max(0.001, size * (1 + 0.03 * Math.sin(clock() / 21))));
     this.u.power.value = power;
   }
 
@@ -213,7 +214,7 @@ export class Ninja {
 
   // owner's ball bursts here. Every device works out what that does to the gorillas it moves.
   _burst(owner, o, dir, power) {
-    const O = G.orb, now = performance.now(), full = power >= O.kills, reach = 0.5 + 0.45 * power;
+    const O = G.orb, now = clock(), full = power >= O.kills, reach = 0.5 + 0.45 * power;
     ninjaSound(full ? 'blast' : 'hit', o, power);
     this.fx.push(new Burst(this.scene, KI, o, 0.7 + 1.5 * power, 0.45 + 0.25 * power));
     this._shock(o, dir, 1.6 + 3 * power, 0.35); if (full) this._shock(o, null, 3, 0.45);
@@ -242,7 +243,7 @@ export class Ninja {
   _shock(at, dir, reach, seconds) { if (this.fx.length < 20) this.fx.push(new Shock(this.scene, at.clone(), dir, reach, seconds, 0x9fdcff)); }
 
   // The way something that just hit a gorilla here was going, or null (see Gore).
-  wayAt(at) { const n = performance.now(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 4)?.dir ?? null; }
+  wayAt(at) { const n = clock(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 4)?.dir ?? null; }
 
   // A hand that just took hold of a wall
   _cling() {

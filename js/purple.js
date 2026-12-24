@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { orbSound, OrbHum } from './sfx.js?v=261224.0806.8098';
-import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261224.0806.8098';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { orbSound, OrbHum } from './sfx.js?v=261224.1018.16d5';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261224.1018.16d5';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261224.1018.16d5';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
@@ -142,7 +143,7 @@ export class HollowPurple {
   }
 
   _launch(kind, origin, dir, owner) {
-    this.shots.push({ kind, orb: new Orb(this.scene, kind, true), hum: new OrbHum(kind), origin, dir, start: performance.now(), dist: 0, owner, hit: new Set(), stopped: 0 });
+    this.shots.push({ kind, orb: new Orb(this.scene, kind, true), hum: new OrbHum(kind), origin, dir, start: clock(), dist: 0, owner, hit: new Set(), stopped: 0 });
     orbSound('fire', kind, origin);
     if (kind !== BLUE) this._burst(kind, origin, kind === PURPLE ? 1.6 : 0.3, 0.35);
   }
@@ -163,7 +164,7 @@ export class HollowPurple {
   }
 
   _moveShots() {
-    const now = performance.now();
+    const now = clock();
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i], S = SPEC[s.kind], t = (now - s.start) / 1000;
       if (!this.active) { this._end(i); continue; }

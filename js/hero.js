@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { fistSound } from './sfx.js?v=261224.0806.8098';
-import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261224.0806.8098';
-import { PunchSwing } from './swing.js?v=261224.0806.8098';
-import { Ruin } from './ruin.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { fistSound } from './sfx.js?v=261224.1018.16d5';
+import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261224.1018.16d5';
+import { PunchSwing } from './swing.js?v=261224.1018.16d5';
+import { Ruin } from './ruin.js?v=261224.1018.16d5';
 
 // One Hit Kill, the third fighter. There is only one move: a punch. Make a fist (grip + trigger)
 // and keep it closed; the longer, the stronger. Each hand charges on its own.
@@ -89,12 +90,12 @@ export class OneHit {
   }
 
   // The way something that just hit a gorilla here was going, or null (see Gore).
-  wayAt(at) { const n = performance.now(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 12)?.dir ?? null; }
+  wayAt(at) { const n = clock(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 12)?.dir ?? null; }
 
   _shock(at, dir, reach, seconds, color) { if (this.shocks.length < 14) this.shocks.push(new Shock(this.scene, at.clone(), dir, reach, seconds, color)); }
 
   _land(stage, o, dir, owner) {
-    const S = H[['', 'fire', 'red', 'wind'][stage]], P = this.puffs, now = performance.now();
+    const S = H[['', 'fire', 'red', 'wind'][stage]], P = this.puffs, now = clock();
     this.recent = this.recent.filter((r) => now - r.t < 900); this.recent.push({ at: o, dir, t: now });
     const flat = V().set(dir.x, 0, dir.z), level = flat.length();
     if (level > 0.05) flat.divideScalar(level); else flat.set(0, 0, -1);
@@ -198,7 +199,7 @@ export class OneHit {
       if (x.known) x.v.lerp(this._q.subVectors(at, x.last).divideScalar(Math.max(dt, 1e-3)), 0.35); else x.v.set(0, 0, 0);
       x.last.copy(at); x.known = h.tracked;
       x.heat = ease(x.heat, stage === 1, 2.5); x.red = ease(x.red, stage > 1, 2); x.air = ease(x.air, stage === 3, 1.5);
-      who.avatar.setFist(i, x.heat, x.red * (0.88 + 0.12 * Math.sin(performance.now() / 90)));
+      who.avatar.setFist(i, x.heat, x.red * (0.88 + 0.12 * Math.sin(clock() / 90)));
       const speed = x.v.length();
       x.wind.show(at, h.tracked ? x.air : 0, speed);
       // Your own fist gives off a few sparks while it's still warming up.

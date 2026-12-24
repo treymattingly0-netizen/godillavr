@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { slashSound } from './sfx.js?v=261224.0806.8098';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { slashSound } from './sfx.js?v=261224.1018.16d5';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261224.1018.16d5';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -131,12 +132,12 @@ export class King {
     if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
     right.normalize();
     const along = right.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(V().crossVectors(right, dir), Math.sin(tilt));
-    this.waves.push({ view: new SlashWave(this.scene, along, dir), origin, dir, along, start: performance.now(), dist: 0, marked: 0, owner, hit: new Set(), cut: new Set() });
+    this.waves.push({ view: new SlashWave(this.scene, along, dir), origin, dir, along, start: clock(), dist: 0, marked: 0, owner, hit: new Set(), cut: new Set() });
     slashSound('swing', origin);
   }
 
   _barrage(centre, dir, owner) {
-    this.barrages.push({ view: new SlashStorm(this.scene, 110, { rate: 7, len: 1.7 }), centre, dir, yaw: Math.atan2(-dir.x, -dir.z), start: performance.now(), owner, inside: new Map(), cuts: 0 });
+    this.barrages.push({ view: new SlashStorm(this.scene, 110, { rate: 7, len: 1.7 }), centre, dir, yaw: Math.atan2(-dir.x, -dir.z), start: clock(), owner, inside: new Map(), cuts: 0 });
     slashSound('barrage', centre);
   }
 
@@ -148,7 +149,7 @@ export class King {
   }
 
   _moveWaves() {
-    const now = performance.now(), S = K.slash;
+    const now = clock(), S = K.slash;
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const w = this.waves[i], t = (now - w.start) / 1000, from = w.dist, to = Math.min(t, S.fly) * S.speed, at = this._p;
       let size = S.half * 0.45;
@@ -202,7 +203,7 @@ export class King {
   }
 
   _runBarrages() {
-    const now = performance.now(), B = K.barrage, half = this._q.fromArray(B.size).multiplyScalar(0.5);
+    const now = clock(), B = K.barrage, half = this._q.fromArray(B.size).multiplyScalar(0.5);
     for (let i = this.barrages.length - 1; i >= 0; i--) {
       const b = this.barrages[i], t = (now - b.start) / 1000;
       if (t > B.time + 0.3) { b.view.dispose(); this.barrages.splice(i, 1); continue; }

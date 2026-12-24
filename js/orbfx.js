@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clock } from './clock.js?v=261224.1018.16d5';
 
 // How the three orbs, their trails and their explosions look. All movement is worked out on the
 // graphics chip from a time value, so an orb costs a handful of draw calls and almost no CPU.
@@ -17,7 +18,7 @@ const viewH = { value: 1000 }; // picture height in pixels, to size the particle
 
 // Once per frame.
 export function tickFx(renderer) {
-  time.value = (performance.now() / 1000) % 1000;
+  time.value = (clock() / 1000) % 1000;
   const layer = renderer.xr.isPresenting ? renderer.xr.getBaseLayer() : null;
   viewH.value = layer ? layer.framebufferHeight || layer.textureHeight || 1700 : renderer.domElement.height;
 }
@@ -213,7 +214,7 @@ export class Orb {
 export class Burst {
   constructor(scene, kind, pos, radius, seconds) {
     const a = assets(), u = this.u = uniforms(kind);
-    this.scene = scene; this.radius = radius; this.seconds = seconds; this.start = performance.now();
+    this.scene = scene; this.radius = radius; this.seconds = seconds; this.start = clock();
     this.inward = kind === BLUE;
     u.hollow.value = 1; u.reach.value = 1.1;
     const g = this.group = new THREE.Group();
@@ -230,7 +231,7 @@ export class Burst {
 
   // false once it's over
   update() {
-    const t = (performance.now() - this.start) / 1000 / this.seconds;
+    const t = (clock() - this.start) / 1000 / this.seconds;
     if (t >= 1) { this.dispose(); return false; }
     const out = 1 - Math.pow(1 - t, 3), k = this.inward ? 1 - out : out, fade = 1 - t;
     this.shell.scale.setScalar(Math.max(0.01, this.radius * 2 * k));

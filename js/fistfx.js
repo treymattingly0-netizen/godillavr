@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { sharedFx } from './orbfx.js?v=261224.0806.8098';
-import { Quads } from './blood.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { sharedFx } from './orbfx.js?v=261224.1018.16d5';
+import { Quads } from './blood.js?v=261224.1018.16d5';
 
 // How One Hit Kill's punches look: flames, dust, sparks and torn air (all one draw call), the wind
 // around a fully charged fist, and shock waves. What they do is in js/hero.js.
@@ -71,7 +72,7 @@ const premul = { transparent: true, depthWrite: false, blending: THREE.CustomBle
 
 export class Puffs {
   constructor(scene) {
-    this.start = performance.now(); this.now = { value: 0 };
+    this.start = clock(); this.now = { value: 0 };
     this.quads = new Quads(scene, 1500, { a: 4, b: 4, c: 4 }, new THREE.ShaderMaterial({ ...premul, uniforms: { now: this.now, map: { value: sharedFx().noise } }, vertexShader: PUFF_VS, fragmentShader: PUFF_FS }));
     this.quads.mesh.renderOrder = 3;
   }
@@ -92,7 +93,7 @@ export class Puffs {
   }
 
   update(warm) {
-    this.now.value = (performance.now() - this.start) / 1000;
+    this.now.value = (clock() - this.start) / 1000;
     this.quads.flush();
     this.quads.mesh.visible = warm || this.now.value < this.quads.lastUntil;
   }
@@ -193,7 +194,7 @@ export class Shock {
   // dir: for a cone, which way; null makes a ball. reach in metres.
   constructor(scene, at, dir, reach, seconds, color = 0xffffff) {
     WAVES ??= { ball: new THREE.SphereGeometry(1, 32, 20), cone: new THREE.CylinderGeometry(0.55, 0.05, 1, 36, 24, true).translate(0, 0.5, 0) };
-    this.scene = scene; this.reach = reach; this.seconds = seconds; this.start = performance.now(); this.cone = !!dir;
+    this.scene = scene; this.reach = reach; this.seconds = seconds; this.start = clock(); this.cone = !!dir;
     this.u = { u: { value: 0 }, cone: { value: dir ? 1 : 0 }, map: { value: sharedFx().noise }, color: { value: new THREE.Color(color) } };
     this.mesh = new THREE.Mesh(dir ? WAVES.cone : WAVES.ball, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u, vertexShader: WAVE_VS, fragmentShader: WAVE_FS }));
     this.mesh.position.copy(at); this.mesh.renderOrder = 2; this.mesh.frustumCulled = false;
@@ -203,7 +204,7 @@ export class Shock {
 
   // false when it's over
   update() {
-    const t = this.u.u.value = Math.min(1, (performance.now() - this.start) / 1000 / this.seconds);
+    const t = this.u.u.value = Math.min(1, (clock() - this.start) / 1000 / this.seconds);
     if (!this.cone) this.mesh.scale.setScalar(Math.max(0.01, this.reach * (1 - (1 - t) ** 3)));
     if (t < 1) return true;
     this.scene.remove(this.mesh); this.mesh.material.dispose();

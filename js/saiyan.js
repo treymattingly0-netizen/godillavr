@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
-import { kiSound } from './sfx.js?v=261224.0806.8098';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261224.0806.8098';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261224.0806.8098';
+import { clock } from './clock.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { kiSound } from './sfx.js?v=261224.1018.16d5';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261224.1018.16d5';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261224.1018.16d5';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  squeeze both grips and both triggers with your hands close together: a ball of energy grows
@@ -70,7 +71,7 @@ class Beam {
   show(from, dir, len, radius, alpha) {
     this.group.position.copy(from); this.group.quaternion.setFromUnitVectors(AHEAD, dir);
     this.len.value = len; this.alpha.value = alpha;
-    const w = radius * (1 + 0.06 * Math.sin(performance.now() / 23));
+    const w = radius * (1 + 0.06 * Math.sin(clock() / 23));
     this.parts[0].scale.set(w, w, len); this.parts[1].scale.set(w * 2.3, w * 2.3, len); this.parts[2].scale.set(w * 1.75, w * 1.75, len);
   }
 
@@ -92,7 +93,7 @@ class Mark {
   show(at) {
     this.group.visible = !!at;
     if (!at) return;
-    const t = performance.now() / 1000;
+    const t = clock() / 1000;
     this.group.position.copy(at); this.group.position.y += 0.03;
     this.inner.rotation.y = t * 2.5; this.ring.scale.setScalar(1 + 0.08 * Math.sin(t * 9));
   }
@@ -192,7 +193,7 @@ export class Saiyan {
     this.bursts.push(new Burst(this.scene, KI, o, 1.3, 0.4));
     this.shocks.push(new Shock(this.scene, o.clone(), dir, 6, 0.4, 0xa8e6ff));
     this._burn(o, dir, true);
-    this.beams.push({ owner, start: performance.now(), t: 0, time: G.kame.time, next: G.kame.every, quiet: 0, over: false, o: o.clone(), dir: dir.clone(), len: 0, view: new Beam(this.scene), ball: new Orb(this.scene, KI), tip: new Orb(this.scene, KI), inside: new Map(), dust: 0 });
+    this.beams.push({ owner, start: clock(), t: 0, time: G.kame.time, next: G.kame.every, quiet: 0, over: false, o: o.clone(), dir: dir.clone(), len: 0, view: new Beam(this.scene), ball: new Orb(this.scene, KI), tip: new Orb(this.scene, KI), inside: new Map(), dust: 0 });
   }
 
   // It bores through every block on this line, and blows a hole where that meets the ground.
@@ -209,7 +210,7 @@ export class Saiyan {
   }
 
   _moveBeams(dt) {
-    const K = G.kame, now = performance.now();
+    const K = G.kame, now = clock();
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i], t = (now - b.start) / 1000, s = b.owner === 'me' ? this.player : b.owner?.state;
       b.t = t;
@@ -332,9 +333,9 @@ export class Saiyan {
     }
   }
 
-  _note(at, dir) { const now = performance.now(); this.recent = this.recent.filter((r) => now - r.t < 900); this.recent.push({ at: at.clone(), dir: dir.clone(), t: now }); }
+  _note(at, dir) { const now = clock(); this.recent = this.recent.filter((r) => now - r.t < 900); this.recent.push({ at: at.clone(), dir: dir.clone(), t: now }); }
   // The way something that just hit a gorilla here was going, or null (see Gore).
-  wayAt(at) { const n = performance.now(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 4)?.dir ?? null; }
+  wayAt(at) { const n = clock(); return this.recent.find((r) => n - r.t < 900 && r.at.distanceTo(at) < 4)?.dir ?? null; }
 
   // Someone else's move (the network layer has checked the numbers).
   receive(kind, o, v, peerId, r) {

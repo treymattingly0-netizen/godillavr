@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0806.8098';
+import { CONFIG } from './config.js?v=261224.1018.16d5';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -62,6 +62,7 @@ export class Player {
     this.knockT = 0;           // time left in which hands can't hold on (see knock)
     this.frozen = false;       // see freeze
     this._afterFreeze = null;
+    this.halted = false;       // frozen because time stands still (js/stands.js)
     this.torn = false;         // see tear
     this.home = null;          // (out): where to come back
     this.fallen = () => this.respawn(); // off the edge of the world
