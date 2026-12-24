@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0303.7d95';
-import { MAX_PLAYERS } from './net.js?v=261224.0303.7d95';
+import { CONFIG } from './config.js?v=261224.0806.8098';
+import { MAX_PLAYERS } from './net.js?v=261224.0806.8098';
+import { MAPS } from './maps.js?v=261224.0806.8098';
+import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.0806.8098';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
 // (Room, Color, Name, Settings, Fighter); each page says which keys do what.
 
-const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER'];
+const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER', 'MAP', 'MODE'];
+export const MAP_PAGE = PAGES.indexOf('MAP');
 // The fighters: [id, name, color, how to use it]
 const FIGHTERS = [
   ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip to charge, trigger to fire. Left BLUE, right RED', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
@@ -114,9 +117,6 @@ export class Computer {
     this.rgb = [4, 3, 3];
     this.message = '';
     this.dirty = true;
-    this.menu = false;   // shown in the menu (js/menu.js), to click on, instead of standing in the world
-    this.spots = [];     // the buttons on the screen then: { id, x, y, w, h, run(x) }, in the picture's pixels
-    this.onExit = null;
     this._statusKey = '';
     this._handKey = [null, null]; // key currently under each hand
     this._handDown = [false, false];
@@ -171,7 +171,7 @@ export class Computer {
 
   update(dt, player) {
     const now = performance.now() / 1000;
-    for (let i = 0; i < 2 && !this.menu; i++) {
+    for (let i = 0; i < 2; i++) {
       const h = player.hands[i];
       const p = h.pos;
       const k = h.tracked ? this._keyUnder(p) : null;
@@ -197,17 +197,15 @@ export class Computer {
     // Look for changes 10 times a second (that's plenty, and it isn't free), or after a key press.
     this._infoT -= dt;
     if (this._infoT > 0 && !this.dirty) return;
-    this._infoT = 0.1;
+    this._infoT = this.slow ? 1 : 0.1;
     if (this.message && this.message !== this._shown) { this._shown = this.message; this._messageT = now; }
     if (this.message && now - this._messageT > 4) { this.message = this._shown = ''; this.dirty = true; }
     const info = this.api.getInfo();
+    if (this.slow && info.round) info.round.left = null; // (nobody is at this one: no need to count the seconds)
     const key = JSON.stringify(info);
     if (key !== this._statusKey) { this._statusKey = key; this.dirty = true; }
     if (this.dirty) { this.dirty = false; this._draw(info); }
   }
-
-  setMenu(on) { this.menu = on; this.message = ''; this._openPage(this.page); this.dirty = true; }
-  get typing() { return PAGES[this.page] === 'ROOM' || PAGES[this.page] === 'NAME'; }
 
   _openPage(i) {
     this.page = (i + PAGES.length) % PAGES.length;
@@ -249,41 +247,41 @@ export class Computer {
       else if (label === 'OPT 4') {
         this.api.setPowers(!info.powersOn);
       } else if (label === 'OPT 3') {
-        if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first';
+        if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first (OPT 1)';
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     } else if (page === 'FIGHTER') {
       const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys; the others use the number keys)
       if (f) this.api.setFighter(f[0]);
+    } else { // MAP and MODE
+      const r = this.api.getInfo().round, pick = /^(OPT )?[1-9]$/.test(label) && (page === 'MAP' ? MAPS : MODES)[Number(label.slice(-1)) - 1];
+      if (!r) return;
+      if (label === 'ENTER') this.api.toggleReady();
+      else if (pick && r.playing) this.message = 'You can vote in the lobby, after this round';
+      else if (pick) this.api.vote(page === 'MAP' ? 'map' : 'mode', pick.id);
     }
   }
 
   _draw(info) {
     const g = this.canvas.getContext('2d');
-    const W = 1024, H = 576, menu = this.menu, spots = this.spots = [];
-    const spot = (id, x, y, w, h, run) => { if (menu) spots.push({ id, x, y, w, h, run }); };
+    const W = 1024, H = 576;
     g.fillStyle = '#10161f'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#1c2a3b'; g.fillRect(0, 0, W, 64);
     g.fillStyle = '#ffd166'; g.font = 'bold 34px system-ui, sans-serif'; g.textBaseline = 'middle';
-    g.fillText(menu ? 'GODILLA MENU' : 'GODILLA COMPUTER', 28, 33);
+    g.fillText('GODILLA COMPUTER', 28, 33);
     g.fillStyle = '#9fb3c8'; g.font = '22px system-ui, sans-serif'; g.textAlign = 'right';
-    if (menu) {
-      g.fillStyle = '#b23b3b'; g.beginPath(); g.roundRect(W - 280, 6, 268, 52, 12); g.fill();
-      g.fillStyle = '#fff'; g.font = 'bold 26px system-ui, sans-serif'; g.textAlign = 'center';
-      g.fillText('✕  BACK TO GAME', W - 146, 33);
-      spot('exit', W - 280, 6, 268, 52, () => this.onExit?.());
-    } else g.fillText('▲ ▼  choose a page', W - 28, 33);
+    const R = info.round;
+    g.fillText(`${R && R.left !== null ? `${R.playing ? 'Round ends' : 'Next round'} in ${clockText(R.left)}      ` : ''}▲ ▼  choose a page`, W - 28, 33);
     g.textAlign = 'left';
 
     // Menu
     PAGES.forEach((p, i) => {
-      const y = 88 + i * 77;
+      const y = 78 + i * 57;
       const sel = i === this.page;
       g.fillStyle = sel ? '#ffd166' : '#1c2a3b';
-      g.beginPath(); g.roundRect(24, y, 250, 62, 12); g.fill();
-      spot('page ' + p, 24, y, 250, 62, () => this._openPage(i));
+      g.beginPath(); g.roundRect(24, y, 250, 50, 12); g.fill();
       g.fillStyle = sel ? '#10161f' : '#dbe6f3';
-      g.font = 'bold 30px system-ui, sans-serif';
-      g.fillText((sel ? '▶ ' : '   ') + p, 40, y + 32);
+      g.font = 'bold 28px system-ui, sans-serif';
+      g.fillText((sel ? '▶ ' : '   ') + p, 40, y + 26);
     });
 
     // Page
@@ -312,14 +310,13 @@ export class Computer {
       line('ENTER  save    DEL  erase', 350, 26, '#9fb3c8');
     } else if (page === 'COLOR') {
       line('YOUR COLOR', 115, 34, '#ffd166', true);
-      line(menu ? 'Click on a bar, anywhere between dark and bright' : 'OPT 1 / 2 / 3 picks Red / Green / Blue, then press 0-9', 160, 24, '#9fb3c8');
+      line('OPT 1 / 2 / 3 picks Red / Green / Blue, then press 0-9', 160, 24, '#9fb3c8');
       const names = ['RED', 'GREEN', 'BLUE'], cols = ['#ff5a5a', '#5aff7a', '#5aa0ff'];
       for (let c = 0; c < 3; c++) {
-        const y = 215 + c * 62, sel = !menu && c === this.channel;
+        const y = 215 + c * 62, sel = c === this.channel;
         g.fillStyle = sel ? '#ffd166' : '#9fb3c8';
         g.font = `bold 26px system-ui, sans-serif`;
-        g.fillText(menu ? names[c] : `${sel ? '▶' : ' '} OPT ${c + 1}  ${names[c]}`, x, y);
-        spot('bar ' + c, x + 235, y - 27, 330, 54, (px) => { this.channel = c; this.press(String(Math.max(0, Math.min(9, Math.round(((px - x - 250) / 300) * 9))))); });
+        g.fillText(`${sel ? '▶' : ' '} OPT ${c + 1}  ${names[c]}`, x, y);
         g.fillStyle = '#26303d'; g.fillRect(x + 250, y - 14, 300, 28);
         g.fillStyle = cols[c]; g.fillRect(x + 250, y - 14, (300 * this.rgb[c]) / 9, 28);
         g.fillStyle = '#fff'; g.fillText(String(this.rgb[c]), x + 570, y);
@@ -327,33 +324,19 @@ export class Computer {
       g.fillStyle = info.color; g.beginPath(); g.roundRect(x + 610, 190, 90, 150, 14); g.fill();
     } else if (page === 'SETTINGS') {
       line('SETTINGS', 115, 34, '#ffd166', true);
-      const opt = (n, text, y) => {
-        if (menu) { g.fillStyle = '#24405e'; g.beginPath(); g.roundRect(x - 14, y - 26, W - x - 10, 68, 12); g.fill(); }
-        spot('opt ' + n, x - 14, y - 26, W - x - 10, 68, () => this.press('OPT ' + n));
-        line(menu ? text : `OPT ${n}   ${text}`, y, 29, '#ffffff', true);
-      };
+      const opt = (n, text, y) => line(`OPT ${n}   ${text}`, y, 29, '#ffffff', true);
       opt(1, `Voice chat: ${info.voiceOn ? 'ON' : 'OFF'}`, 160);
       line(info.voiceOn ? 'Hear others, and be heard' : 'You won\'t hear others or be heard', 193, 22, '#9fb3c8');
       opt(2, `Turning: ${info.turnMode.toUpperCase()}`, 235);
       line('Snap / smooth use the right stick', 268, 22, '#9fb3c8');
       opt(3, `Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 310);
-      line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : menu ? 'Click to mute or unmute yourself' : 'Press OPT 3 to mute or unmute yourself', 343, 22, '#9fb3c8');
+      line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Press OPT 3 to mute or unmute yourself', 343, 22, '#9fb3c8');
       opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
-      if (!this.message) line('Pick your fighter and see the moves on the FIGHTER page', menu ? 416 : 418, 22, '#9fb3c8');
+      if (!this.message) line(R ? 'For FREE PLAY. In the other modes they are always on' : 'Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
     } else if (page === 'FIGHTER') {
-      line(menu ? 'CLICK ON YOUR FIGHTER' : 'PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
+      line('PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
       FIGHTERS.forEach(([id, name, color], i) => {
-        const sel = info.fighter === id;
-        if (menu) { // bigger, in two columns
-          const w = (W - x - 42) / 2, bx = x + (i % 2) * (w + 12), by = 114 + (i >> 1) * 64;
-          g.fillStyle = sel ? color : '#24405e';
-          g.beginPath(); g.roundRect(bx, by, w, 56, 12); g.fill();
-          g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 24px system-ui, sans-serif';
-          g.fillText(name, bx + 16, by + 29, w - 32);
-          spot('fighter ' + id, bx, by, w, 56, () => this.api.setFighter(id));
-          return;
-        }
-        const y = 114 + i * 32;
+        const y = 114 + i * 32, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
         g.beginPath(); g.roundRect(x, y, W - x - 30, 28, 9); g.fill();
         g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 24px system-ui, sans-serif';
@@ -362,7 +345,23 @@ export class Computer {
       const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
       moves.forEach((m, i) => line(m, 322 + i * 32, 24, color));
       if (over) line('This event is over: these powers no longer work', 422, 26, '#ff8a7a', true);
-      else line(info.powersOn ? 'Powers are ON.  HEAL: click the left stick in and hold it' : `Powers are OFF: switch them on in SETTINGS${menu ? '' : ' with OPT 4'}`, 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
+      else if (R && !R.playing) line('Powers work once the round starts.  HEAL: hold the left stick in', 422, 25, '#7dff9a', true);
+      else line(info.powersNow ? 'Powers are ON.  HEAL: click the left stick in and hold it' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersNow ? '#7dff9a' : '#ffd166', true);
+    }
+    else if (!R) line('There are no rounds here', 115, 34, '#ffd166', true);
+    else {
+      const map = page === 'MAP', all = map ? MAPS : MODES, votes = map ? R.maps : R.modes, mine = map ? R.myMap : R.myMode, now = map ? R.map : R.mode;
+      line(R.playing ? `NOW: ${mapOf(R.map).name}, ${modeOf(R.mode).name}` : map ? 'PRESS A NUMBER TO VOTE FOR A MAP' : 'PRESS A NUMBER TO VOTE FOR A MODE', 100, 34, '#ffd166', true);
+      all.forEach((m, i) => {
+        const y = 128 + i * 76, sel = (R.playing ? now : mine) === m.id;
+        g.fillStyle = sel ? '#ffd166' : '#1c2a3b'; g.beginPath(); g.roundRect(x, y, W - x - 30, 68, 12); g.fill();
+        g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 28px system-ui, sans-serif';
+        g.fillText(`${sel ? '▶' : ' '} ${i + 1}   ${m.name}`, x + 18, y + (m.about ? 24 : 35), 500);
+        if (m.about) { g.font = '20px system-ui, sans-serif'; g.fillText(m.about, x + 84, y + 51, 440); }
+        if (!R.playing && votes[i]) { g.textAlign = 'right'; g.font = 'bold 26px system-ui, sans-serif'; g.fillText(`${votes[i]} ${votes[i] === 1 ? 'vote' : 'votes'}`, W - 50, y + 35); g.textAlign = 'left'; }
+      });
+      if (map && MAPS.length === 1) line('More maps will show up here', 232, 24, '#9fb3c8');
+      line(R.playing ? `ENTER   ${R.ready ? 'keep playing' : 'end this round'}   (${R.readyCount} of ${R.count} want to stop)` : `ENTER   ${R.ready ? "I'm not ready yet" : "I'm ready"}   (${R.readyCount} of ${R.count} ready)`, 400, 28, R.ready ? '#7dff9a' : '#ffffff', true);
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

@@ -1,28 +1,30 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0303.7d95';
-import { World } from './world.js?v=261224.0303.7d95';
-import { Player } from './player.js?v=261224.0303.7d95';
-import { Avatar } from './avatar.js?v=261224.0303.7d95';
-import { DesktopSim } from './desktop.js?v=261224.0303.7d95';
-import { Net, MAX_PLAYERS } from './net.js?v=261224.0303.7d95';
-import { RemotePlayers, packPlayer } from './remote.js?v=261224.0303.7d95';
-import { Voice } from './voice.js?v=261224.0303.7d95';
-import { Computer } from './computer.js?v=261224.0303.7d95';
-import { HollowPurple } from './purple.js?v=261224.0303.7d95';
-import { King } from './king.js?v=261224.0303.7d95';
-import { Saiyan } from './saiyan.js?v=261224.0303.7d95';
-import { Regrow } from './regrow.js?v=261224.0303.7d95';
-import { Simian } from './simian.js?v=261224.0303.7d95';
-import { Ninja } from './ninja.js?v=261224.0303.7d95';
-import { OneHit } from './hero.js?v=261224.0303.7d95';
-import { ShrineView } from './shrine.js?v=261224.0303.7d95';
-import { Domain } from './domain.js?v=261224.0303.7d95';
-import { Gore } from './gore.js?v=261224.0303.7d95';
-import { Herd, Spawner } from './npc.js?v=261224.0303.7d95';
-import { tickFx } from './orbfx.js?v=261224.0303.7d95';
-import { Menu } from './menu.js?v=261224.0303.7d95';
-import { XRInput } from './xrinput.js?v=261224.0303.7d95';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261224.0303.7d95';
+import { CONFIG } from './config.js?v=261224.0806.8098';
+import { World, HALL } from './world.js?v=261224.0806.8098';
+import { Player } from './player.js?v=261224.0806.8098';
+import { Avatar } from './avatar.js?v=261224.0806.8098';
+import { DesktopSim } from './desktop.js?v=261224.0806.8098';
+import { Net, MAX_PLAYERS } from './net.js?v=261224.0806.8098';
+import { RemotePlayers, packPlayer } from './remote.js?v=261224.0806.8098';
+import { Voice } from './voice.js?v=261224.0806.8098';
+import { Computer } from './computer.js?v=261224.0806.8098';
+import { HollowPurple } from './purple.js?v=261224.0806.8098';
+import { King } from './king.js?v=261224.0806.8098';
+import { Saiyan } from './saiyan.js?v=261224.0806.8098';
+import { Regrow } from './regrow.js?v=261224.0806.8098';
+import { Simian } from './simian.js?v=261224.0806.8098';
+import { Ninja } from './ninja.js?v=261224.0806.8098';
+import { OneHit } from './hero.js?v=261224.0806.8098';
+import { ShrineView } from './shrine.js?v=261224.0806.8098';
+import { Domain } from './domain.js?v=261224.0806.8098';
+import { Gore } from './gore.js?v=261224.0806.8098';
+import { Herd, Spawner } from './npc.js?v=261224.0806.8098';
+import { tickFx } from './orbfx.js?v=261224.0806.8098';
+import { Rounds, MODES } from './rounds.js?v=261224.0806.8098';
+import { MAPS } from './maps.js?v=261224.0806.8098';
+import { Lobby, Board, Banner } from './lobby.js?v=261224.0806.8098';
+import { XRInput } from './xrinput.js?v=261224.0806.8098';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261224.0806.8098';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -145,9 +147,11 @@ ui.mic.addEventListener('click', toggleMic);
 voice.onMicChange = updateMicUi;
 updateMicUi();
 
+let rounds = null; // (?lobby=0 leaves out the lobby and the rounds: you're just on the map, for testing)
 function joinRoom() {
   remotes.clear();
   herd.leave();
+  rounds?.reset();
   net.join(ui.room.value);
   ui.room.value = net.room;
   store.set('room', net.room);
@@ -165,6 +169,11 @@ ui.invite.addEventListener('click', async () => {
   catch { ui.invite.textContent = url.href; }
   setTimeout(() => (ui.invite.textContent = 'Copy invite link'), 2500);
 });
+if (new URLSearchParams(location.search).get('lobby') !== '0') {
+  rounds = new Rounds(net, remotes.players, () => ui.name.value.trim().slice(0, 16), { phase: phaseChanged, out: () => { banner.say("YOU'RE OUT!", 'Watch the board in the lobby', 4, '#ff8a7a'); roundSound('out'); } });
+  net.onRound = (msg) => rounds.receive(msg);
+  net.onVote = (peerId, msg) => rounds.receiveVote(peerId, msg);
+}
 joinRoom();
 addEventListener('pagehide', () => net.goodbye());
 addEventListener('pageshow', (e) => { if (e.persisted) joinRoom(); }); // "back" to a page we said goodbye from
@@ -174,7 +183,7 @@ const settings = {
   turnMode: ['snap', 'smooth', 'off'].includes(store.get('turn', 'snap')) ? store.get('turn', 'snap') : 'snap',
 };
 voice.enabled = store.get('vc', '1') === '1';
-const computer = new Computer(scene, world, [0, -3], {
+const computerApi = {
   getInfo: () => ({
     room: net.room || ui.room.value,
     status: netText,
@@ -185,7 +194,12 @@ const computer = new Computer(scene, world, [0, -3], {
     voiceOn: voice.enabled,
     turnMode: settings.turnMode,
     purpleDays: purple.daysLeft,
-    powersOn: purple.enabled,
+    powersOn: purple.wanted,
+    powersNow: purple.enabled,
+    round: rounds && {
+      playing: rounds.phase === 'play', left: Math.ceil(rounds.left), map: rounds.map, mode: rounds.mode, maps: rounds.votes('map', MAPS), modes: rounds.votes('mode', MODES),
+      myMap: rounds.mine.map, myMode: rounds.mine.mode, ready: rounds.mine.ready, readyCount: rounds.readyCount, count: rounds.who.size,
+    },
     fighter: purple.fighter,
   }),
   joinRoom: (code) => { ui.room.value = code; joinRoom(); },
@@ -200,7 +214,59 @@ const computer = new Computer(scene, world, [0, -3], {
     keyClick();
     xrInput.pulse(hand, 0.3, 15);
   },
+  vote: (what, id) => rounds.vote(what, id),
+  toggleReady: () => rounds.toggleReady(),
+};
+const computer = new Computer(scene, world, [0, -3], computerApi);
+
+// ---------- The lobby and the rounds ----------
+const banner = new Banner(rig), board = rounds && new Board(rounds), lobby = rounds && new Lobby(scene, world, computerApi, board);
+if (rounds) { // the board on the map, above the computer
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), board.material), back = new THREE.Mesh(new THREE.BoxGeometry(3.32, 1.72, 0.08), new THREE.MeshStandardMaterial({ color: 0x1d1d22, roughness: 0.6 }));
+  m.position.set(0, 2.72, -3.75); back.position.set(0, 2.72, -3.8); back.castShadow = true;
+  scene.add(m, back);
+}
+let place = null, lastTick = 0; // place: 'lobby' or 'map', where you are
+function phaseChanged(phase, joined = false) {
+  if (phase === 'play') { banner.say(rounds.rules.name, rounds.rules.about); roundSound('go'); }
+  else {
+    const l = joined ? null : rounds.last; // (old news for who just came in)
+    if (l) roundSound('end');
+    if (l?.w.length) banner.say(l.w.length > 1 ? "IT'S A TIE!" : `${l.w[0]} WINS!`, l.w.length > 1 ? l.w.join(', ') : 'Vote for the next round', 5); else if (l) banner.say('ROUND OVER', 'Vote for the next round', 4);
+    if (herd.mine) herd.clear();
+  }
+  place = null; // everyone starts afresh, also who is there already
+}
+// Where you come back: on the rug in the lobby, or on the map, in a fight as far from the others as possible.
+player.home = rounds && ((out) => {
+  if (!rounds.playing) return lobby.spot(out);
+  if (!rounds.rules.spread) return out.set((Math.random() - 0.5) * 3, CONFIG.spawn[1], (Math.random() - 0.5) * 3);
+  const all = MAPS.find((m) => m.id === rounds.map).spawns, others = [...remotes.players.values()].map((p) => p.state.torsoPos).filter((p) => p.z < HALL);
+  let best = null, most = -1;
+  for (const s of all) { const d = Math.min(40, ...others.map((p) => Math.hypot(p.x - s[0], p.z - s[1]))) + Math.random() * 4; if (d > most) { most = d; best = s; } }
+  return out.set(best[0] + (Math.random() - 0.5), CONFIG.spawn[1], best[1] + (Math.random() - 0.5));
 });
+// Off to the lobby or the map, in one piece.
+function go(where) {
+  place = where;
+  const fight = where === 'map';
+  purple.peace = !fight; purple.forced = fight && !!rounds.rules.powers;
+  lobby.show(!fight);
+  domain.clear();
+  player.freeze(false); player.torn = true; respawn(); // (as if you'd died: nothing is left of what you were doing)
+  player.turn(-player.headYaw);
+}
+function runRounds(dt, input) {
+  rounds.update();
+  const where = rounds.playing ? 'map' : 'lobby';
+  // (someone who just lost their last life first lies there for a moment)
+  if (place === 'lobby' && lobby.lost(player.torsoPos)) player.respawn();
+  if (where !== place && !(player.torn && place === 'map' && rounds.phase === 'play')) go(where);
+  const s = Math.ceil(rounds.left);
+  if (s !== lastTick) { lastTick = s; if (rounds.phase === 'lobby' && s > 0 && s <= 3) { banner.say(String(s), 'Get ready!', 1.2); roundSound('tick'); } else if (rounds.playing && s === 10 && rounds.rules.spread) banner.say('10 SECONDS LEFT', '', 2); }
+  board.update(dt);
+  banner.update(dt, input);
+}
 // After dying: back at the start with a fresh body. (There's no button for it, the owner's wish.)
 function respawn() { if (!player.frozen) { player.mend(); gore.clean(player); } }
 const desktop = new DesktopSim(renderer.domElement);
@@ -209,23 +275,18 @@ const desktop = new DesktopSim(renderer.domElement);
 const xrInput = new XRInput(renderer, rig, {
   turn: (radians) => player.turn(radians),
   doubleA: () => saiyan.toggleFlight(),
-  menu: () => menu.toggle(xrInput),
 }, settings);
-const menu = new Menu(rig, computer, {
-  pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
-  click: keyClick,
-  changed: (on) => { xrInput.busy = on; xrInput.hush.fill(true); player.resetHands(); }, // (or your hands would push off on their way)
-});
 
 // ---------- Blue, Red and Hollow Purple ----------
 const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.purpleWay(at) ?? king.wayAt(at) ?? hero.wayAt(at) ?? saiyan.wayAt(at) ?? simian.wayAt(at) ?? ninja.wayAt(at) });
 const powerApi = {
   // hit.by: the attack. Many cuts of the same barrage are one attack.
   hurt: (who, hit) => {
-    if (who.state.torn) return;
+    if (who.state.torn || (who.me && place === 'lobby')) return;
+    const killer = remotes.attacker;
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
-    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) backAt = performance.now() + CONFIG.gore.dead * 1000; }
+    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) { backAt = performance.now() + CONFIG.gore.dead * 1000; rounds?.died(killer); } }
     if (who.npc) herd.attacked(who, hit.by);
   },
   tally: (who, what) => gore.tally(who, what),
@@ -324,7 +385,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'KeyG' && !e.repeat) domain.shaking.tap();
   if (e.code === 'KeyH' && !e.repeat) saiyan.toggleFlight();
-  if (e.code === 'KeyN' && !e.repeat) { if (e.shiftKey) herd.clear(); else herd.add(); }
+  if (e.code === 'KeyN' && !e.repeat && place !== 'lobby') { if (e.shiftKey) herd.clear(); else herd.add(); }
 });
 
 // ---------- HUD ----------
@@ -343,7 +404,6 @@ renderer.setAnimationLoop((time, frame) => {
 
   if (renderer.xr.isPresenting && frame) {
     input = xrInput.read(frame, dt);
-    if (menu.on) input = menu.still(input);
   } else {
     desktop.fists = hero.on || simian.on;
     desktop.ninja = ninja.on; desktop.orb = ninja.orb?.i ?? -1;
@@ -358,6 +418,7 @@ renderer.setAnimationLoop((time, frame) => {
   const [dl, dr] = xrInput.domainHands; // A + grip, and for the King X + grip too
   domain.update(dt, renderer.xr.isPresenting ? dr && (purple.chosen || dl) : desktop.keys.has('KeyG'), able, !renderer.xr.isPresenting);
   if (player.torn && performance.now() >= backAt) respawn();
+  if (rounds) runRounds(dt, input);
   const vr = renderer.xr.isPresenting;
   saiyan.fly(dt, vr ? xrInput.stick : desktop.stick);
   player.update(dt, input);
@@ -376,11 +437,10 @@ renderer.setAnimationLoop((time, frame) => {
   saiyan.update(dt, able, { desktop: !vr, port: desktop.keys.has('KeyT'), kame: !vr && desktop.keys.has('KeyF') });
   simian.update(dt, able, { desktop: !vr, thumbs: vr ? xrInput.thumbs : [false, desktop.keys.has('KeyT')], blow: !vr && desktop.keys.has('KeyF') });
   ninja.update(dt);
-  if (!menu.on) spawner.update(dt, player);
+  spawner.update(dt, player);
   // You hear from where you really look, also while your body is frozen.
   voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion), player.torn);
-  computer.update(dt, player);
-  if (menu.on) menu.update(xrInput.pointers);
+  if (place === 'lobby') lobby.update(dt, player); else computer.update(dt, player);
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
@@ -404,9 +464,6 @@ renderer.setAnimationLoop((time, frame) => {
     tpCamera.position.copy(player.headPos).addScaledVector(back, 2.4).add(new THREE.Vector3(0, 0.7, 0));
     tpCamera.lookAt(player.torsoPos);
     renderer.render(scene, tpCamera);
-  } else if (menu.on) {
-    scene.updateMatrixWorld(); // (drawing it does that otherwise)
-    renderer.render(menu.scene, camera);
   } else {
     renderer.render(scene, camera);
   }
@@ -420,7 +477,7 @@ function fitWindow() {
   renderer.setSize(innerWidth, innerHeight);
 }
 addEventListener('resize', fitWindow);
-renderer.xr.addEventListener('sessionend', () => { menu.close(); fitWindow(); });
+renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, menu, regrow, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };
+window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, regrow, domain, gore, herd, spawner, rounds, lobby, board, banner, get place() { return place; }, avatar, xrInput, camera, renderer };

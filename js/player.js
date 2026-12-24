@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0303.7d95';
+import { CONFIG } from './config.js?v=261224.0806.8098';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -63,6 +63,7 @@ export class Player {
     this.frozen = false;       // see freeze
     this._afterFreeze = null;
     this.torn = false;         // see tear
+    this.home = null;          // (out): where to come back
     this.fallen = () => this.respawn(); // off the edge of the world
     this.onHandContact = null; // (handIndex, impactSpeed, contactPoint) => void
 
@@ -104,10 +105,13 @@ export class Player {
 
   respawn() {
     if (this.frozen) return;
-    this.rig.position.fromArray(CONFIG.spawn);
-    // Spread players out a little so friends don't spawn inside each other.
-    this.rig.position.x += (Math.random() - 0.5) * 3;
-    this.rig.position.z += (Math.random() - 0.5) * 3;
+    if (this.home) this.home(this.rig.position); // (decided by the round: js/main.js)
+    else {
+      this.rig.position.fromArray(CONFIG.spawn);
+      // Spread players out a little so friends don't spawn inside each other.
+      this.rig.position.x += (Math.random() - 0.5) * 3;
+      this.rig.position.z += (Math.random() - 0.5) * 3;
+    }
     this.velocity.set(0, 0, 0);
     this.resetHands();
   }

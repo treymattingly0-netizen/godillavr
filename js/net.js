@@ -18,10 +18,12 @@
 //                    3 domain expansion, 4 slash (r: its tilt), 5 barrage, 6 shrine,
 //                    7 punch (r: its stage, 1-3));
 //                    the host passes it on and fills in who
+//   host -> client   { t:'r', ... }, client -> host { t:'v', ... }   the round, and votes (see rounds.js)
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261224.0303.7d95';
+import { validRound, validVote } from './rounds.js?v=261224.0806.8098';
+import { CONFIG } from './config.js?v=261224.0806.8098';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -214,6 +216,7 @@ export class Net {
           this.onShot?.(msg.k, msg.o, msg.v, conn.peer, msg.r);
           return;
         }
+        if (msg && msg.t === 'v') { if (validVote(msg)) this.onVote?.(conn.peer, msg); return; }
         if (msg && msg.t === 'n') {
           const p = this._players.get(conn.peer), now = performance.now();
           if (now - (p.lastNpc ?? -1e9) < 350) return;
@@ -295,6 +298,7 @@ export class Net {
         if (msg.t === 'full') { this._roomFull(msg.max); return; }
         if (msg.t === 's' || msg.t === 'w') this._lastInRoom = this._lastHostMsg;
         if (msg.t === 'p') { if (validShot(msg)) this.onShot?.(msg.k, msg.o, msg.v, typeof msg.id === 'string' ? msg.id : null, msg.r); return; }
+        if (msg.t === 'r') { if (validRound(msg)) this.onRound?.(msg); return; }
         if (msg.t === 'g') { if (validNpcs(msg.s)) this.onNpcs?.(msg.s); return; }
         if (msg.t === 'w') this._receiveWorld(msg);
         else if (msg.t === 's' && typeof msg.id === 'string') this._receiveState(msg);
@@ -429,6 +433,9 @@ export class Net {
   // NPCs: ask the host for one more (1) or none (0); as the host, tell everyone where they are.
   sendNpc(a) { if (this.hostConn?.open) this.hostConn.send({ t: 'n', a }); }
   sendNpcs(s) { for (const c of this.clients.values()) if (c.open && !congested(c)) c.send({ t: 'g', s }); }
+
+  sendVote(m) { if (this.hostConn?.open && !congested(this.hostConn)) this.hostConn.send(m); }
+  sendRound(m) { for (const c of this.clients.values()) if (c.open && !congested(c)) c.send(m); }
 
   // Tell everyone we fired. (onShot(kind, origin, dir, peerId, tilt) is called when someone else does.)
   sendShot(k, o, v, r) {

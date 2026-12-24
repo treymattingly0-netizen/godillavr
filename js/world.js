@@ -3,11 +3,16 @@ import * as THREE from 'three';
 // What things are made of: how they sound (see TOUCH in sfx.js) and how your fingers glow on them.
 export const SURFACES = { grass: 0x5dff6a, wood: 0xffa63d, ice: 0x59c8ff, metal: 0xd9b3ff };
 
+// Everything beyond this z is the lobby (js/lobby.js). Its boxes are kept apart: moving there costs nothing on the map and
+// the other way around, and whatever breaks blocks only knows those on the map.
+export const HALL = 200;
+
 // Static world made of axis-aligned boxes. Every visible box is also a collider.
 export class World {
   constructor(scene) {
     this.scene = scene;
     this.boxes = []; // THREE.Box3
+    this.hall = [];  // the lobby's
     this._tmp = new THREE.Vector3();
     this._pos = new THREE.Vector3(); this._n = new THREE.Vector3(); this._push = new THREE.Vector3();
     this._prev = new THREE.Vector3(); this._cur = new THREE.Vector3(); this._mid = new THREE.Vector3();
@@ -32,7 +37,7 @@ export class World {
     );
     box.slip = slip;
     box.surface = surface; box.mesh = mesh; box.breakable = breakable;
-    this.boxes.push(box);
+    (center[2] > HALL ? this.hall : this.boxes).push(box);
     return mesh;
   }
 
@@ -84,12 +89,14 @@ export class World {
     return d;
   }
 
+  near(p) { return p.z > HALL ? this.hall : this.boxes; }
+
   // Signed distance to the nearest surface in the world.
   // Also remembers the nearest box in this.nearest.
   signedDistance(p, outNormal) {
     let best = Infinity;
     const n = this._tmp;
-    for (const box of this.boxes) {
+    for (const box of this.near(p)) {
       const d = this.distanceTo(p, box, n);
       if (d < best) {
         best = d;
@@ -112,7 +119,7 @@ export class World {
     res.count = 0;
     for (let iter = 0; iter < 4; iter++) {
       let moved = false;
-      for (const box of this.boxes) {
+      for (const box of this.near(p)) {
         const d = this.distanceTo(pos, box, n);
         if (d < r) {
           pos.addScaledVector(n, r - d + 1e-5);

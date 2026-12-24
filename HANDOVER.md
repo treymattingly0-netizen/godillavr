@@ -41,14 +41,21 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Name.
   - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute, OPT 4 powers on/off.
   - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, OPT 4 Super Saiyan Gorilla, 5 Slingshot Simian (the number keys 1-5 all work here; there are only four OPT keys), with how to use each.
+  - Map and Mode: a number votes, ENTER says you're ready (during a round: that you want it to end).
+  - It's the only menu (the owner's wish). A black-screen menu on the three-lines button and Y was built and removed again: don't bring it back.
   - The status bar shows the room, connection status, players (n/10) and the build version.
+- **Lobby and rounds** (`js/rounds.js` the rules, `js/lobby.js` the room, the big board and the words in front of you, `js/maps.js` the list of maps):
+  - You start in the lobby: 45 s (`CONFIG.rounds`), or 5 s once everyone is ready. Most votes win, ties are drawn. Without votes: Free For All, or Free Play if you're alone.
+  - Modes (`MODES`): Free For All (4 min), Last Gorilla Standing (3 lives, 6 min; who's out waits in the lobby), Free Play (10 min, powers as set in Settings). In the first two powers are on for everyone (`purple.forced`). The owner didn't say which modes; these were our choice.
+  - **There is only one map**, the field; the owner said not to make any maps yet.
+  - The lobby stands at z = 300 in the same world. Everything past `HALL` (z 200) has its own collision boxes, so nothing there can be broken. No powers and no damage in it (`purple.peace`, and `hurt` in `main.js`).
+  - The host decides and sends the whole state twice a second (`t:'r'`); the others send votes and their deaths (`t:'v'`). The next host goes on from what it last heard. Whose knockout it was comes from `remotes.attacker`, set by `remotes.targets()`, which every attack calls right before it hurts anyone: keep doing that in new attacks.
+  - `?lobby=0` leaves all of this out: all tests but `lobbytest.js` use it.
 - **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
   - Button 3 (thumbstick click), left hand: heals while it's held in (`js/regrow.js`). Clicking a stick doesn't mute any more (the owner's wish); OPT 3 on the computer does.
   - A twice (button 4, right hand): Super Saiyan Gorilla flies. A and X are also part of the domains. (The button that showed the hitboxes was removed at the owner's request.)
-  - Button 7 (the three lines, left controller) opens and closes the menu (`js/menu.js`). Button 5 on the left (Y) does the same, because someone else's project reports that the Quest Browser on a Quest 3 keeps the three-lines button to itself. Not tried on the owner's headset yet: ask before removing Y.
-  - B does nothing. Holding B / Y used to respawn; the owner had that removed, with R on a computer. You only come back by dying or falling off the world.
-- **Menu (`js/menu.js`):** the owner's wish: a black screen with the computer in it, used by pointing and pulling the trigger. It draws its own scene instead of the world. The screen is the same canvas as the computer's; with `computer.menu` on, `Computer._draw` also lists its buttons in `computer.spots`. Something new on a computer page needs a `spot(...)` there too. Meanwhile the game goes on: the body gets still hands (`Menu.still`), `xrInput.busy` blocks sticks and buttons, and a trigger that closed the menu does nothing in the game until it's let go (`hush`). The computer in the world is still there as well.
+  - Button 5 (B / Y) does nothing. Holding it used to respawn; the owner had that removed, with R on a computer. You only come back by dying or falling off the world.
 
 ## Files
 
@@ -113,7 +120,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Updates are skipped for a connection whose send queue is backed up.
 - **Room cap:** `MAX_PLAYERS = 10` (the `?maxplayers=N` URL parameter overrides it, for testing). When the room is full, the host sends `{t:'full'}` and hangs up, and that client stops retrying, unless it was in the room moments ago (its old connection is still being counted).
 - **Rough host upload:** calculated at about 3.3 Mbps with 10 players (it was about 5). Voice adds N−1 Opus streams per player.
-- **Testing URL parameters:** `?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=X` points the game at the local PeerJS server.
+- **Testing URL parameters:** `?lobby=0` (no lobby, no rounds). `?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=X` points the game at the local PeerJS server.
 
 ## How to test
 
@@ -142,7 +149,7 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 28/28 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
-| `menutest.js` | The menu with emulated Quest controllers: opening, every page by pointing and clicking, typing, standing still meanwhile, closing | 23/23 |
+| `lobbytest.js` | Lobby and rounds with 2-3 players: voting with the keys, ready, countdown, knockouts, winners, lives, the host leaving, ending early, no way out of the room | 28/28 |
 | `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, B and stick clicks doing nothing, healing on the left stick, leaving VR, failed VR start, the powers of all fighters with controllers | 33/33 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 

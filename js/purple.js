@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0303.7d95';
-import { orbSound, OrbHum } from './sfx.js?v=261224.0303.7d95';
-import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261224.0303.7d95';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261224.0303.7d95';
+import { CONFIG } from './config.js?v=261224.0806.8098';
+import { orbSound, OrbHum } from './sfx.js?v=261224.0806.8098';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261224.0806.8098';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261224.0806.8098';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
@@ -31,7 +31,9 @@ export class HollowPurple {
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
     this.until = CONFIG.purple.until ? Date.parse(CONFIG.purple.until) : Infinity;
     this.ruin = null;      // set by main.js: digs and drills (js/ruin.js)
-    this.enabled = false;  // powers switched on by the player? (for every fighter)
+    this.wanted = false;   // powers switched on by the player? (for every fighter)
+    this.forced = false;   // on for everyone in this round, and
+    this.peace = false;    // off in the lobby, whatever you want (js/main.js)
     this.fighter = 'strongest'; // the player's fighter: this one, 'king' (king.js) or 'onehit' (hero.js)
     this.charge = [0, 0];
     this.domainHeld = false; // set by js/domain.js: the right grip is being used for that
@@ -51,6 +53,8 @@ export class HollowPurple {
 
   get chosen() { return this.fighter === 'strongest'; }
   // Can this player use these powers now?
+  get enabled() { return !this.peace && (this.forced || this.wanted); }
+  set enabled(on) { this.wanted = on; }
   get on() { return this.enabled && this.chosen && this.active; }
 
   // Whole days left, for the computer screen (0 = over).

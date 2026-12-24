@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.0303.7d95';
-import { mix, step } from './flesh.js?v=261224.0303.7d95';
+import { CONFIG } from './config.js?v=261224.0806.8098';
+import { mix, step } from './flesh.js?v=261224.0806.8098';
 
 // Blood: drops, threads and mist in the air (one draw call), and everything it leaves on surfaces
 // (one more). The graphics chip works out the flights; the processor only works out, once per

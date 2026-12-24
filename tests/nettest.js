@@ -1,6 +1,6 @@
 // Things that go wrong on real networks. Each of these used to break a room.
 const { chromium } = require('playwright');
-const BASE = 'http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0';
+const BASE = 'http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&lobby=0';
 let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (d ? '  — ' + d : '')); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

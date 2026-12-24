@@ -10,7 +10,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const open = async (name) => {
     const p = await (await b.newContext({ viewport: { width: 320, height: 200 }, permissions: ['microphone'] })).newPage();
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
-    await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=voices');
+    await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&lobby=0&room=voices');
     await p.fill('#name', name); await p.press('#name', 'Enter');
     await p.click('#mic');
     return p;

@@ -343,3 +343,12 @@ export class OrbHum {
     this.n = { out, gain, filter, tones, hz, all: [...tones, lfo, n] };
   }
 }
+
+// Rounds (js/rounds.js), not from anywhere in particular: 'tick' the last seconds, 'go', 'end', 'out'
+const ROUND = {
+  tick: (o) => { tone(o, 'triangle', 660, 660, 0.14, 0.3, 0.004); },
+  go: (o) => { [523, 784, 1047].forEach((f, i) => tone(o, 'triangle', f, f, 0.5, 0.26, 0.005, i * 0.07)); air(o, 'highpass', 2500, 7000, 0.5, 0.16, 0.02); },
+  end: (o) => { [784, 659, 784, 1047].forEach((f, i) => tone(o, 'triangle', f, f, i === 3 ? 0.9 : 0.24, 0.26, 0.005, i * 0.16)); },
+  out: (o) => { [392, 330, 262].forEach((f, i) => tone(o, 'triangle', f, f * 0.97, 0.4, 0.28, 0.005, i * 0.2)); },
+};
+export function roundSound(what) { if (ctx) { orbBus(); ROUND[what](dry); } }
