@@ -1,4 +1,6 @@
 // Sound: the shared AudioContext (voice chat uses it too) and the little game sounds.
+import { CONFIG } from './config.js?v=261224.1824.d239';
+
 let ctx = null;
 
 export const getAudio = () => ctx;
@@ -9,6 +11,7 @@ export function unlockAudio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     orbBus(); // made here, so the first step you take doesn't stutter
+    setTimeout(loadVoices, 4000);
   }
   resumeAudio();
 }
@@ -362,6 +365,9 @@ const STAND = {
   swish: (o) => { air(o, 'bandpass', 900 + Math.random() * 700, 2600, 0.09, 0.32, 0.02, 1.4); },
   blow: (o, w) => { tone(o, 'sine', 170, 30, 0.8, 1, 0.002); air(o, 'lowpass', 6500, 160, 0.6, 1, 0.002); if (w) for (let i = 0; i < 6; i++) tone(o, 'triangle', 1400 + i * 260, 900, 0.12, 0.1, 0.002, i * 0.03); else bell(o, 233, 1.8, 0.35); },
   wind: (o, w) => { if (w) for (let i = 0; i < 26; i++) air(o, 'bandpass', 1800 + i * 60, 3200, 0.03, 0.4, 0.002, 2, i * 0.036); else for (let i = 0; i < 7; i++) tone(o, 'square', i % 2 ? 1500 : 2000, i % 2 ? 1400 : 1900, 0.03, 0.18, 0.001, 1 - Math.pow(1 - i / 7, 2)); tone(o, 'sine', 80, 260, 1, 0.4, 0.5); },
+  // The clock before time stops: w 0-1, how close it is
+  warn: (o, w) => { tone(o, 'square', 900 + 900 * w, 800 + 800 * w, 0.045, 0.3 + 0.2 * w, 0.001); tone(o, 'sine', 210 + 120 * w, 160, 0.13, 0.6, 0.002); bell(o, 130 + 65 * w, 0.8, 0.22 + 0.2 * w); },
+  broken: (o) => { for (let i = 0; i < 6; i++) tone(o, 'triangle', 1500 - i * 190, 900 - i * 120, 0.09, 0.3, 0.002, i * 0.05); tone(o, 'sawtooth', 300, 50, 0.5, 0.3, 0.004); },
   // One huge bell, everything sucked away, then nothing at all
   stop: (o) => { bell(o, 98, 4, 0.75); bell(o, 147, 3, 0.3, 0.02); air(o, 'lowpass', 9000, 90, 1.5, 1, 0.004); tone(o, 'sawtooth', 420, 26, 1.3, 0.35, 0.01, 0.08); for (let i = 0; i < 6; i++) tone(o, 'square', 1700, 1500, 0.03, 0.2, 0.001, 0.25 + i * i * 0.05); },
   tick: (o) => { tone(o, 'square', 1500, 1300, 0.035, 0.3, 0.001); tone(o, 'sine', 300, 240, 0.1, 0.4, 0.002); },
@@ -379,4 +385,21 @@ const STAND = {
 };
 export function standSound(what, pos, w = 0) {
   if (ctx) STAND[what](placed(pos), w);
+}
+
+// What the stands say (sounds/, made with tools/voices.py). Each line has one or two takes.
+const LINES = [{ summon: 2, rush: 2, wind: 0, stop: 0, go: 0, kill: 2, broken: 0 }, { summon: 2, rush: 2, heart: 0, pickup: 0, four: 0, kill: 2 }], takes = {};
+let fetching = null;
+const files = () => LINES.flatMap((l, w) => Object.entries(l).flatMap(([n, k]) => (k ? [1, 2] : ['']).map((i) => `${['toll', 'jest'][w]}_${n}${i}`)));
+export const loadVoices = () => fetching ??= Promise.all(files().map(async (f) => {
+  try { const r = await fetch(new URL(`../sounds/${f}.mp3?v=${CONFIG.version}`, import.meta.url)); if (r.ok) takes[f] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch {} // (then it stays silent)
+}));
+export function say(w, what, pos) {
+  if (!ctx) return null;
+  loadVoices();
+  const f = `${['toll', 'jest'][w]}_${what}${LINES[w][what] ? 1 + Math.floor(Math.random() * LINES[w][what]) : ''}`, b = takes[f];
+  if (!b) return null;
+  const p = placed(pos), g = new GainNode(ctx, { gain: 1.9 }), s = new AudioBufferSourceNode(ctx, { buffer: b }); p.refDistance = 5; s.connect(g).connect(p); s.start();
+  s.onended = () => p.disconnect();
+  return { f, until: performance.now() + b.duration * 1000, move: (at) => { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; }, stop: () => { try { const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.02); s.stop(t + 0.1); } catch {} } };
 }

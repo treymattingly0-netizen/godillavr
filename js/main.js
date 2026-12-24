@@ -1,32 +1,32 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.1018.16d5';
-import { World, HALL } from './world.js?v=261224.1018.16d5';
-import { Player } from './player.js?v=261224.1018.16d5';
-import { Avatar } from './avatar.js?v=261224.1018.16d5';
-import { DesktopSim } from './desktop.js?v=261224.1018.16d5';
-import { Net, MAX_PLAYERS } from './net.js?v=261224.1018.16d5';
-import { RemotePlayers, packPlayer } from './remote.js?v=261224.1018.16d5';
-import { Voice } from './voice.js?v=261224.1018.16d5';
-import { Computer } from './computer.js?v=261224.1018.16d5';
-import { HollowPurple } from './purple.js?v=261224.1018.16d5';
-import { King } from './king.js?v=261224.1018.16d5';
-import { Saiyan } from './saiyan.js?v=261224.1018.16d5';
-import { Regrow } from './regrow.js?v=261224.1018.16d5';
-import { Simian } from './simian.js?v=261224.1018.16d5';
-import { Ninja } from './ninja.js?v=261224.1018.16d5';
-import { OneHit } from './hero.js?v=261224.1018.16d5';
-import { ShrineView } from './shrine.js?v=261224.1018.16d5';
-import { Domain } from './domain.js?v=261224.1018.16d5';
-import { Gore } from './gore.js?v=261224.1018.16d5';
-import { Herd, Spawner } from './npc.js?v=261224.1018.16d5';
-import { Stands } from './stands.js?v=261224.1018.16d5';
-import { stopped } from './clock.js?v=261224.1018.16d5';
-import { tickFx } from './orbfx.js?v=261224.1018.16d5';
-import { Rounds, MODES } from './rounds.js?v=261224.1018.16d5';
-import { MAPS } from './maps.js?v=261224.1018.16d5';
-import { Lobby, Board, Banner } from './lobby.js?v=261224.1018.16d5';
-import { XRInput } from './xrinput.js?v=261224.1018.16d5';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1824.d239';
+import { World, HALL } from './world.js?v=261224.1824.d239';
+import { Player } from './player.js?v=261224.1824.d239';
+import { Avatar } from './avatar.js?v=261224.1824.d239';
+import { DesktopSim } from './desktop.js?v=261224.1824.d239';
+import { Net, MAX_PLAYERS } from './net.js?v=261224.1824.d239';
+import { RemotePlayers, packPlayer } from './remote.js?v=261224.1824.d239';
+import { Voice } from './voice.js?v=261224.1824.d239';
+import { Computer } from './computer.js?v=261224.1824.d239';
+import { HollowPurple } from './purple.js?v=261224.1824.d239';
+import { King } from './king.js?v=261224.1824.d239';
+import { Saiyan } from './saiyan.js?v=261224.1824.d239';
+import { Regrow } from './regrow.js?v=261224.1824.d239';
+import { Simian } from './simian.js?v=261224.1824.d239';
+import { Ninja } from './ninja.js?v=261224.1824.d239';
+import { OneHit } from './hero.js?v=261224.1824.d239';
+import { ShrineView } from './shrine.js?v=261224.1824.d239';
+import { Domain } from './domain.js?v=261224.1824.d239';
+import { Gore } from './gore.js?v=261224.1824.d239';
+import { Herd, Spawner } from './npc.js?v=261224.1824.d239';
+import { Stands } from './stands.js?v=261224.1824.d239';
+import { stopped } from './clock.js?v=261224.1824.d239';
+import { tickFx } from './orbfx.js?v=261224.1824.d239';
+import { Rounds, MODES } from './rounds.js?v=261224.1824.d239';
+import { MAPS } from './maps.js?v=261224.1824.d239';
+import { Lobby, Board, Banner } from './lobby.js?v=261224.1824.d239';
+import { XRInput } from './xrinput.js?v=261224.1824.d239';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261224.1824.d239';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -292,6 +292,7 @@ const powerApi = {
   hurt: (who, hit) => {
     if (who.state.torn || (who.me && place === 'lobby')) return;
     const killer = remotes.attacker;
+    if (who.me) stands.flinch();
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
     if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) { backAt = performance.now() + CONFIG.gore.dead * 1000; rounds?.died(killer); } }

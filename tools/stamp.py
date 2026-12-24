@@ -28,6 +28,8 @@ def stamped(f, version):
 digest = hashlib.sha256()
 for f in files:
     digest.update(f.name.encode() + b'\0' + stamped(f, '').encode() + b'\0')
+for f in sorted((root / 'sounds').glob('*.mp3')):
+    digest.update(f.name.encode() + b'\0' + f.read_bytes())
 fingerprint = digest.hexdigest()[:4]
 
 current = re.search(r"version: '([^']*)'", (root / 'js/config.js').read_text(encoding='utf-8')).group(1)

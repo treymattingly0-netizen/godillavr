@@ -22,8 +22,8 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { validRound, validVote } from './rounds.js?v=261224.1018.16d5';
-import { CONFIG } from './config.js?v=261224.1018.16d5';
+import { validRound, validVote } from './rounds.js?v=261224.1824.d239';
+import { CONFIG } from './config.js?v=261224.1824.d239';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -212,6 +212,7 @@ export class Net {
           if (msg.k === 16 && !(p.orb && now - p.orb.at < 1500 && msg.r >= 0 && msg.r / 100 < p.orb.power + 0.25)) return; // no stronger than the ball they were holding
           const st = p.state.d.length % 2 ? 0 : p.state.d.at(-1);
           if (msg.k > 16 && (st < 512 || (st & 1) !== (msg.k === 17 ? 0 : 1) || (msg.k === 18 && ![0, 1, 2, 3].includes(msg.r)))) return; // only with that stand
+          if (msg.k === 17 && !(now - p.windAt < 1500 && p.windAt - p.windFrom > CONFIG.stand.stop.hold * 600)) return; // nobody stops time without the warning
           if (msg.k === 12 || (msg.k === 11 && now - p.lastShot[8] > (CONFIG.saiyan.kame.time + 1) * 1000)) return;
           p.lastShot[msg.k] = now;
           if (msg.k === 3 || msg.k === 6) msg.r = 0; // (only the host speaks for the NPCs)
@@ -238,6 +239,7 @@ export class Net {
         if (p.state && Number.isFinite(msg.q) && msg.q <= p.state.q) return;
         p.state = { t: 's', id: conn.peer, u: p.uid || undefined, n: text(msg.n, 16), c: text(msg.c, 7), q: Number.isFinite(msg.q) ? msg.q : undefined, d: msg.d };
         if (msg.d.length % 2 === 0 && msg.d.at(-1) < 512 && msg.d.at(-1) & 3) p.orb = { power: (msg.d.at(-1) >> 3) / 60, at: performance.now() };
+        { const l = msg.d.length % 2 ? 0 : msg.d.at(-1), on = l >= 512 && !(l & 1) && !!(l & 4), now = performance.now(); if (on) { if (!p.winding) p.windFrom = now; p.windAt = now; } p.winding = on; } // Midnight Toll about to stop time
         p.fresh = true; // relayed on the next tick
         this.onState?.(conn.peer, p.state);
       });

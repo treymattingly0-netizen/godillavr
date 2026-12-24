@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.1018.16d5';
-import { regrowSound } from './sfx.js?v=261224.1018.16d5';
-import { AIR, SPARK } from './fistfx.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1824.d239';
+import { regrowSound } from './sfx.js?v=261224.1824.d239';
+import { AIR, SPARK } from './fistfx.js?v=261224.1824.d239';
 
 // Regrow: every fighter can heal. Click the left stick in and hold it: golden light, steam, and what's missing
 // grows back before your eyes: first bone, then muscle, then fur (drawn in js/avatar.js, timed in js/gore.js).

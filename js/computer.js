@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.1018.16d5';
-import { MAX_PLAYERS } from './net.js?v=261224.1018.16d5';
-import { MAPS } from './maps.js?v=261224.1018.16d5';
-import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1824.d239';
+import { MAX_PLAYERS } from './net.js?v=261224.1824.d239';
+import { MAPS } from './maps.js?v=261224.1824.d239';
+import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1824.d239';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -18,7 +18,7 @@ const FIGHTERS = [
   ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hands together, squeeze, open. 3 s on target kills', 'TELEPORT: hand to side of head, look at a spot, then grip', 'FLY: tap A twice, steer with the left stick']],
   ['simian', 'SLINGSHOT SIMIAN', '#4fe3c1', ['SNAP PUNCH: fist + swing, long arm. The third hit kills', 'SLINGSHOT: point at a spot, hold A or X, let go to fly there', 'WRECKING FIST: hold a fist to your mouth, then smash for 5 s']],
   ['ninja', 'SHADOW NINJA GORILLA', '#ff9f43', ['SPIRAL ORB: hold one grip, circle your other hand around it, hit!', 'SMOKE BOMB: squeeze both grips at once, unseen for 5 seconds', 'WALL CLING: hands stick to walls, pull one off quickly to let go']],
-  ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip, your stand pummels what you look at', 'TIME STOP: hold A or X. For 5 seconds only you can move', 'What your stand hits in stopped time feels it all at once after']],
+  ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip, your stand pummels what you look at', 'TIME STOP: hold A or X until the clock is full, 4 seconds only you move', 'Everyone sees the clock coming, and a wound breaks it off']],
   ['jest', 'FOUR OF A KIND', '#ff7d93', ['CARDS: trigger. Spade cuts, heart heals, diamond blasts, club stuns', 'Hit one gorilla with all four: dead.   STAND RUSH: hold a grip', '52 PICKUP: hold A or X, the whole deck flies out and back']],
 ];
 const MAX_TEXT = 12;

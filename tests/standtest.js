@@ -63,11 +63,23 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   await fresh(); await rested();
   const z = await A.evaluate(() => { const g = window.__game; g.herd.add(); const n = g.herd.list.at(-1); n.rig.position.set(24, -0.9, 4); n.brain._think = () => {}; return g.player.torsoPos.z; });
+  // A wound breaks it off
   await key(B, 'KeyT', true);
-  const caught = await until(A, () => window.__game.player.halted && window.__game.player.frozen);
+  const seenIt = await until(A, () => { const v = window.__game.stands.views.get(window.other()); return v.windT > 1 && v.warn.clock.visible && v.warn.dial.visible && v.words === 'wind' && !window.__game.player.halted; });
+  const far = await A.evaluate(() => { const g = window.__game, c = window.__game.stands.views.get(window.other()).warn.clock, eye = g.player.headPos; g.desktop.yaw = 0; const d = c.position.clone().sub(eye).normalize(); return d.angleTo(d.clone().set(0, 0, -1).applyQuaternion(g.player.headQuat)); });
+  check('everyone gets a warning first, also when they look the other way', seenIt && far < 0.65, `${seenIt} ${far}`);
+  await B.evaluate(() => { const g = window.__game; g.stands.api.hurt(g.remotes.locals[0], { wounds: 1, limb: 0, dir: g.player.headPos.clone().set(0, 0, 1) }); });
+  await until(A, () => window.__game.stands.views.get(window.other()).words === 'broken');
+  check('a wound breaks it off', await A.evaluate(() => window.__game.stands.views.get(window.other()).words === 'broken' && !window.__game.player.halted && !window.__game.stands.stops.length) && await B.evaluate(() => { const s = window.__game.stands; return !s.stops.length && s.cooldown[0] > 3 && s.cooldown[0] <= 10; }));
   await key(B, 'KeyT', false);
+  await B.evaluate(() => { const g = window.__game; g.gore.clean(g.player); g.stands.cooldown[0] = 0; }); await A.waitForTimeout(1600);
+  await B.evaluate(() => { const g = window.__game; g.net.sendShot(17, g.player.torsoPos.toArray(), [0, 1, 0]); }); await A.waitForTimeout(600);
+  check('nobody can stop time without the warning', await A.evaluate(() => !window.__game.stands.stops.length && !window.__game.player.halted));
+  const t0 = Date.now(); await key(B, 'KeyT', true);
+  const caught = await until(A, () => window.__game.player.halted && window.__game.player.frozen);
+  const wait = Date.now() - t0; await key(B, 'KeyT', false);
   const free = await B.evaluate(() => { const g = window.__game; return !g.player.halted && !g.player.frozen && g.stands.stops.length === 1; });
-  check('time stops for everyone but you, also for NPCs', caught && free && await A.evaluate(() => window.__game.herd.list.at(-1).player.halted));
+  check('time stops for everyone but you, also for NPCs', wait > 2300 && caught && free && await A.evaluate(() => window.__game.herd.list.at(-1).player.halted));
   const c0 = await A.evaluate(async () => { const m = await import(performance.getEntriesByType('resource').map((r) => r.name).find((n) => /js\/clock\.js/.test(n))); const a = m.clock(); await new Promise((r) => setTimeout(r, 300)); return m.clock() - a; });
   check('attacks and effects stand still too', c0 === 0, String(c0));
   await key(B, 'KeyX', true);
@@ -77,7 +89,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('what it hits meanwhile is felt all at once afterwards', owed && quiet && landed && !felt.hits.some((h) => h.halted) && felt.stops === 0, JSON.stringify([owed, quiet, landed, felt]));
   check('then it moves on for everyone, and they fly', await until(A, (z) => !window.__game.player.frozen && (window.__game.player.torn || window.__game.player.torsoPos.z < z - 1.5), z, 15000) && await until(B, () => !window.__game.stands.stops.length) && await A.evaluate(() => !window.__game.herd.list.at(-1)?.player.halted), JSON.stringify([z, await A.evaluate(() => { const p = window.__game.player; return [p.torsoPos.toArray(), p.velocity.toArray(), p.torn, p.frozen]; })]));
   await key(B, 'KeyX', false);
-  check('it takes a while before it can be done again', await B.evaluate(() => { const c = window.__game.stands.cooldown[0]; return c > 10 && c < 25; }));
+  check('it takes a while before it can be done again', await B.evaluate(() => { const c = window.__game.stands.cooldown[0]; return c > 15 && c < 35; }));
   // Someone with the same stand isn't caught
   await A.evaluate(() => { const g = window.__game; g.herd.clear(); g.computer.api.setFighter('toll'); }); await fresh(); await B.waitForTimeout(500);
   await A.evaluate(() => { window.got = 0; const s = window.__game.stands, r = s.receive.bind(s); s.receive = (...a) => { window.got++; r(...a); }; window.__game.stands._stop(window.other(), window.other().state.torsoPos.clone()); }); await A.waitForTimeout(400);
@@ -116,7 +128,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('52 Pickup: the whole deck flies out around you', await until(B, () => window.__game.stands.pickups.length === 1 && window.__game.stands.deck.mesh.count >= 52)); await key(B, 'KeyT', false);
   check('it cuts whoever it passes', await until(A, () => window.hits.length > 0 && !window.__game.stands.pickups.length), JSON.stringify(await A.evaluate(() => window.hits)));
 
+  check('it says so when all four hit', await B.evaluate(() => window.__game.stands.views.get(window.__game.remotes.locals[0]).said.four > 0) && await A.evaluate(() => window.__game.stands.views.get(window.other()).said.four > 0));
   }
+  // Every line there is loads and plays
+  const spoken = await B.evaluate(async () => { const m = await import(performance.getEntriesByType('resource').map((r) => r.name).find((n) => /js\/sfx\.js/.test(n))); m.unlockAudio(); await m.loadVoices(); const at = window.__game.player.headPos, all = [['summon', 'rush', 'wind', 'stop', 'go', 'kill', 'broken'], ['summon', 'rush', 'heart', 'pickup', 'four', 'kill']]; return all.flatMap((l, w) => l.map((n) => [n, m.say(w, n, at)]).filter(([, h]) => !h || !(h.until > performance.now() + 500)).map(([n]) => n)); });
+  check('the stands\' voice lines are all there', spoken.length === 0, spoken.join());
   // Nothing of it is left behind
   await B.evaluate(() => window.__game.computer.api.setFighter('king'));
   check('another fighter: the stand is gone', await until(B, () => !window.__game.stands.views.size) && await until(A, () => !window.__game.stands.views.size));

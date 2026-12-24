@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=261224.1018.16d5';
-import { MAPS } from './maps.js?v=261224.1018.16d5';
+import { CONFIG } from './config.js?v=261224.1824.d239';
+import { MAPS } from './maps.js?v=261224.1824.d239';
 
 // Rounds: everyone waits in the lobby and votes for a map and a mode, then the round is played, then it's
 // back to the lobby. This file is only the rules; what it looks like is in js/lobby.js.

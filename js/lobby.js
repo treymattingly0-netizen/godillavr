@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { Computer, MAP_PAGE } from './computer.js?v=261224.1018.16d5';
-import { HALL } from './world.js?v=261224.1018.16d5';
-import { MAPS } from './maps.js?v=261224.1018.16d5';
-import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1018.16d5';
+import { Computer, MAP_PAGE } from './computer.js?v=261224.1824.d239';
+import { HALL } from './world.js?v=261224.1824.d239';
+import { MAPS } from './maps.js?v=261224.1824.d239';
+import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1824.d239';
 
 // The lobby: a tree house, far away from the maps, where everyone waits between rounds. Three computers to vote,
 // pick a power and so on, and a big board that says what's going on. Nothing here can break and nobody can be hurt.

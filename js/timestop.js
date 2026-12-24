@@ -1,8 +1,52 @@
 import * as THREE from 'three';
-import { RIM, TOLL } from './standmodel.js?v=261224.1018.16d5';
+import { RIM, TOLL } from './standmodel.js?v=261224.1824.d239';
 
 // How stopped time looks: a bubble that turns every color inside out rushes past, the daylight goes out of the world,
 // and a huge clock face lies on the ground around whoever did it. Its hand goes round once: then time moves on.
+
+// The warning before it: a clock over their head that you see through walls (at the edge of your view if they're somewhere
+// else), filling up and turning red, and the clock face on the ground growing around them. When it's full, time stops.
+const WARN_FS = `
+uniform float k, beat; varying vec2 vP;
+float line(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
+void main() {
+  float r = length(vP), a = atan(vP.x, vP.y) / 6.28318; a = a < 0.0 ? a + 1.0 : a;
+  vec3 c = mix(vec3(0.27, 0.12, 1.0), vec3(1.0, 0.01, 0.03), smoothstep(0.25, 0.85, k));
+  float h = abs(fract(a * 12.0 + 0.5) - 0.5) * r * 0.52, d = min(abs(a - k), 1.0 - abs(a - k)) * r * 6.28318;
+  float mark = smoothstep(0.03, 0.018, h) * step(0.62, r) * step(r, 0.8);
+  float ink = max(max(line(r - 0.9, 0.09), mark), max(smoothstep(0.05, 0.03, d) * step(r, 0.72), smoothstep(0.11, 0.09, r)));
+  float pie = step(a, k) * step(r, 0.86);
+  vec3 col = mix(mix(vec3(0.012, 0.006, 0.04), c, pie * 0.9), mix(c, vec3(1.0), 0.6 + 0.4 * beat), ink);
+  float o = max(ink, 0.88) * smoothstep(1.0, 0.97, r); if (o < 0.01) discard;
+  gl_FragColor = vec4(col, o);
+  #include <colorspace_fragment>
+}`;
+const RED = new THREE.Color(1, 0.1, 0.18), D = new THREE.Vector3(), L = new THREE.Vector3(), AXIS = new THREE.Vector3();
+let warned = null;
+export class Warning {
+  constructor(scene) {
+    this.scene = scene;
+    const vs = 'varying vec2 vP; void main() { vP = position.xy * 2.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', flat = 'varying vec2 vP; void main() { vP = position.xz * vec2(1.0, -1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+    warned ??= { quad: new THREE.PlaneGeometry(1, 1), ring: new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2) };
+    this.u = { k: { value: 0 }, beat: { value: 0 } }; this.du = { left: { value: 1 }, on: { value: 0 }, rim: { value: new THREE.Color() } };
+    this.clock = new THREE.Mesh(warned.quad, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: vs, fragmentShader: WARN_FS }));
+    this.dial = new THREE.Mesh(warned.ring, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.du, vertexShader: flat, fragmentShader: DIAL_FS }));
+    this.clock.renderOrder = 45; this.dial.renderOrder = 1; this.clock.frustumCulled = false; scene.add(this.clock, this.dial);
+  }
+  hide() { this.clock.visible = this.dial.visible = false; return this; }
+  // k: 0-1, how far along; s: whoever does it; mine: you do
+  show(k, s, eye, look, mine) {
+    this.clock.visible = this.dial.visible = true; this.u.k.value = k; const p = (11 * k ** 1.5) % 1; this.u.beat.value = (1 - p) ** 3;
+    this.dial.position.set(s.torsoPos.x, 0.035, s.torsoPos.z); this.dial.scale.setScalar(1 + 6 * k); this.du.left.value = 1 - k; this.du.on.value = 0.5 + 0.5 * k; this.du.rim.value.copy(RIM[TOLL]).lerp(RED, k);
+    const c = this.clock.position; L.set(0, 0, -1).applyQuaternion(look); let size;
+    if (mine) { c.copy(eye).add(D.set(0, -0.62, -1.6).applyQuaternion(look)); size = 0.36; } else {
+      D.copy(s.headPos); D.y += 1.7; D.sub(eye); const far = D.length(), a = L.angleTo(D.divideScalar(far || 1));
+      if (a > 0.55) { AXIS.crossVectors(L, D); if (AXIS.lengthSq() < 1e-6) AXIS.set(0, 1, 0); D.copy(L).applyAxisAngle(AXIS.normalize(), 0.55); c.copy(eye).addScaledVector(D, 2.2); size = 0.42; } else { c.copy(eye).addScaledVector(D, far); size = Math.max(0.8, far * 0.13); }
+    }
+    this.clock.scale.setScalar(size * (1 + 0.18 * this.u.beat.value)); this.clock.quaternion.copy(look);
+  }
+  dispose() { this.scene.remove(this.clock, this.dial); this.clock.material.dispose(); this.dial.material.dispose(); }
+}
 
 const DIAL_FS = `
 uniform float left, on; uniform vec3 rim; varying vec2 vP;
