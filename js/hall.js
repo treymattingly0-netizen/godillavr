@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.2010.36be';
-import { Avatar, balloonHand } from './avatar.js?v=261224.2010.36be';
-import { FIGHTERS } from './computer.js?v=261224.2010.36be';
-import { Orb, BLUE, RED, PURPLE, KI } from './orbfx.js?v=261224.2010.36be';
-import { SlashWave } from './slashfx.js?v=261224.2010.36be';
-import { SpiralView } from './ninja.js?v=261224.2010.36be';
-import { logMesh } from './log.js?v=261224.2010.36be';
-import { StandView, Cards, TOLL, JEST } from './standmodel.js?v=261224.2010.36be';
-import { FIRE, SPARK } from './fistfx.js?v=261224.2010.36be';
+import { CONFIG } from './config.js?v=261224.2235.1fd6';
+import { Avatar, balloonHand } from './avatar.js?v=261224.2235.1fd6';
+import { FIGHTERS } from './computer.js?v=261224.2235.1fd6';
+import { Orb, BLUE, RED, PURPLE, KI } from './orbfx.js?v=261224.2235.1fd6';
+import { SlashWave } from './slashfx.js?v=261224.2235.1fd6';
+import { SpiralView } from './ninja.js?v=261224.2235.1fd6';
+import { logMesh } from './log.js?v=261224.2235.1fd6';
+import { StandView, Cards, TOLL, JEST } from './standmodel.js?v=261224.2235.1fd6';
+import { FIRE, SPARK } from './fistfx.js?v=261224.2235.1fd6';
 
 // The Hall of Powers, off the lobby (js/lobby.js): a statue of every fighter with their power around them, a sign that
 // says what they can do, and a button on the ground to pick them.
@@ -22,32 +22,34 @@ const SIZE = 1.45, FOOT = 0.32;    // how much bigger than real the statues are;
 export class Pads {
   // list: [{ x, z, r, color }]
   constructor(scene, list) {
-    this.list = list.map((p) => ({ ...p, color: new THREE.Color(p.color), inside: [true, true], down: 0, lit: false, off: false }));
+    this.list = list.map((p) => ({ ...p, color: new THREE.Color(p.color), inside: [true, true], down: 0, lit: false, off: false, gone: false }));
     const base = new THREE.CylinderGeometry(1.16, 1.24, 0.035, 36).translate(0, 0.0175, 0), dome = new THREE.CylinderGeometry(0.9, 1, 0.1, 36).translate(0, 0.05, 0);
     this.base = new THREE.InstancedMesh(base, new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.5 }), list.length);
     this.dome = new THREE.InstancedMesh(dome, new THREE.MeshStandardMaterial({ roughness: 0.4 }), list.length);
     this._m = new THREE.Matrix4(); this._c = new THREE.Color();
-    this.list.forEach((p, i) => { this.base.setMatrixAt(i, this._m.makeScale(p.r, 1, p.r).setPosition(p.x, 0, p.z)); this._put(p, i); });
+    this.list.forEach((p, i) => { this._put(p, i); });
     this.base.receiveShadow = this.dome.receiveShadow = true;
     this.base.computeBoundingSphere(); this.dome.computeBoundingSphere();
     scene.add(this.base, this.dome);
   }
 
   _put(p, i) {
-    this.dome.setMatrixAt(i, this._m.makeScale(p.r, 1 - 0.7 * p.down, p.r).setPosition(p.x, 0.02, p.z)); this.dome.instanceMatrix.needsUpdate = true;
+    const r = p.gone ? 1e-4 : p.r, y = p.gone ? -1 : 0;
+    this.base.setMatrixAt(i, this._m.makeScale(r, 1, r).setPosition(p.x, y, p.z)); this.base.instanceMatrix.needsUpdate = true;
+    this.dome.setMatrixAt(i, this._m.makeScale(r, 1 - 0.7 * p.down, r).setPosition(p.x, y + 0.02, p.z)); this.dome.instanceMatrix.needsUpdate = true;
     const c = this._c.copy(p.color); if (p.off) c.setHex(0x3a3f47); else if (p.lit) c.multiplyScalar(2.2).addScalar(0.12);
     this.dome.setColorAt(i, c); this.dome.instanceColor.needsUpdate = true;
   }
 
-  // off: it does nothing now; lit: this is the one you picked
-  look(i, off, lit) { const p = this.list[i]; if (p.off !== off || p.lit !== lit) { p.off = off; p.lit = lit; this._put(p, i); } }
+  // off: it does nothing now; lit: this is the one you picked; gone: it isn't there now
+  look(i, off, lit, gone = false) { const p = this.list[i]; if (p.off !== off || p.lit !== lit || p.gone !== gone) { p.off = off; p.lit = lit; p.gone = gone; this._put(p, i); } }
 
   // onPress(i, hand)
   update(dt, player, onPress) {
     this.list.forEach((p, i) => {
       let on = false;
       player.hands.forEach((h, k) => {
-        const at = h.pos, inside = h.tracked && !player.helpless && at.y < CONFIG.handRadius + 0.075 && (at.x - p.x) ** 2 + (at.z - p.z) ** 2 < p.r * p.r;
+        const at = h.pos, inside = !p.gone && h.tracked && !player.helpless && at.y < CONFIG.handRadius + 0.075 && (at.x - p.x) ** 2 + (at.z - p.z) ** 2 < p.r * p.r;
         if (inside && !p.inside[k]) onPress(i, k);
         p.inside[k] = inside; on ||= inside;
       });

@@ -21,7 +21,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('you start in the lobby', await until(A, () => window.__game.place === 'lobby' && window.__game.net.isHost && window.__game.player.grounded && window.__game.player.torsoPos.z > 290));
   const B = await open('Bob');
   check('others see the same lobby', await until(B, () => window.__game.net.connected && !window.__game.net.isHost && window.__game.rounds.who.size === 2) && await until(A, () => window.__game.rounds.who.size === 2));
-  check('the vote waits until someone is really there', await A.evaluate(() => new Promise((r) => setTimeout(() => { const o = window.__game.rounds; r(o.phase === 'lobby' && o.stage === 'map' && o.left > 9.5); }, 1500))));
+  check('the vote waits until someone is really there', await A.evaluate(() => new Promise((r) => setTimeout(() => { const o = window.__game.rounds; r(o.phase === 'lobby' && o.stage === 'kind' && o.left > 9.5); }, 1500))));
   await A.keyboard.press('KeyC');
   check('and then it counts down', await until(A, () => window.__game.rounds.left < 9.5) && await until(B, () => window.__game.rounds.left < 9.5));
   // (time stands still in it while this test does its work)
@@ -53,8 +53,16 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await p.evaluate(() => { window.hand = null; });
   };
   const png = async (p, name, f) => fs.writeFileSync(`${__dirname}/out/${name}.png`, Buffer.from((await p.evaluate(f)).split(',')[1], 'base64'));
-  const pads = (p) => p.evaluate(() => window.__game.lobby.pads.list.map((d) => (d.off ? '-' : d.lit ? 'X' : 'o')).join(''));
-  check('one button per map works, and one for each of the eight powers', await until(A, () => window.__game.lobby.pads.list.slice(0, 3).map((d) => d.off).join() === 'false,true,true') && /^o--[oX]{8}$/.test(await pads(A)), await pads(A));
+  const pads = (p) => p.evaluate(() => window.__game.lobby.pads.list.map((d) => (d.gone ? ' ' : d.off ? '-' : d.lit ? 'X' : 'o')).join(''));
+  check('first there are two big buttons, for free play and PvP', await until(A, () => window.__game.lobby.pads.list[0].gone) && /^ {3}oo[oX]{8}$/.test(await pads(A)), await pads(A));
+  await slap(A, 1);
+  check('a button that is not there does nothing', await A.evaluate(() => !window.__game.rounds.mine.kind && !window.__game.rounds.mine.map));
+  await slap(A, 3 + 1);
+  check('slapping one votes for PvP', await A.evaluate(() => window.__game.rounds.mine.kind === 'pvp') && await until(B, () => window.__game.rounds.voters('kind', 'pvp').join() === 'Ann'));
+  await A.waitForTimeout(300); await A.screenshot({ path: __dirname + '/out/lobby_kind.png' });
+  const next = async (stage) => { await hold(A, 0.1); const ok = await A.waitForFunction((s) => window.__game.rounds.stage === s, stage).then(() => true) && await B.waitForFunction((s) => window.__game.rounds.stage === s, stage).then(() => true); await hold(A, 900); return ok; };
+  check('then comes the map', await next('map') && await B.evaluate(() => window.__game.rounds.kind === 'pvp'));
+  check('one button per map works, and one for each of the eight powers', await until(A, () => window.__game.lobby.pads.list.slice(0, 3).map((d) => d.off).join() === 'false,true,true' && !window.__game.lobby.pads.list[0].gone) && /^o-- {2}[oX]{8}$/.test(await pads(A)), await pads(A));
   await slap(A, 1);
   check('the others do nothing', await A.evaluate(() => window.__game.rounds.mine.map === ''));
   await slap(A, 0);
@@ -62,12 +70,13 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await A.waitForTimeout(300); await png(A, 'lobby_screen', () => window.__game.lobby.screens[0].canvas.toDataURL());
   check('a mode cannot be voted for yet', await A.evaluate(() => window.__game.rounds.vote('mode', 'last') === false && !window.__game.rounds.mine.mode));
   await hold(A, 0.1);
-  check('then the screens switch to the modes', await until(A, () => window.__game.rounds.stage === 'mode') && await until(B, () => window.__game.rounds.stage === 'mode' && window.__game.rounds.map === 'field' && window.__game.rounds.left <= 10) && await until(B, () => window.__game.lobby.pads.list.slice(0, 3).every((d) => !d.off)));
+  check('for PvP, then the screens switch to the game modes', await until(A, () => window.__game.rounds.stage === 'mode') && await until(B, () => window.__game.rounds.stage === 'mode' && window.__game.rounds.map === 'field' && window.__game.rounds.left <= 10) && await until(B, () => window.__game.lobby.pads.list.slice(3, 5).every((d) => !d.off && !d.gone)));
+  check('free play is not one of the game modes', await A.evaluate(() => { const r = window.__game.rounds; return r.vote('mode', 'free') && (r.update(), !r.who.get(window.__game.net.uid).mode); }));
   await hold(A, 900);
-  await slap(A, 0);
-  await A.waitForTimeout(400); await png(A, 'lobby_mode', () => window.__game.lobby.screens[0].canvas.toDataURL());
-  check('and the same buttons vote for a mode', await A.evaluate(() => window.__game.rounds.mine.mode === 'ffa') && await until(B, () => window.__game.rounds.voters('mode', 'ffa').join() === 'Ann'));
-  await slap(B, 3 + 7);
+  await slap(A, 3);
+  await A.waitForTimeout(400); await png(A, 'lobby_mode', () => window.__game.lobby.screens[3].canvas.toDataURL());
+  check('and you vote for one the same way', await A.evaluate(() => window.__game.rounds.mine.mode === 'ffa') && await until(B, () => window.__game.rounds.voters('mode', 'ffa').join() === 'Ann'));
+  await slap(B, 5 + 7);
   check('a button in the hall picks that power, and switches powers on', await B.evaluate(() => { const g = window.__game; return g.purple.fighter === 'jest' && g.purple.wanted && g.banner.text === 'FOUR OF A KIND'; }), await B.evaluate(() => window.__game.purple.fighter + ' ' + window.__game.banner.text));
   for (let i = 0; i < 4; i++) await tap(B, '▼');
   await tap(B, '6');
@@ -124,8 +133,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   // Last gorilla standing, and the host leaves in the middle of it
   await hold(A, 900);
-  check('after a round it starts with the map again, and powers can be changed', await both(() => window.__game.rounds.stage === 'map' && !window.__game.rounds.locked));
-  await hold(A, 0.1); await both(() => window.__game.rounds.stage === 'mode'); await hold(A, 900);
+  check('after a round it starts from the first vote, and powers can be changed', await both(() => window.__game.rounds.stage === 'kind' && !window.__game.rounds.locked));
+  await hold(A, 900); check('without votes, two players get PvP', await next('map') && await A.evaluate(() => window.__game.rounds.kind === 'pvp')); await next('mode');
   for (const p of [A, B]) await p.evaluate(() => { window.__game.rounds.vote('mode', 'last'); });
   await until(A, () => window.__game.rounds.votes('mode', [{ id: 'last' }])[0] === 2);
   await hold(A, 0.2);
@@ -152,10 +161,12 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // Free play, ended by the players themselves
   const skip = async (s) => { for (const p of [B, C]) await p.evaluate((s) => { const g = window.__game; if (g.net.isHost) g.rounds.left = s; }, s); };
   for (const p of [B, C]) await p.keyboard.press('KeyC');
-  await until(B, () => window.__game.place === 'lobby' && window.__game.rounds.awake); await C.waitForTimeout(800); await skip(0.1);
-  await until(B, () => window.__game.rounds.stage === 'mode'); await until(C, () => window.__game.rounds.stage === 'mode'); await skip(900);
-  for (const p of [B, C]) await p.evaluate(() => { const g = window.__game; g.purple.enabled = false; g.rounds.vote('mode', 'free'); });
-  await until(B, () => window.__game.rounds.voters('mode', 'free').length === 2); await until(C, () => window.__game.rounds.voters('mode', 'free').length === 2); await skip(0.2);
+  await until(B, () => window.__game.place === 'lobby' && window.__game.rounds.awake); await until(C, () => window.__game.rounds.phase === 'lobby'); await skip(900);
+  for (const p of [B, C]) await p.evaluate(() => { window.__game.rounds.vote('kind', 'free'); });
+  await until(B, () => window.__game.rounds.voters('kind', 'free').length === 2); await until(C, () => window.__game.rounds.voters('kind', 'free').length === 2); await skip(0.1);
+  await until(B, () => window.__game.rounds.stage === 'map'); await until(C, () => window.__game.rounds.stage === 'map');
+  for (const p of [B, C]) await p.evaluate(() => { window.__game.purple.enabled = false; });
+  check('for free play the round starts right after the map', await B.evaluate(() => window.__game.rounds.kind === 'free' && window.__game.rounds.final)); await skip(0.2);
   const all = async (f) => await until(B, f) && await until(C, f);
   check('free play: powers are up to you', await all(() => window.__game.place === 'map' && window.__game.rounds.mode === 'free' && !window.__game.purple.enabled));
   await C.evaluate(() => window.__game.rounds.toggleReady()); await C.waitForTimeout(1500);
@@ -166,7 +177,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // Nonsense from others
   const bad = await B.evaluate(async () => {
     const u = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/js/rounds.js')), { validRound, validVote } = await import(u), g = window.__game;
-    const ok = JSON.parse(JSON.stringify(g.rounds._pack())), v = { t: 'v', n: 1, m: '', g: '', r: true, a: true, d: 1, b: ['x'] };
+    const ok = JSON.parse(JSON.stringify(g.rounds._pack())), v = { t: 'v', n: 1, k: '', m: '', g: '', r: true, a: true, d: 1, b: ['x'] };
     return [validRound(ok), validRound({ ...ok, l: 1e9 }), validRound({ ...ok, s: 'x' }), validRound({ ...ok, w: { g: 'ffa' } }), validVote(v), validVote({ ...v, d: -1 }), validVote({ ...v, b: [{}] })].join();
   });
   check('nonsense from others is ignored', bad === 'true,false,false,false,true,false,false', bad);

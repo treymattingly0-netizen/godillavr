@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Computer } from './computer.js?v=261224.2010.36be';
-import { HALL } from './world.js?v=261224.2010.36be';
-import { Hall, Pads, BAY, WIDE } from './hall.js?v=261224.2010.36be';
-import { MAPS } from './maps.js?v=261224.2010.36be';
-import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.2010.36be';
+import { Computer } from './computer.js?v=261224.2235.1fd6';
+import { HALL } from './world.js?v=261224.2235.1fd6';
+import { Hall, Pads, BAY, WIDE } from './hall.js?v=261224.2235.1fd6';
+import { MAPS } from './maps.js?v=261224.2235.1fd6';
+import { VOTES, KINDS, modeOf, mapOf, clockText } from './rounds.js?v=261224.2235.1fd6';
 
 // The lobby: a tree house, far away from the maps, where everyone waits between rounds. Big screens to
 // vote on, with a button on the ground in front of each, a board that says what's going on, two computers, and on the right
@@ -78,11 +78,11 @@ export class Lobby {
     }
     // The screens you vote on, and all the buttons on the ground
     this.rounds = board.rounds; this.api = api;
-    const n = Math.max(3, MAPS.length, MODES.length), step = 13.6 / n, w = Math.min(4, step - 0.35);
-    this.screens = Array.from({ length: n }, (_, i) => new Screen(scene, i, (i - (n - 1) / 2) * step, w));
-    for (const s of this.screens) mesh(new THREE.BoxGeometry(w + 0.16, w * 0.5625 + 0.16, 0.1), post, s.x, SCREEN_Y, Z - HD + 0.08);
+    // A row of normal ones, and two very big ones for when there are just two things to choose from
+    const n = Math.max(3, ...Object.values(VOTES).map((l) => l.length)), step = 13.6 / n, w = Math.min(4, step - 0.35);
+    this.screens = [...Array.from({ length: n }, (_, i) => new Screen(scene, i, (i - (n - 1) / 2) * step, w, w * 0.5625, post)), ...[0, 1].map((i) => new Screen(scene, i, i ? 3.35 : -3.35, 6.3, 2.27, post, true))];
     this.hall = new Hall(scene, world, HW, HC);
-    this.pads = new Pads(scene, [...this.screens.map((s, i) => ({ x: s.x, z: Z - HD + 2, r: 0.42, color: COLORS[i % COLORS.length] })), ...this.hall.places]);
+    this.pads = new Pads(scene, [...this.screens.map((s, i) => ({ x: s.x, z: Z - HD + 2, r: s.big ? 0.6 : 0.42, color: s.color })), ...this.hall.places]);
     this.parts = scene.children.filter((o) => !before.has(o) && o.visible && !this.hall.fx.some((f) => f.roots.includes(o)));
     this.show(false);
   }
@@ -112,7 +112,7 @@ export class Lobby {
   _press(i, hand) {
     const r = this.rounds, n = this.screens.length;
     if (i < n) {
-      const x = (r.stage === 'map' ? MAPS : MODES)[i];
+      const x = VOTES[r.stage][this.screens[i].i];
       if (r.phase !== 'lobby' || !x || !r.vote(r.stage, x.id)) return;
       this.api.onPad(hand); return;
     }
@@ -121,10 +121,10 @@ export class Lobby {
 
   // The computer you're at works at full speed, the others just stay up to date.
   update(dt, player) {
-    const x = player.headPos.x, r = this.rounds, n = this.screens.length, open = r.phase === 'lobby', list = r.stage === 'map' ? MAPS : MODES, mine = this.api.getFighter();
+    const x = player.headPos.x, r = this.rounds, n = this.screens.length, open = r.phase === 'lobby', list = VOTES[r.stage], two = open && list.length === 2, mine = this.api.getFighter();
     let at = null;
     for (const c of this.computers) if (!at || Math.abs(c.ox - x) < Math.abs(at.ox - x)) at = c;
-    this.screens.forEach((s, i) => { s.update(dt, r, this.photos); this.pads.look(i, !open || !list[i], open && !!list[i] && r.mine[r.stage] === list[i].id); });
+    this.screens.forEach((s, i) => { const x = list[s.i]; s.show(s.big === two); if (s.big === two) s.update(dt, r, this.photos); this.pads.look(i, !open || !x, open && !!x && r.mine[r.stage] === x.id, s.big !== two); });
     this.hall.places.forEach((p, i) => this.pads.look(n + i, r.locked, p.id === mine));
     this.pads.update(dt, player, (i, hand) => this._press(i, hand));
     this.hall.update(dt, player.headPos, mine);
@@ -133,30 +133,34 @@ export class Lobby {
 }
 
 // ---------- The screens ----------
-// One for each map, then one for each mode.
-const SCREEN_Y = 1.22, COLORS = ['#ff7d5e', '#5ec8ff', '#7dff9a', '#ffd166', '#d59bff'];
+// One for each thing you can vote for now.
+const SCREEN_Y = 1.22, KIND_COLORS = ['#5ec8ff', '#ff6b5e'], COLORS = ['#ff7d5e', '#5ec8ff', '#7dff9a', '#ffd166', '#d59bff'];
 
 class Screen {
-  constructor(scene, i, x, w) {
-    this.i = i; this.x = x; this.color = COLORS[i % COLORS.length];
-    this.canvas = document.createElement('canvas'); this.canvas.width = 1024; this.canvas.height = 576;
+  // w, h: how big it is; frame: what its frame is made of; big: one of the two very big ones
+  constructor(scene, i, x, w, h, frame, big = false) {
+    this.i = i; this.x = x; this.big = big; this.color = (big ? KIND_COLORS : COLORS)[i % 5];
+    this.canvas = document.createElement('canvas'); this.canvas.height = 576; this.W = this.canvas.width = Math.round(576 * w / h);
     this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
-    const h = w * 0.5625, z = Z - HD + 0.14;
+    const z = Z - HD + (big ? 0.2 : 0.14); // (the big ones hang in front of the posts)
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false })); this.mesh.position.set(x, SCREEN_Y, z);
-    // The map's picture lies over the top part (see BOX below)
-    const [bx, by, bw, bh] = BOX, k = w / 1024;
-    this.photo = new THREE.Mesh(new THREE.PlaneGeometry(bw * k, bh * k), new THREE.MeshBasicMaterial({ toneMapped: false })); this.photo.position.set(x + (bx + bw / 2 - 512) * k, SCREEN_Y + (288 - by - bh / 2) * k, z + 0.004);
+    // The map's picture lies over the top part (this.box)
+    const [bx, by, bw, bh] = this.box = [20, 20, this.W - 40, 344], k = w / this.W; // where the picture is on the screen: x, y, width, height
+    this.photo = new THREE.Mesh(new THREE.PlaneGeometry(bw * k, bh * k), new THREE.MeshBasicMaterial({ toneMapped: false })); this.photo.position.set(x + (bx + bw / 2 - this.W / 2) * k, SCREEN_Y + (288 - by - bh / 2) * k, z + 0.004);
     const uv = this.photo.geometry.attributes.uv, cut = 1 - (bh / bw) * (16 / 9); for (let v = 0; v < 4; v++) uv.setY(v, cut / 2 + uv.getY(v) * (1 - cut));
-    this.shot = new THREE.Group(); this.shot.add(this.photo); // (the lobby shows and hides the group, this shows and hides what's in it)
-    scene.add(this.mesh, this.shot);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.1), frame); back.position.set(x, SCREEN_Y, z - 0.06); back.receiveShadow = true;
+    this.all = new THREE.Group(); this.all.add(back, this.mesh, this.photo);
+    const root = new THREE.Group(); root.add(this.all); scene.add(root); // (the lobby shows and hides the root, this shows and hides what's in it)
     this._key = ''; this._t = 0;
   }
+
+  show(on) { this.all.visible = on; }
 
   update(dt, r, photos) {
     if ((this._t -= dt) > 0) return;
     this._t = 0.1;
-    const play = r.phase === 'play', map = r.stage === 'map', x = play ? null : (map ? MAPS : MODES)[this.i], who = x ? r.voters(r.stage, x.id) : [], mine = !!x && r.mine[r.stage] === x.id;
-    const key = JSON.stringify([play, map, x?.id, who, mine, play && [r.mode, r.map]]);
+    const play = r.phase === 'play', map = r.stage === 'map', x = play ? null : VOTES[r.stage][this.i], who = x ? r.voters(r.stage, x.id) : [], mine = !!x && r.mine[r.stage] === x.id;
+    const key = JSON.stringify([play, r.stage, x?.id, who, mine, play && [r.mode, r.map]]);
     if (key === this._key) return;
     this._key = key;
     const shot = play && this.i === 0 ? mapOf(r.map) : map && x, picture = photos?.[MAPS.indexOf(shot)];
@@ -165,29 +169,28 @@ class Screen {
   }
 
   _draw(r, x, who, mine, play, map) {
-    const g = this.canvas.getContext('2d'), text = (s, px, y, size, c, align = 'left', most = 960) => { g.font = `bold ${size}px system-ui, sans-serif`; g.fillStyle = c; g.textAlign = align; g.fillText(s, px, y, most); }, [bx, by, bw, bh] = BOX;
-    g.textBaseline = 'middle'; g.fillStyle = mine ? '#1f3a2c' : '#10161f'; g.fillRect(0, 0, 1024, 576);
+    const g = this.canvas.getContext('2d'), text = (s, px, y, size, c, align = 'left', most = this.W - 64) => { g.font = `bold ${size}px system-ui, sans-serif`; g.fillStyle = c; g.textAlign = align; g.fillText(s, px, y, most); }, [bx, by, bw, bh] = this.box, W = this.W;
+    g.textBaseline = 'middle'; g.fillStyle = mine ? '#1f3a2c' : '#10161f'; g.fillRect(0, 0, W, 576);
     if (play) x = [mapOf(r.map), modeOf(r.mode)][this.i];
     if (!x) {
-      text(play ? 'THE ROUND IS ON' : 'NO MAP HERE YET', 512, 250, 72, '#6f86a0', 'center'); text(play ? 'The next vote starts when it ends' : 'New maps will show up on this screen', 512, 330, 40, '#4f6379', 'center');
+      text(play ? 'THE ROUND IS ON' : map ? 'NO MAP HERE YET' : 'NO MODE HERE YET', W / 2, 250, 72, '#6f86a0', 'center'); text(play ? 'The next vote starts when it ends' : `New ${map ? 'maps' : 'modes'} will show up on this screen`, W / 2, 330, 40, '#4f6379', 'center');
       return;
     }
     if (!map || (play && this.i)) modeArt(g, x.id, bx, by, bw, bh);
     text(x.name, 32, 408, 64, '#fff'); text(x.about, 32, 462, 34, '#9fb3c8');
     if (play) { text(this.i ? 'THE MODE NOW' : 'THE MAP NOW', 32, 532, 40, '#ffd166'); return; }
-    g.fillStyle = mine ? '#7dff9a' : this.color; g.fillRect(0, 496, 1024, 80);
-    text(who.length ? `${who.length} ${who.length === 1 ? 'VOTE' : 'VOTES'}: ${who.join(', ')}` : '▼  SLAP THE BUTTON TO VOTE  ▼', who.length ? 32 : 512, 538, 44, '#10161f', who.length ? 'left' : 'center');
-    if (mine) { g.strokeStyle = '#7dff9a'; g.lineWidth = 16; g.strokeRect(8, 8, 1008, 560); }
+    g.fillStyle = mine ? '#7dff9a' : this.color; g.fillRect(0, 496, W, 80);
+    text(who.length ? `${who.length} ${who.length === 1 ? 'VOTE' : 'VOTES'}: ${who.join(', ')}` : '▼  SLAP THE BUTTON TO VOTE  ▼', who.length ? 32 : W / 2, 538, 44, '#10161f', who.length ? 'left' : 'center');
+    if (mine) { g.strokeStyle = '#7dff9a'; g.lineWidth = 16; g.strokeRect(8, 8, W - 16, 560); }
   }
 }
-const BOX = [20, 20, 984, 344]; // where the picture is on the screen: x, y, width, height
 
-// A picture for each mode, painted
+// A picture for each mode (and for PvP), painted
 function modeArt(g, id, x, y, w, h) {
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x + w / 2, y + h / 2);
-  const [a, b] = { ffa: ['#ff8a4c', '#6b1d2e'], last: ['#ffd24a', '#5b2a7a'], free: ['#7de0ff', '#1f6b52'] }[id] ?? ['#9fb3c8', '#1c2a3b'];
-  const sky = g.createRadialGradient(0, 40, 20, 0, 0, 520); sky.addColorStop(0, a); sky.addColorStop(1, b); g.fillStyle = sky; g.fillRect(-w / 2, -h / 2, w, h);
-  g.fillStyle = 'rgba(255,255,255,.1)'; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(0, 40); g.arc(0, 40, 700, i * 0.3927, i * 0.3927 + 0.19); g.fill(); }
+  const [a, b] = { ffa: ['#ff8a4c', '#6b1d2e'], last: ['#ffd24a', '#5b2a7a'], free: ['#7de0ff', '#1f6b52'], pvp: ['#ff5a3c', '#3a0f2b'] }[id] ?? ['#9fb3c8', '#1c2a3b'];
+  const sky = g.createRadialGradient(0, 40, 20, 0, 0, w * 0.54); sky.addColorStop(0, a); sky.addColorStop(1, b); g.fillStyle = sky; g.fillRect(-w / 2, -h / 2, w, h);
+  g.fillStyle = 'rgba(255,255,255,.1)'; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(0, 40); g.arc(0, 40, w, i * 0.3927, i * 0.3927 + 0.19); g.fill(); }
   // A gorilla's head
   const head = (hx, hy, s, fur, { mad = false, gone = false } = {}) => {
     g.save(); g.translate(hx, hy); g.scale(s, s); g.globalAlpha = gone ? 0.4 : 1;
@@ -204,11 +207,20 @@ function modeArt(g, id, x, y, w, h) {
     head(-340, 90, 0.85, '#3f6fb5', { gone: true }); head(340, 90, 0.85, '#3f8a52', { gone: true }); head(0, 40, 1.35, '#8a6a2e');
     g.fillStyle = '#ffe27a'; g.strokeStyle = '#8a5a10'; g.lineWidth = 6; g.beginPath(); for (const [cx, cy] of [[-78, -70], [-92, -146], [-42, -108], [0, -164], [42, -108], [92, -146], [78, -70]]) g.lineTo(cx, cy); g.closePath(); g.fill(); g.stroke();
     g.fillStyle = '#ff4d5e'; for (let i = 0; i < 3; i++) { const cx = -215 + i * 62 - 60, cy = -110; g.beginPath(); g.moveTo(cx, cy + 24); g.bezierCurveTo(cx - 44, cy - 8, cx - 18, cy - 38, cx, cy - 14); g.bezierCurveTo(cx + 18, cy - 38, cx + 44, cy - 8, cx, cy + 24); g.fill(); }
-  } else if (id === 'free') { head(-190, 40, 1.2, '#7a3b32'); head(0, 20, 1.3, '#3f6fb5'); head(190, 40, 1.2, '#b5701c'); }
+  } else if (id === 'free') {
+    // Gorillas around the computer
+    const q = w > 1200 ? 1.35 : 1; head(-260 * q, 50, 1.2, '#7a3b32'); head(260 * q, 50, 1.2, '#b5701c'); if (q > 1) { head(-560, 70, 1.05, '#3f8a52'); head(560, 70, 1.05, '#5a4a8a'); }
+    g.fillStyle = '#1d1d22'; g.beginPath(); g.roundRect(-140, -130, 280, 176, 12); g.fill(); g.fillRect(-14, 40, 28, 60); g.fillStyle = '#16324a'; g.fillRect(-126, -116, 252, 148); g.fillStyle = '#6b4a2a'; g.fillRect(-170, 92, 340, 90); g.fillStyle = '#2a2a2e'; g.fillRect(-140, 78, 280, 22);
+    g.fillStyle = '#ffd166'; g.textAlign = 'center'; g.font = 'bold 42px system-ui, sans-serif'; g.fillText('GODILLA', 0, -70); g.fillStyle = '#7dff9a'; g.fillRect(-90, -34, 180, 14); g.fillStyle = '#5ec8ff'; g.fillRect(-90, -8, 130, 14);
+  } else if (id === 'pvp') {
+    head(-470, 60, 1.15, '#3f8a52', { mad: true }); head(-250, 30, 1.6, '#3f6fb5', { mad: true }); head(470, 60, 1.15, '#8a6a2e', { mad: true }); head(250, 30, 1.6, '#7a3b32', { mad: true });
+    g.textAlign = 'center'; g.font = 'italic 900 210px system-ui, sans-serif'; g.lineJoin = 'round'; g.lineWidth = 34; g.strokeStyle = '#1a0a12'; g.strokeText('VS', -8, 8); g.fillStyle = '#ffd166'; g.fillText('VS', -8, 8);
+  }
   g.restore();
 }
 
 // The big board. One picture, shown in the lobby and above the computer on the map.
+export const PICK = { kind: 'FREE PLAY OR PVP?', map: 'PICK A MAP', mode: 'PICK A GAME MODE' };
 export class Board {
   constructor(rounds) {
     this.rounds = rounds;
@@ -221,7 +233,7 @@ export class Board {
   update(dt) {
     if ((this._t -= dt) > 0) return;
     this._t = 0.1;
-    const r = this.rounds, key = JSON.stringify([r.phase, r.stage, r.mode, r.map, Math.ceil(r.left), r.last, r.votes('map', MAPS), r.votes('mode', MODES), [...r.who].map(([u, e]) => [e.name, e.kills, e.deaths, e.out, u === r.net.uid ? r.mine.ready : e.ready])]);
+    const r = this.rounds, key = JSON.stringify([r.phase, r.stage, r.mode, r.map, Math.ceil(r.left), r.last, r.kind, r.votes(r.stage, VOTES[r.stage]), [...r.who].map(([u, e]) => [e.name, e.kills, e.deaths, e.out, u === r.net.uid ? r.mine.ready : e.ready])]);
     if (key === this._key) return;
     this._key = key; this._draw(); this.tex.needsUpdate = true;
   }
@@ -232,7 +244,7 @@ export class Board {
     const box = (x, y, w, h, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, 16); g.fill(); };
     g.textBaseline = 'middle';
     g.fillStyle = '#10161f'; g.fillRect(0, 0, 1280, 640); g.fillStyle = '#1c2a3b'; g.fillRect(0, 0, 1280, 120);
-    text(play ? r.rules.name : r.stage === 'map' ? 'PICK A MAP' : 'PICK A GAME MODE', 40, 62, 60, '#ffd166', { w: 840 });
+    text(play ? r.rules.name : PICK[r.stage], 40, 62, 60, '#ffd166', { w: 840 });
     text(clockText(r.left), 1240, 64, 88, r.left < 10 ? '#ff8a7a' : '#fff', { align: 'right' });
 
     // Left: what everyone wants, or what this is about
@@ -242,8 +254,10 @@ export class Board {
         text(title, 40, y, 28, '#9fb3c8');
         all.forEach((x, i) => { const by = y + 24 + i * 56, top = n[i] && n[i] === most; box(40, by, 590, 48, top ? '#2d6a4f' : '#1c2a3b'); text(x.name, 60, by + 26, 30, '#fff', { w: 430 }); if (n[i]) text(`${n[i]} ${n[i] === 1 ? 'vote' : 'votes'}`, 610, by + 26, 28, '#ffd166', { align: 'right' }); });
       };
-      if (r.stage === 'map') { list('VOTE 1 OF 2: THE MAP', MAPS, 'map', 154); text('Next: the game mode', 40, 180 + 56 * MAPS.length + 28, 28, '#6f86a0'); }
-      else { text(`MAP: ${mapOf(r.map).name}`, 40, 154, 32, '#7dff9a', { w: 590 }); list('VOTE 2 OF 2: THE GAME MODE', MODES, 'mode', 210); }
+      const all = VOTES[r.stage], kind = KINDS.find((x) => x.id === r.kind).name;
+      if (r.stage !== 'kind') text(r.stage === 'map' ? kind : `${kind}, ${mapOf(r.map).name}`, 40, 154, 32, '#7dff9a', { w: 590 });
+      list({ kind: 'WHAT DO YOU WANT TO PLAY?', map: 'THE MAP', mode: 'THE GAME MODE' }[r.stage], all, r.stage, r.stage === 'kind' ? 154 : 210);
+      if (!r.final) text(r.stage === 'kind' ? 'Next: the map' : 'Next: the game mode', 40, (r.stage === 'kind' ? 208 : 264) + 56 * all.length, 28, '#6f86a0');
       const l = r.last;
       if (l) {
         const m = modeOf(l.g);

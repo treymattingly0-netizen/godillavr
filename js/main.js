@@ -1,32 +1,32 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.2010.36be';
-import { World, HALL } from './world.js?v=261224.2010.36be';
-import { Player } from './player.js?v=261224.2010.36be';
-import { Avatar } from './avatar.js?v=261224.2010.36be';
-import { DesktopSim } from './desktop.js?v=261224.2010.36be';
-import { Net, MAX_PLAYERS } from './net.js?v=261224.2010.36be';
-import { RemotePlayers, packPlayer } from './remote.js?v=261224.2010.36be';
-import { Voice } from './voice.js?v=261224.2010.36be';
-import { Computer } from './computer.js?v=261224.2010.36be';
-import { HollowPurple } from './purple.js?v=261224.2010.36be';
-import { King } from './king.js?v=261224.2010.36be';
-import { Saiyan } from './saiyan.js?v=261224.2010.36be';
-import { Regrow } from './regrow.js?v=261224.2010.36be';
-import { Simian } from './simian.js?v=261224.2010.36be';
-import { Ninja } from './ninja.js?v=261224.2010.36be';
-import { OneHit } from './hero.js?v=261224.2010.36be';
-import { ShrineView } from './shrine.js?v=261224.2010.36be';
-import { Domain } from './domain.js?v=261224.2010.36be';
-import { Gore } from './gore.js?v=261224.2010.36be';
-import { Herd, Spawner } from './npc.js?v=261224.2010.36be';
-import { Stands } from './stands.js?v=261224.2010.36be';
-import { stopped } from './clock.js?v=261224.2010.36be';
-import { tickFx } from './orbfx.js?v=261224.2010.36be';
-import { Rounds, mapOf } from './rounds.js?v=261224.2010.36be';
-import { MAPS } from './maps.js?v=261224.2010.36be';
-import { Lobby, Board, Banner } from './lobby.js?v=261224.2010.36be';
-import { XRInput } from './xrinput.js?v=261224.2010.36be';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261224.2010.36be';
+import { CONFIG } from './config.js?v=261224.2235.1fd6';
+import { World, HALL } from './world.js?v=261224.2235.1fd6';
+import { Player } from './player.js?v=261224.2235.1fd6';
+import { Avatar } from './avatar.js?v=261224.2235.1fd6';
+import { DesktopSim } from './desktop.js?v=261224.2235.1fd6';
+import { Net, MAX_PLAYERS } from './net.js?v=261224.2235.1fd6';
+import { RemotePlayers, packPlayer } from './remote.js?v=261224.2235.1fd6';
+import { Voice } from './voice.js?v=261224.2235.1fd6';
+import { Computer } from './computer.js?v=261224.2235.1fd6';
+import { HollowPurple } from './purple.js?v=261224.2235.1fd6';
+import { King } from './king.js?v=261224.2235.1fd6';
+import { Saiyan } from './saiyan.js?v=261224.2235.1fd6';
+import { Regrow } from './regrow.js?v=261224.2235.1fd6';
+import { Simian } from './simian.js?v=261224.2235.1fd6';
+import { Ninja } from './ninja.js?v=261224.2235.1fd6';
+import { OneHit } from './hero.js?v=261224.2235.1fd6';
+import { ShrineView } from './shrine.js?v=261224.2235.1fd6';
+import { Domain } from './domain.js?v=261224.2235.1fd6';
+import { Gore } from './gore.js?v=261224.2235.1fd6';
+import { Herd, Spawner } from './npc.js?v=261224.2235.1fd6';
+import { Stands } from './stands.js?v=261224.2235.1fd6';
+import { stopped } from './clock.js?v=261224.2235.1fd6';
+import { tickFx } from './orbfx.js?v=261224.2235.1fd6';
+import { Rounds, KINDS, mapOf } from './rounds.js?v=261224.2235.1fd6';
+import { MAPS } from './maps.js?v=261224.2235.1fd6';
+import { Lobby, Board, Banner, PICK } from './lobby.js?v=261224.2235.1fd6';
+import { XRInput } from './xrinput.js?v=261224.2235.1fd6';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261224.2235.1fd6';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -173,7 +173,7 @@ ui.invite.addEventListener('click', async () => {
   setTimeout(() => (ui.invite.textContent = 'Copy invite link'), 2500);
 });
 if (new URLSearchParams(location.search).get('lobby') !== '0') {
-  rounds = new Rounds(net, remotes.players, () => ui.name.value.trim().slice(0, 16), { phase: phaseChanged, stage: () => { if (place === 'lobby') { banner.say(mapOf(rounds.map).name, 'Now pick a game mode', 2.5); roundSound('tick'); } }, out: () => { banner.say("YOU'RE OUT!", 'Watch the board in the lobby', 4, '#ff8a7a'); roundSound('out'); } });
+  rounds = new Rounds(net, remotes.players, () => ui.name.value.trim().slice(0, 16), { phase: phaseChanged, stage: () => { if (place === 'lobby') { const map = rounds.stage === 'map'; banner.say(map ? KINDS.find((k) => k.id === rounds.kind).name : mapOf(rounds.map).name, map ? 'Now pick a map' : 'Now pick a game mode', 2.5); roundSound('tick'); } }, out: () => { banner.say("YOU'RE OUT!", 'Watch the board in the lobby', 4, '#ff8a7a'); roundSound('out'); } });
   net.onRound = (msg) => rounds.receive(msg);
   net.onVote = (peerId, msg) => rounds.receiveVote(peerId, msg);
 }
@@ -243,7 +243,7 @@ function phaseChanged(phase, joined = false) {
   else {
     const l = joined ? null : rounds.last; // (old news for who just came in)
     if (l) roundSound('end');
-    if (l?.w.length) banner.say(l.w.length > 1 ? "IT'S A TIE!" : `${l.w[0]} WINS!`, l.w.length > 1 ? l.w.join(', ') : 'Now pick the next map', 5); else if (l) banner.say('ROUND OVER', 'Now pick the next map', 4);
+    if (l?.w.length) banner.say(l.w.length > 1 ? "IT'S A TIE!" : `${l.w[0]} WINS!`, l.w.length > 1 ? l.w.join(', ') : 'Now vote for the next round', 5); else if (l) banner.say('ROUND OVER', 'Now vote for the next round', 4);
     if (herd.mine) herd.clear();
   }
   place = null; // everyone starts afresh, also who is there already
@@ -271,7 +271,7 @@ function go(where) {
   domain.clear(); stands.clear();
   player.freeze(false); player.torn = true; respawn(); // (as if you'd died: nothing is left of what you were doing)
   player.turn(-player.headYaw);
-  if (!fight && rounds.phase === 'lobby' && performance.now() > banner._until) banner.say(rounds.stage === 'map' ? 'PICK A MAP' : 'PICK A GAME MODE', 'Slap a button on the ground to vote', 4);
+  if (!fight && rounds.phase === 'lobby' && performance.now() > banner._until) banner.say(PICK[rounds.stage], 'Slap a button on the ground to vote', 4);
 }
 function runRounds(dt, input) {
   rounds.update();
@@ -280,7 +280,7 @@ function runRounds(dt, input) {
   if (place === 'lobby' && lobby.lost(player.torsoPos)) player.respawn();
   if (where !== place && !(player.torn && place === 'map' && rounds.phase === 'play')) go(where);
   const s = Math.ceil(rounds.left);
-  if (s !== lastTick) { lastTick = s; if (rounds.phase === 'lobby' && rounds.stage === 'mode' && place === 'lobby' && s > 0 && s <= 3) { banner.say(String(s), 'Get ready!', 1.2); roundSound('tick'); } else if (rounds.playing && s === 10 && rounds.rules.spread) banner.say('10 SECONDS LEFT', '', 2); }
+  if (s !== lastTick) { lastTick = s; if (rounds.phase === 'lobby' && rounds.final && place === 'lobby' && s > 0 && s <= 3) { banner.say(String(s), 'Get ready!', 1.2); roundSound('tick'); } else if (rounds.playing && s === 10 && rounds.rules.spread) banner.say('10 SECONDS LEFT', '', 2); }
   board.update(dt);
   banner.update(dt, input);
 }

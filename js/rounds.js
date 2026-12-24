@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js?v=261224.2010.36be';
-import { MAPS } from './maps.js?v=261224.2010.36be';
+import { CONFIG } from './config.js?v=261224.2235.1fd6';
+import { MAPS } from './maps.js?v=261224.2235.1fd6';
 
-// Rounds: in the lobby everyone votes for a map (10 seconds), then for a mode (10 seconds), then the round is
-// played (10 minutes), then it's back to the lobby. This file is only the rules; what it looks like is in js/lobby.js.
+// Rounds: in the lobby everyone votes: free play or PvP, then a map, and for PvP also a game mode (10 seconds each).
+// Then the round is played (10 minutes), then it's back to the lobby. This file is only the rules; what it looks like is in js/lobby.js.
 //
 // The room's host decides everything and tells the others twice a second (message 'r'). Everyone else sends the host
 // their votes, and how often they died and by whom (message 'v'); those messages say everything every time, so it doesn't
@@ -13,6 +13,14 @@ export const MODES = [
   { id: 'last', name: 'LAST GORILLA STANDING', about: '3 lives each. The last one left wins', time: CONFIG.rounds.play, powers: true, spread: true, lives: 3 },
   { id: 'free', name: 'FREE PLAY', about: 'No score, just play', time: CONFIG.rounds.play },
 ];
+// The first vote. Free play is no game mode you pick from the list, but something of its own (the owner's wish).
+export const KINDS = [
+  { id: 'free', name: 'FREE PLAY', about: 'Hang out with the computer and the gorilla spawner. No score' },
+  { id: 'pvp', name: 'PVP BATTLE', about: 'Fight each other. You pick the game mode after the map' },
+];
+export const PVP = MODES.filter((m) => m.id !== 'free');
+export const VOTES = { kind: KINDS, map: MAPS, mode: PVP }; // what there is to choose from in each stage
+const STAGES = Object.keys(VOTES);
 export const modeOf = (id) => MODES.find((m) => m.id === id) ?? MODES[0];
 export const mapOf = (id) => MAPS.find((m) => m.id === id) ?? MAPS[0];
 export const clockText = (s) => `${Math.floor(Math.max(0, Math.ceil(s)) / 60)}:${String(Math.max(0, Math.ceil(s)) % 60).padStart(2, '0')}`;
@@ -24,7 +32,7 @@ const line = (v, most) => typeof v === 'string' && v.length <= most;
 export class Rounds {
   // net: { isHost, connected, uid, hostConn, sendRound(msg), sendVote(msg) }; players: Map of uid -> { avatar, peerId }; myName()
   // on: { phase(what, joined), stage(), out() }: what = 'lobby' or 'play'; joined: it was like that already when we came in;
-  // stage: the map is chosen, now the mode
+  // stage: one vote is over, the next one begins
   constructor(net, players, myName, on) {
     Object.assign(this, { net, players, myName, on });
     this.awake = false; // is this player really here (in VR, or using the keyboard or mouse)? The votes wait for the first who is.
@@ -33,12 +41,14 @@ export class Rounds {
 
   // Off to another room, or just started.
   reset() {
-    this.n = 0; this.phase = 'lobby'; this.stage = 'map'; this.mode = 'free'; this.map = MAPS[0].id; this.left = C.pick; this.last = null;
-    this.who = new Map(); // uid -> { name, kills, deaths, ready (wants this round to end), out, watch, map, mode (their votes), up (awake), seen }
-    this.mine = { map: '', mode: '', ready: false, deaths: 0, by: [] };
+    this.n = 0; this.phase = 'lobby'; this.stage = 'kind'; this.kind = 'free'; this.mode = 'free'; this.map = MAPS[0].id; this.left = C.pick; this.last = null;
+    this.who = new Map(); // uid -> { name, kills, deaths, ready (wants this round to end), out, watch, kind, map, mode (their votes), up (awake), seen }
+    this._fresh();
     this._at = performance.now(); this._alone = this._at; this._sendT = 0; this._q = 0; this._heard = -1; this._from = null;
   }
 
+  // Does the round start after this vote?
+  get final() { return this.stage === 'mode' || (this.stage === 'map' && this.kind === 'free'); }
   get rules() { return modeOf(this.mode); }
   get me() { return this.who.get(this.net.uid); }
   // Do we decide? Only the host, or someone who can't reach anyone at all.
@@ -71,7 +81,7 @@ export class Rounds {
     if ((this._sendT -= dt) > 0) return;
     this._sendT = 0.5;
     if (boss) this.net.sendRound(this._pack());
-    else this.net.sendVote({ t: 'v', n: this.n, m: this.mine.map, g: this.mine.mode, r: this.mine.ready, a: this.awake, d: this.mine.deaths, b: this.mine.by.slice(-5) });
+    else this.net.sendVote({ t: 'v', n: this.n, k: this.mine.kind, m: this.mine.map, g: this.mine.mode, r: this.mine.ready, a: this.awake, d: this.mine.deaths, b: this.mine.by.slice(-5) });
   }
 
   // ---------- The host ----------
@@ -81,7 +91,7 @@ export class Rounds {
       let e = this.who.get(uid);
       if (!e) {
         const late = this.phase === 'play' && !!this.rules.lives && this.rules.time - this.left > C.late;
-        this.who.set(uid, e = { kills: 0, deaths: 0, ready: false, out: late, watch: late, map: '', mode: '' });
+        this.who.set(uid, e = { kills: 0, deaths: 0, ready: false, out: late, watch: late, kind: '', map: '', mode: '' });
       }
       e.name = String(name || 'Gorilla').slice(0, 16); e.seen = now;
     }
@@ -89,12 +99,12 @@ export class Rounds {
     for (const [uid, e] of this.who) if (now - (e.seen ??= now) > C.keep * 1000) this.who.delete(uid);
   }
 
-  _own() { const m = this.mine; this._count(this.net.uid, m.map, m.mode, m.ready, this.awake, m.deaths, m.by); }
+  _own() { const m = this.mine; this._count(this.net.uid, m, m.ready, this.awake, m.deaths, m.by); }
 
-  _count(uid, map, mode, ready, up, deaths, by) {
+  _count(uid, votes, ready, up, deaths, by) {
     const e = this.who.get(uid);
     if (!e) return;
-    if (this.phase === 'lobby') e[this.stage] = this.stage === 'map' ? map : mode;
+    if (this.phase === 'lobby') e[this.stage] = VOTES[this.stage].some((x) => x.id === votes[this.stage]) ? votes[this.stage] : '';
     e.ready = ready; e.up = up;
     const news = deaths - e.deaths;
     if (this.phase !== 'play' || news <= 0 || e.out) return;
@@ -113,7 +123,7 @@ export class Rounds {
     if (!e) return;
     // Nobody dies faster than they can come back.
     const most = (this.rules.time - this.left) / (CONFIG.gore.dead * 0.6) + 2;
-    this._count(uid, MAPS.some((x) => x.id === m.m) ? m.m : '', MODES.some((x) => x.id === m.g) ? m.g : '', m.r, m.a, Math.max(e.deaths, Math.min(m.d, Math.floor(most))), m.b);
+    this._count(uid, { kind: m.k, map: m.m, mode: m.g }, m.r, m.a, Math.max(e.deaths, Math.min(m.d, Math.floor(most))), m.b);
   }
 
   _decide() {
@@ -121,9 +131,11 @@ export class Rounds {
     if (this.phase === 'lobby') {
       if (!all.some((e) => e.up)) this.left = Math.max(this.left, C.pick); // (nobody has their headset on yet)
       if (this.left > 0) return;
-      if (this.stage === 'mode') return this._start();
-      this.map = this._winner('map', MAPS, MAPS[0].id);
-      this.stage = 'mode'; this.left = C.pick; this._sendT = 0;
+      const last = this.final;
+      if (this.stage === 'kind') this.kind = this._winner('kind', KINDS, this.who.size > 1 ? 'pvp' : 'free');
+      else if (this.stage === 'map') this.map = this._winner('map', MAPS, MAPS[0].id);
+      if (last) return this._start();
+      this.stage = STAGES[STAGES.indexOf(this.stage) + 1]; this.left = C.pick; this._sendT = 0;
       this.on.stage();
       return;
     }
@@ -141,7 +153,7 @@ export class Rounds {
   }
 
   _start() {
-    this.mode = this._winner('mode', MODES, this.who.size > 1 ? 'ffa' : 'free');
+    this.mode = this.kind === 'free' ? 'free' : this._winner('mode', PVP, 'ffa');
     this.left = this.rules.time;
     for (const e of this.who.values()) Object.assign(e, { kills: 0, deaths: 0, out: false, watch: false });
     this._turn('play');
@@ -158,14 +170,14 @@ export class Rounds {
   }
 
   _turn(phase) {
-    this.phase = phase; this.stage = 'map'; this.n++;
-    for (const e of this.who.values()) Object.assign(e, { ready: false, map: '', mode: '', out: false });
+    this.phase = phase; this.stage = 'kind'; this.n++;
+    for (const e of this.who.values()) Object.assign(e, { ready: false, kind: '', map: '', mode: '', out: false });
     this._fresh();
     this._sendT = 0;
     this.on.phase(phase);
   }
 
-  _fresh() { this.mine = { map: '', mode: '', ready: false, deaths: 0, by: [] }; }
+  _fresh() { this.mine = { kind: '', map: '', mode: '', ready: false, deaths: 0, by: [] }; }
 
   // ---------- For the screens ----------
   votes(what, list) { return list.map((x) => [...this.who].filter(([uid, e]) => (uid === this.net.uid ? this.mine : e)[what] === x.id).length); }
@@ -188,8 +200,8 @@ export class Rounds {
   // ---------- Sending it all ----------
   _pack() {
     return {
-      t: 'r', q: ++this._q, n: this.n, p: this.phase === 'play' ? 1 : this.stage === 'mode' ? 2 : 0, m: this.map, g: this.mode, l: Math.round(this.left * 10) / 10, w: this.last,
-      s: [...this.who].map(([uid, e]) => [uid, e.name, e.kills, e.deaths, (e.ready ? READY : 0) | (e.out ? OUT : 0) | (e.watch ? WATCH : 0), e.map, e.mode]),
+      t: 'r', q: ++this._q, n: this.n, p: this.phase === 'play' ? 1 : 0, v: STAGES.indexOf(this.stage), k: this.kind, m: this.map, g: this.mode, l: Math.round(this.left * 10) / 10, w: this.last,
+      s: [...this.who].map(([uid, e]) => [uid, e.name, e.kills, e.deaths, (e.ready ? READY : 0) | (e.out ? OUT : 0) | (e.watch ? WATCH : 0), e.kind, e.map, e.mode]),
     };
   }
 
@@ -200,10 +212,10 @@ export class Rounds {
     if (joined) { this._from = this.net.hostConn; this._heard = -1; } // (another host counts for itself)
     if (m.q <= this._heard) return; // came too late
     this._heard = m.q; this._q = Math.max(this._q, m.q);
-    const phase = m.p === 1 ? 'play' : 'lobby', stage = m.p === 2 ? 'mode' : 'map', next = stage === 'mode' && this.stage !== stage, news = m.n !== this.n || phase !== this.phase;
+    const phase = m.p === 1 ? 'play' : 'lobby', next = m.v > STAGES.indexOf(this.stage), news = m.n !== this.n || phase !== this.phase;
     const now = performance.now();
-    this.stage = stage; this.map = mapOf(m.m).id; this.mode = modeOf(m.g).id; this.left = m.l; this.last = m.w;
-    this.who = new Map(m.s.map(([uid, name, kills, deaths, f, map, mode]) => [uid, { name, kills, deaths, ready: !!(f & READY), out: !!(f & OUT), watch: !!(f & WATCH), map, mode, seen: now }]));
+    this.stage = STAGES[m.v]; this.kind = m.k === 'pvp' ? 'pvp' : 'free'; this.map = mapOf(m.m).id; this.mode = modeOf(m.g).id; this.left = m.l; this.last = m.w;
+    this.who = new Map(m.s.map(([uid, name, kills, deaths, f, kind, map, mode]) => [uid, { name, kills, deaths, ready: !!(f & READY), out: !!(f & OUT), watch: !!(f & WATCH), kind, map, mode, seen: now }]));
     if (news) {
       this.n = m.n; this.phase = phase; this._fresh();
       this.mine.deaths = this.me?.deaths ?? 0; // (came back into a round we were in already)
@@ -214,12 +226,12 @@ export class Rounds {
 }
 
 export function validVote(m) {
-  return whole(m.n, 1e6) && line(m.m, 16) && line(m.g, 16) && typeof m.r === 'boolean' && typeof m.a === 'boolean' && whole(m.d, 999) && Array.isArray(m.b) && m.b.length <= 5 && m.b.every((x) => line(x, 60));
+  return whole(m.n, 1e6) && line(m.k, 16) && line(m.m, 16) && line(m.g, 16) && typeof m.r === 'boolean' && typeof m.a === 'boolean' && whole(m.d, 999) && Array.isArray(m.b) && m.b.length <= 5 && m.b.every((x) => line(x, 60));
 }
 export function validRound(m) {
   const w = m.w;
-  return whole(m.q, 1e9) && whole(m.n, 1e6) && whole(m.p, 2) && line(m.m, 16) && line(m.g, 16) && Number.isFinite(m.l) && m.l >= 0 && m.l < 4000
-    && Array.isArray(m.s) && m.s.length <= 40 && m.s.every((e) => Array.isArray(e) && line(e[0], 60) && line(e[1], 16) && whole(e[2], 9999) && whole(e[3], 9999) && whole(e[4], 7) && line(e[5], 16) && line(e[6], 16))
+  return whole(m.q, 1e9) && whole(m.n, 1e6) && whole(m.p, 1) && whole(m.v, 2) && line(m.k, 16) && line(m.m, 16) && line(m.g, 16) && Number.isFinite(m.l) && m.l >= 0 && m.l < 4000
+    && Array.isArray(m.s) && m.s.length <= 40 && m.s.every((e) => Array.isArray(e) && line(e[0], 60) && line(e[1], 16) && whole(e[2], 9999) && whole(e[3], 9999) && whole(e[4], 7) && line(e[5], 16) && line(e[6], 16) && line(e[7], 16))
     && (w === null || (w && typeof w === 'object' && line(w.g, 16) && Array.isArray(w.w) && w.w.length <= 40 && w.w.every((x) => line(x, 16))
       && Array.isArray(w.s) && w.s.length <= 40 && w.s.every((e) => Array.isArray(e) && line(e[0], 16) && whole(e[1], 9999) && whole(e[2], 9999) && whole(e[3], 1))));
 }

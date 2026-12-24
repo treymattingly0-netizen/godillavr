@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.2010.36be';
-import { MAX_PLAYERS } from './net.js?v=261224.2010.36be';
-import { modeOf, mapOf, clockText } from './rounds.js?v=261224.2010.36be';
+import { CONFIG } from './config.js?v=261224.2235.1fd6';
+import { MAX_PLAYERS } from './net.js?v=261224.2235.1fd6';
+import { modeOf, mapOf, clockText } from './rounds.js?v=261224.2235.1fd6';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -270,7 +270,7 @@ export class Computer {
     g.fillText('GODILLA COMPUTER', 28, 33);
     g.fillStyle = '#9fb3c8'; g.font = '22px system-ui, sans-serif'; g.textAlign = 'right';
     const R = info.round;
-    g.fillText(`${R && R.left !== null ? `${R.playing ? 'Round ends' : R.stage === 'map' ? 'Map vote ends' : 'Mode vote ends'} in ${clockText(R.left)}      ` : ''}▲ ▼  choose a page`, W - 28, 33);
+    g.fillText(`${R && R.left !== null ? `${R.playing ? 'Round ends' : 'Vote ends'} in ${clockText(R.left)}      ` : ''}▲ ▼  choose a page`, W - 28, 33);
     g.textAlign = 'left';
 
     // Menu
@@ -357,8 +357,8 @@ export class Computer {
       line(`ENTER   ${R.ready ? 'keep playing' : 'end this round'}   (${R.readyCount} of ${R.count} want to stop)`, 345, 30, R.ready ? '#7dff9a' : '#ffffff', true);
     } else {
       line('THE NEXT ROUND', 115, 34, '#ffd166', true);
-      line('First everyone votes for a map, then for a game mode:', 170, 27);
-      line('press the button on the ground in front of a big screen.', 206, 27);
+      line('Everyone votes: FREE PLAY or PVP, then a map, and for', 170, 27);
+      line('PVP a game mode. Slap the button in front of a screen.', 206, 27);
       line('Pick your power in the HALL OF POWERS, or on the', 270, 27);
       line('FIGHTER page here. You can\'t change it during a round.', 306, 27);
       line('A round lasts 10 minutes.', 370, 27, '#9fb3c8');
