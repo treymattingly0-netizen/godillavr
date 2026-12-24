@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261223.2339.71b2';
+import { CONFIG } from './config.js?v=261224.0303.7d95';
 
 // Notices punches: a fist that goes quickly away from you, starting from a hand that was held still.
 // Hands are looked at in the play space, so running doesn't count as punching.

@@ -46,7 +46,9 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Thumbstick turns, following the chosen turn mode.
   - Button 3 (thumbstick click), left hand: heals while it's held in (`js/regrow.js`). Clicking a stick doesn't mute any more (the owner's wish); OPT 3 on the computer does.
   - A twice (button 4, right hand): Super Saiyan Gorilla flies. A and X are also part of the domains. (The button that showed the hitboxes was removed at the owner's request.)
-  - Button 5 (B / Y) does nothing. Holding it used to respawn; the owner had that removed, with R on a computer. You only come back by dying or falling off the world.
+  - Button 7 (the three lines, left controller) opens and closes the menu (`js/menu.js`). Button 5 on the left (Y) does the same, because someone else's project reports that the Quest Browser on a Quest 3 keeps the three-lines button to itself. Not tried on the owner's headset yet: ask before removing Y.
+  - B does nothing. Holding B / Y used to respawn; the owner had that removed, with R on a computer. You only come back by dying or falling off the world.
+- **Menu (`js/menu.js`):** the owner's wish: a black screen with the computer in it, used by pointing and pulling the trigger. It draws its own scene instead of the world. The screen is the same canvas as the computer's; with `computer.menu` on, `Computer._draw` also lists its buttons in `computer.spots`. Something new on a computer page needs a `spot(...)` there too. Meanwhile the game goes on: the body gets still hands (`Menu.still`), `xrInput.busy` blocks sticks and buttons, and a trigger that closed the menu does nothing in the game until it's let go (`hush`). The computer in the world is still there as well.
 
 ## Files
 
@@ -140,6 +142,7 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 28/28 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
+| `menutest.js` | The menu with emulated Quest controllers: opening, every page by pointing and clicking, typing, standing still meanwhile, closing | 23/23 |
 | `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, B and stick clicks doing nothing, healing on the left stick, leaving VR, failed VR start, the powers of all fighters with controllers | 33/33 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
