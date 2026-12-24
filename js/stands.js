@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.1927.4242';
-import { clock, stopClock, stopped } from './clock.js?v=261224.1927.4242';
-import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261224.1927.4242';
-import { StopView, Warning } from './timestop.js?v=261224.1927.4242';
-import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261224.1927.4242';
-import { touched } from './bite.js?v=261224.1927.4242';
-import { standSound, say } from './sfx.js?v=261224.1927.4242';
+import { CONFIG } from './config.js?v=261224.2010.36be';
+import { clock, stopClock, stopped } from './clock.js?v=261224.2010.36be';
+import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261224.2010.36be';
+import { StopView, Warning } from './timestop.js?v=261224.2010.36be';
+import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261224.2010.36be';
+import { touched } from './bite.js?v=261224.2010.36be';
+import { standSound } from './sfx.js?v=261224.2010.36be';
 
 // Two fighters with a stand: a spirit that floats behind their shoulder and fights for them.
 //   Both      Stand Rush: hold a grip and it storms ahead of you and pummels whoever is there.
@@ -45,7 +45,6 @@ export class Stands {
     this.touch = new Map();    // gorilla here -> Map(attacker -> { t, wounds, last, dir })
     this.loose = new Map();    // gorilla here -> until when no rush gets hold of it: it was just punched away
     this.owed = new Map();     // gorilla here -> what it will feel when time moves on
-    this.lives = new WeakMap(); // gorilla -> was it dead?
     this.stopView = new StopView(scene, lights);
     this.deck = new Cards(scene); this.flurry = null;
     this._grip = [false, false]; this._trigger = [true, true]; this._spent = false; this._pulseT = 0; this._tick = 0; this._now = 0;
@@ -79,7 +78,7 @@ export class Stands {
     this.stops = this.stops.filter((s) => {
       const o = s.owner, w = o === 'me' ? this.remotes.locals[0] : o, here = o === 'me' || this.remotes.has(o);
       if (now - s.start < S.stop.time * 1000 && here && !w.state.torn && !(w.state.orbFlags & 8192) && w.state.torsoPos.distanceTo(s.at) < S.stop.area) return true;
-      this.stopView.end(w.state.torsoPos); standSound('go', w.state.torsoPos); const v = this.views.get(w); if (v) { v.fought = this._now; this._say(v, 'go', 0, 2); } return false;
+      this.stopView.end(w.state.torsoPos); standSound('go', w.state.torsoPos); return false;
     });
     const me = this.remotes.locals[0], near = this.stops.find((s) => me.state.torsoPos.distanceTo(s.at) < S.stop.area), was = stopped();
     stopClock(!!near);
@@ -178,7 +177,7 @@ export class Stands {
   _stop(owner, at) {
     this.stops = this.stops.filter((s) => s.owner !== owner); this.stops.push({ owner, at, start: performance.now() });
     this.stopView.start(at); standSound('stop', at);
-    const v = this._viewOf(owner); if (v) { v.windT = 0; v.broke = 0; this._say(v, 'stop', 0, 3); }
+    const v = this._viewOf(owner); if (v) { v.windT = 0; v.broke = 0; }
   }
 
   // ---------- The rush ----------
@@ -193,7 +192,7 @@ export class Stands {
       v.rushing = n.rush && alive && v.breath > 0 && !this._caught(who) && !this.powers.peace;
       this._windUp(v, n, s, dt, alive);
       if (v.rushing) {
-        v.fought = this._now; if (!v.was) { standSound('cry', s.headPos, n.which); this._say(v, 'rush', 5); }
+        if (!v.was) standSound('cry', s.headPos, n.which);
         if ((v.hitT -= dt) <= 0) { v.hitT = 0.085; this._punches(v, s, dir, n.which); }
         for (const t of this.remotes.targets(owner)) {
           const d = this._d.subVectors(t.state.torsoPos, s.headPos), z = d.dot(dir);
@@ -204,7 +203,6 @@ export class Stands {
       if (v.was && !v.rushing) this._finish(owner, n.which); // the last punch
       v.was = v.rushing;
     }
-    this._deaths();
     for (const w of this.loose.keys()) if (!this.remotes.locals.includes(w)) this.loose.delete(w);
     for (const [who, m] of this.touch) { if (!this.remotes.locals.includes(who) || who.state.torn) this.touch.delete(who); else for (const [o, t] of m) if (this._now - t.last > 1500) m.delete(o); }
   }
@@ -226,9 +224,9 @@ export class Stands {
   // Holding A or X, as everyone sees and hears it. With Midnight Toll it's a warning: a clock that strikes when time stops.
   _windUp(v, n, s, dt, alive) {
     const on = n.wind && alive, was = v.windT, toll = n.which === TOLL;
-    if (v.broke && (v.broke -= dt) <= 0) { v.broke = 0; standSound('broken', s.headPos); this._say(v, 'broken', 0, 2); } // it ended, and time didn't stop
+    if (v.broke && (v.broke -= dt) <= 0) { v.broke = 0; standSound('broken', s.headPos); } // it ended, and time didn't stop
     if (!on) { if (was > 0.3 && toll) v.broke = 0.35; v.windT = 0; return; }
-    v.windT = was + dt; v.broke = 0; if (!was) { if (toll) this._say(v, 'wind', 0, 1); else standSound('wind', s.headPos, JEST); }
+    v.windT = was + dt; v.broke = 0; if (!was) standSound('wind', s.headPos, toll ? TOLL : JEST);
     if (!toll) return;
     // Faster and faster, for everyone on the map as loud as if it were near
     const beat = (t) => Math.floor(11 * Math.pow(Math.min(1, t / S.stop.hold), 1.5) + 1e-6), b = beat(v.windT);
@@ -243,22 +241,6 @@ export class Stands {
   flinch() {
     if (!this.wind || this.which !== TOLL) return;
     this.wind = 0; this._cast = true; this.cooldown[TOLL] = S.stop.broken; for (let i = 0; i < 2; i++) this.api.pulse(i, 0.8, 250);
-  }
-
-  // Did someone just die to a stand? Its last words are for them.
-  _deaths() {
-    for (const who of [...this.remotes.locals, ...this.remotes.others()]) {
-      const s = who.state, dead = !!(s.torn || s.orbFlags & 8192), was = this.lives.get(who); this.lives.set(who, dead);
-      if (!dead || was !== false) continue;
-      for (const [o, v] of this.views) if (o !== who && this._now - v.fought < 900 && o.state.torsoPos.distanceTo(s.torsoPos) < 7) { this._say(v, 'kill', 3, 2); break; }
-    }
-  }
-
-  // Lets a stand speak. rest: seconds before it says this again; weight: heavier words cut off lighter ones
-  _say(v, what, rest = 0, weight = 0) {
-    const now = performance.now(); if (!v || now < (v.said[what] ?? 0) || (v.talk && now < v.talk.until && v.talk.weight >= weight)) return;
-    v.talk?.stop(); v.said[what] = now + rest * 1000; v.words = what;
-    v.talk = say(v.stand.which, what, v.at); if (v.talk) v.talk.weight = weight;
   }
 
   _finish(owner, which) { for (const [who, m] of this.touch) { const t = m.get(owner); if (t && this._now - t.last < 250 && t.t >= S.rush.finish && !who.state.torn) this._blow(who, t, which); else m.delete(owner); } }
@@ -320,11 +302,11 @@ export class Stands {
     const C = S.card, s = who.state, dir = c.dir, here = mine.includes(who), now = clock();
     standSound(['cut', 'heart', 'cut', 'club'][c.suit], at);
     this.puffs.blast(SPARK, 8, at, dir, { speed: 4, spread: 0.8, size: 0.014, life: 0.35 });
-    if (c.suit === 1) { if (c.owner === 'me') for (let i = 0; i < C.heal; i++) this._heal(); this._say(this._viewOf(c.owner), 'heart', 8); }
-    // One of every suit within a while, from the same player. (Everyone counts along, for what the stand says.)
+    if (c.suit === 1) { if (c.owner === 'me') for (let i = 0; i < C.heal; i++) this._heal(); }
+    // One of every suit within a while, from the same player. (Everyone counts along, so all hear it.)
     {
       const suits = who.suits ??= new Map(), all = (suits.get(c.owner) ?? []).filter((h) => now - h.t < C.four * 1000 && h.suit !== c.suit); all.push({ suit: c.suit, t: now }); suits.set(c.owner, all);
-      const four = all.length === 4; if (four) { suits.delete(c.owner); standSound('four', at); this._say(this._viewOf(c.owner), 'four', 0, 3); }
+      const four = all.length === 4; if (four) { suits.delete(c.owner); standSound('four', at); }
       if (here) this.remotes.attacker = c.owner;
       if (!here) { if (c.suit === 2) this._diamond(c, at, who); return; }
       if (four) { this._boom(at, dir, JEST, 1.3); this.api.hurt(who, { heavy: true, torn: true, dir, by: c }); }
@@ -355,7 +337,7 @@ export class Stands {
   }
 
   // ---------- 52 Pickup ----------
-  _pickup(owner, at) { this.pickups.push({ owner, at, start: clock(), hit: [new Set(), new Set()], r: 0 }); standSound('pickup', at); this._say(this._viewOf(owner), 'pickup', 0, 2); }
+  _pickup(owner, at) { this.pickups.push({ owner, at, start: clock(), hit: [new Set(), new Set()], r: 0 }); standSound('pickup', at); }
   _spread(t) { const P = S.pickup, f = t < P.out ? 1 - (1 - t / P.out) ** 3 : t < P.out + P.wait ? 1 : 1 - Math.min(1, (t - P.out - P.wait) / P.back) ** 2; return 0.3 + (P.reach - 0.3) * f; }
   _pickups() {
     const P = S.pickup, now = clock();
@@ -378,10 +360,10 @@ export class Stands {
   _view(who, n) {
     let v = this.views.get(who);
     if (v && n && v.stand.which !== n.which) { this._drop(who); v = null; }
-    if (!v) { if (!n) return null; this.views.set(who, v = { stand: new StandView(this.scene, n.which, !!who.me), here: 0, rush: 0, cast: 0, fists: [], breath: S.rush.time, dir: V(), at: V(), yaw: 0, hitT: 0, drill: 0, fresh: true, windT: 0, broke: 0, fought: -1e9, said: {}, talk: null, warn: null }); }
+    if (!v) { if (!n) return null; this.views.set(who, v = { stand: new StandView(this.scene, n.which, !!who.me), here: 0, rush: 0, cast: 0, fists: [], breath: S.rush.time, dir: V(), at: V(), yaw: 0, hitT: 0, drill: 0, fresh: true, windT: 0, broke: 0, warn: null }); }
     v.n = n; return n ? v : null;
   }
-  _drop(who) { const v = this.views.get(who); v?.stand.dispose(); v?.warn?.dispose(); v?.talk?.stop(); this.views.delete(who); }
+  _drop(who) { const v = this.views.get(who); v?.stand.dispose(); v?.warn?.dispose(); this.views.delete(who); }
   _viewOf(owner) { return this.views.get(owner === 'me' ? this.remotes.locals[0] : owner); }
 
   _draw(dt, eye, fp) {
@@ -391,7 +373,7 @@ export class Stands {
       if (!who.me && !this.remotes.has(who)) { this._drop(who); continue; }
       const s = who.state, n = v.n, up = !!n && !s.torn && !(s.orbFlags & 8192), step = this._caught(who) ? 0 : dt, was = v.here;
       v.here = Math.max(0, Math.min(1, v.here + dt * (up ? 2.2 : -4)));
-      if (up && !was) { v.fresh = true; standSound('summon', s.torsoPos, v.stand.which); this._say(v, 'summon', 20); }
+      if (up && !was) { v.fresh = true; standSound('summon', s.torsoPos, v.stand.which); }
       if (!v.here) { v.stand.show(0, 1); v.warn?.hide(); if (!n) this._drop(who); continue; }
       v.rush += ((v.rushing ? 1 : 0) - v.rush) * ease(step, v.rushing ? 16 : 7); v.cast += ((n?.wind || this.stops.some((t) => t.owner === (who.me ? 'me' : who) && performance.now() - t.start < 700) ? 1 : 0) - v.cast) * ease(step, 9);
       // It floats behind your shoulder and turns after you a little late; to fight, it's suddenly in front, to one side so you can see past it.
@@ -400,7 +382,7 @@ export class Stands {
       const to = this._p.set(0.95, 0.55 - 0.25 * v.rush, 0.3).applyAxisAngle(UP, v.yaw).add(s.torsoPos).lerp(this._d.set(0.5, -0.12, -0.72).applyQuaternion(s.headQuat).add(s.headPos), v.rush);
       to.y = Math.max(to.y, 0.75); // (its tail stays out of the ground)
       if (v.fresh || v.at.distanceTo(to) > 4) { v.at.copy(to); v.fresh = false; } else v.at.lerp(to, ease(step, 7 + 22 * v.rush));
-      v.talk?.move(v.at); this._warn(who, v, s, eye);
+      this._warn(who, v, s, eye);
       const g = v.stand.group; g.position.copy(v.at); g.quaternion.setFromEuler(e.set(pitch * 0.55 * v.rush, v.yaw, 0, 'YXZ')); g.updateMatrixWorld(true);
       // Where the punches go: straight ahead of its owner's eyes
       const aim = g.worldToLocal(this._d.copy(FWD).applyQuaternion(s.headQuat).multiplyScalar(1.55).add(s.headPos).add(new THREE.Vector3(0, -0.15, 0)));

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.1927.4242';
-import { Avatar, balloonHand } from './avatar.js?v=261224.1927.4242';
-import { FIGHTERS } from './computer.js?v=261224.1927.4242';
-import { Orb, BLUE, RED, PURPLE, KI } from './orbfx.js?v=261224.1927.4242';
-import { SlashWave } from './slashfx.js?v=261224.1927.4242';
-import { SpiralView } from './ninja.js?v=261224.1927.4242';
-import { logMesh } from './log.js?v=261224.1927.4242';
-import { StandView, Cards, TOLL, JEST } from './standmodel.js?v=261224.1927.4242';
-import { FIRE, SPARK } from './fistfx.js?v=261224.1927.4242';
+import { CONFIG } from './config.js?v=261224.2010.36be';
+import { Avatar, balloonHand } from './avatar.js?v=261224.2010.36be';
+import { FIGHTERS } from './computer.js?v=261224.2010.36be';
+import { Orb, BLUE, RED, PURPLE, KI } from './orbfx.js?v=261224.2010.36be';
+import { SlashWave } from './slashfx.js?v=261224.2010.36be';
+import { SpiralView } from './ninja.js?v=261224.2010.36be';
+import { logMesh } from './log.js?v=261224.2010.36be';
+import { StandView, Cards, TOLL, JEST } from './standmodel.js?v=261224.2010.36be';
+import { FIRE, SPARK } from './fistfx.js?v=261224.2010.36be';
 
 // The Hall of Powers, off the lobby (js/lobby.js): a statue of every fighter with their power around them, a sign that
 // says what they can do, and a button on the ground to pick them.

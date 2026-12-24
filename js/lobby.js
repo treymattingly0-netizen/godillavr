@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Computer } from './computer.js?v=261224.1927.4242';
-import { HALL } from './world.js?v=261224.1927.4242';
-import { Hall, Pads, BAY, WIDE } from './hall.js?v=261224.1927.4242';
-import { MAPS } from './maps.js?v=261224.1927.4242';
-import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1927.4242';
+import { Computer } from './computer.js?v=261224.2010.36be';
+import { HALL } from './world.js?v=261224.2010.36be';
+import { Hall, Pads, BAY, WIDE } from './hall.js?v=261224.2010.36be';
+import { MAPS } from './maps.js?v=261224.2010.36be';
+import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.2010.36be';
 
 // The lobby: a tree house, far away from the maps, where everyone waits between rounds. Big screens to
 // vote on, with a button on the ground in front of each, a board that says what's going on, two computers, and on the right

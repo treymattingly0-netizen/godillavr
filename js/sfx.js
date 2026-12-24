@@ -1,5 +1,4 @@
 // Sound: the shared AudioContext (voice chat uses it too) and the little game sounds.
-import { CONFIG } from './config.js?v=261224.1927.4242';
 
 let ctx = null;
 
@@ -11,7 +10,6 @@ export function unlockAudio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     orbBus(); // made here, so the first step you take doesn't stutter
-    setTimeout(loadVoices, 4000);
   }
   resumeAudio();
 }
@@ -385,21 +383,4 @@ const STAND = {
 };
 export function standSound(what, pos, w = 0) {
   if (ctx) STAND[what](placed(pos), w);
-}
-
-// What the stands say (sounds/, made with tools/voices.py). Each line has one or two takes.
-const LINES = [{ summon: 2, rush: 2, wind: 0, stop: 0, go: 0, kill: 2, broken: 0 }, { summon: 2, rush: 2, heart: 0, pickup: 0, four: 0, kill: 2 }], takes = {};
-let fetching = null;
-const files = () => LINES.flatMap((l, w) => Object.entries(l).flatMap(([n, k]) => (k ? [1, 2] : ['']).map((i) => `${['toll', 'jest'][w]}_${n}${i}`)));
-export const loadVoices = () => fetching ??= Promise.all(files().map(async (f) => {
-  try { const r = await fetch(new URL(`../sounds/${f}.mp3?v=${CONFIG.version}`, import.meta.url)); if (r.ok) takes[f] = await ctx.decodeAudioData(await r.arrayBuffer()); } catch {} // (then it stays silent)
-}));
-export function say(w, what, pos) {
-  if (!ctx) return null;
-  loadVoices();
-  const f = `${['toll', 'jest'][w]}_${what}${LINES[w][what] ? 1 + Math.floor(Math.random() * LINES[w][what]) : ''}`, b = takes[f];
-  if (!b) return null;
-  const p = placed(pos), g = new GainNode(ctx, { gain: 1.9 }), s = new AudioBufferSourceNode(ctx, { buffer: b }); p.refDistance = 5; s.connect(g).connect(p); s.start();
-  s.onended = () => p.disconnect();
-  return { f, until: performance.now() + b.duration * 1000, move: (at) => { p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; }, stop: () => { try { const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.02); s.stop(t + 0.1); } catch {} } };
 }

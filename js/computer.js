@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.1927.4242';
-import { MAX_PLAYERS } from './net.js?v=261224.1927.4242';
-import { modeOf, mapOf, clockText } from './rounds.js?v=261224.1927.4242';
+import { CONFIG } from './config.js?v=261224.2010.36be';
+import { MAX_PLAYERS } from './net.js?v=261224.2010.36be';
+import { modeOf, mapOf, clockText } from './rounds.js?v=261224.2010.36be';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
