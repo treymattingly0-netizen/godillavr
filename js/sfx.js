@@ -1,5 +1,5 @@
 // Sound: the shared AudioContext (voice chat uses it too) and the little game sounds.
-import { CONFIG } from './config.js?v=261224.1824.d239';
+import { CONFIG } from './config.js?v=261224.1927.4242';
 
 let ctx = null;
 

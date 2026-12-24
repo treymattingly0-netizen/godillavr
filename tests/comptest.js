@@ -105,8 +105,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('FIGHTER page switches between the eight fighters', picked.join() === '4,strongest,king,onehit,saiyan,simian,ninja,toll,jest,strongest', picked.join());
 
   await tap('▼');
-  await tap('▼'); await tap('▼');
-  check('▼ wraps back to ROOM, past MAP and MODE', (await st()).page === 0);
+  await tap('▼');
+  check('▼ wraps back to ROOM, past ROUND', (await st()).page === 0);
 
   // Persistence
   await p.reload(); await p.waitForTimeout(1500);

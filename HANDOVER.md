@@ -41,12 +41,14 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Name.
   - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute, OPT 4 powers on/off.
   - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, OPT 4 Super Saiyan Gorilla, 5 Slingshot Simian (the number keys 1-5 all work here; there are only four OPT keys), with how to use each.
-  - Map and Mode: a number votes, ENTER says you're ready (during a round: that you want it to end).
+  - Round: during a round, ENTER says you want it to end; it does when most want that.
   - It's the only menu (the owner's wish). A black-screen menu on the three-lines button and Y was built and removed again: don't bring it back.
   - The status bar shows the room, connection status, players (n/10) and the build version.
 - **Lobby and rounds** (`js/rounds.js` the rules, `js/lobby.js` the room, the big board and the words in front of you, `js/maps.js` the list of maps):
-  - You start in the lobby: 45 s (`CONFIG.rounds`), or 5 s once everyone is ready. Most votes win, ties are drawn. Without votes: Free For All, or Free Play if you're alone.
-  - Modes (`MODES`): Free For All (4 min), Last Gorilla Standing (3 lives, 6 min; who's out waits in the lobby), Free Play (10 min, powers as set in Settings). In the first two powers are on for everyone (`purple.forced`). The owner didn't say which modes; these were our choice.
+  - The owner's wish: vote for the map (10 s), then for the mode (10 s) (`rounds.stage`, `CONFIG.rounds.pick`), then the round lasts 10 minutes (`CONFIG.rounds.play`). Three big screens show the maps and then the modes; a button on the ground in front of each votes for it. Most votes win, ties are drawn. Without votes: Free For All, or Free Play if you're alone. The clock waits until someone in the room is really there (in VR, or has clicked or pressed a key: `rounds.awake`), or the round would start before anyone has their headset on.
+  - **Hall of Powers** (`js/hall.js`), on the right of the lobby (the owner's wish): a statue, a sign and a button on the ground for every fighter in `FIGHTERS` (`js/computer.js`). The statues are baked into one mesh per material; what floats around them (`SHOW`) is only drawn when you're near. A new fighter needs an entry in `POSES` and `SHOW`. Its buttons also switch powers on (for Free Play).
+  - **Powers can't be changed during a round** (the owner's wish): `rounds.locked`, checked in `setFighter` in `main.js`. The powers on/off switch (Settings, OPT 4) still works.
+  - Modes (`MODES`): Free For All, Last Gorilla Standing (3 lives; who's out waits in the lobby), Free Play (powers as set in Settings). In the first two powers are on for everyone (`purple.forced`). The owner didn't say which modes; these were our choice.
   - **There is only one map**, the field; the owner said not to make any maps yet.
   - The lobby stands at z = 300 in the same world. Everything past `HALL` (z 200) has its own collision boxes, so nothing there can be broken. No powers and no damage in it (`purple.peace`, and `hurt` in `main.js`).
   - The host decides and sends the whole state twice a second (`t:'r'`); the others send votes and their deaths (`t:'v'`). The next host goes on from what it last heard. Whose knockout it was comes from `remotes.attacker`, set by `remotes.targets()`, which every attack calls right before it hurts anyone: keep doing that in new attacks.
@@ -155,7 +157,7 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 28/28 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
-| `lobbytest.js` | Lobby and rounds with 2-3 players: voting with the keys, ready, countdown, knockouts, winners, lives, the host leaving, ending early, no way out of the room | 28/28 |
+| `lobbytest.js` | Lobby and rounds with 2-3 players: voting with the buttons on the ground, map first and then mode, countdown, picking a power in the hall and at the computer, powers locked during a round, knockouts, winners, lives, the host leaving, ending early, no way out of the room or the hall | 36/36 |
 | `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, B and stick clicks doing nothing, healing on the left stick, leaving VR, failed VR start, the powers of all fighters with controllers | 33/33 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 

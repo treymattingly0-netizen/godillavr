@@ -1,13 +1,16 @@
 import * as THREE from 'three';
-import { Computer, MAP_PAGE } from './computer.js?v=261224.1824.d239';
-import { HALL } from './world.js?v=261224.1824.d239';
-import { MAPS } from './maps.js?v=261224.1824.d239';
-import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1824.d239';
+import { Computer } from './computer.js?v=261224.1927.4242';
+import { HALL } from './world.js?v=261224.1927.4242';
+import { Hall, Pads, BAY, WIDE } from './hall.js?v=261224.1927.4242';
+import { MAPS } from './maps.js?v=261224.1927.4242';
+import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1927.4242';
 
-// The lobby: a tree house, far away from the maps, where everyone waits between rounds. Three computers to vote,
-// pick a power and so on, and a big board that says what's going on. Nothing here can break and nobody can be hurt.
+// The lobby: a tree house, far away from the maps, where everyone waits between rounds. Big screens to
+// vote on, with a button on the ground in front of each, a board that says what's going on, two computers, and on the right
+// the Hall of Powers (js/hall.js). Nothing here can break and nobody can be hurt.
 
 const Z = HALL + 100, HW = 7, HD = 6, WALL = 2.6, TOP = 8; // its middle; half its width and depth; height of the walls, and of the (unseen) ceiling
+const HC = Z + 1.2, LONG = 4 * BAY + 1.2, END = HW + LONG; // the hall: its middle line, how long it is, and where it ends
 
 function planks(base, dark, across) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -32,51 +35,177 @@ export class Lobby {
     // Walls: what stops you is much higher and thicker than what you see (nobody is thrown through that in one frame).
     const wood = mat({ map: planks(['#b07a4c', '#a46f43', '#ba8455', '#ab7548'], '#5b3b22', [4, 1]) }), post = mat({ color: 0x6b4a2d }), rail = mat({ color: 0x83593a });
     const none = new THREE.MeshBasicMaterial(), stop = (at, size) => { world.addBox(at, size, none, { castShadow: false }).visible = false; };
+    // a wall you see, from (x0, z0) to (x1, z1)
+    const wall = (x0, z0, x1, z1, h) => { const w = Math.abs(x1 - x0), d = Math.abs(z1 - z0), x = (x0 + x1) / 2, z = (z0 + z1) / 2; mesh(new THREE.BoxGeometry(w || 0.2, h, d || 0.2), wood, x, h / 2, z); mesh(new THREE.BoxGeometry(w ? w + 0.34 : 0.34, 0.14, d ? d + 0.34 : 0.34), rail, x, h + 0.07, z); };
+    stop([-HW - 5, TOP / 2, Z], [10, TOP + 10, HD * 2 + 20]); wall(-HW - 0.1, Z - HD, -HW - 0.1, Z + HD, WALL);
     for (const s of [-1, 1]) {
-      stop([s * (HW + 5), TOP / 2, Z], [10, TOP + 10, HD * 2 + 20]); stop([0, TOP / 2, Z + s * (HD + 5)], [HW * 2, TOP + 10, 10]);
-      mesh(new THREE.BoxGeometry(0.2, WALL, HD * 2), wood, s * (HW + 0.1), WALL / 2, Z); mesh(new THREE.BoxGeometry(HW * 2, WALL, 0.2), wood, 0, WALL / 2, Z + s * (HD + 0.1));
-      mesh(new THREE.BoxGeometry(0.34, 0.14, HD * 2 + 0.5), rail, s * (HW + 0.1), WALL + 0.07, Z); mesh(new THREE.BoxGeometry(HW * 2 + 0.5, 0.14, 0.34), rail, 0, WALL + 0.07, Z + s * (HD + 0.1));
+      stop([0, TOP / 2, Z + s * (HD + 5)], [HW * 2, TOP + 10, 10]); wall(-HW, Z + s * (HD + 0.1), HW, Z + s * (HD + 0.1), WALL);
+      const side = HC + s * WIDE; // what's next to the hall is solid, all the way
+      stop([HW + 15, TOP / 2, side + s * 10], [30, TOP + 10, 20]); wall(HW + 0.1, side, HW + 0.1, Z + s * HD, WALL); wall(HW, side + s * 0.1, END, side + s * 0.1, 3.2);
     }
-    stop([0, TOP + 5, Z], [HW * 2, 10, HD * 2]);
+    stop([END + 5, TOP / 2, HC], [10, TOP + 10, WIDE * 2]); wall(END + 0.1, HC - WIDE, END + 0.1, HC + WIDE, 3.2);
+    stop([10, TOP + 5, Z], [60, 10, 40]);
+    world.addBox([HW + LONG / 2, -4, HC], [LONG, 8, WIDE * 2], mat({ map: planks(['#8a5d3a', '#7f5534', '#946440', '#875a38'], '#4a2f1a', [LONG / 3.5, 1.7]) }), { castShadow: false, surface: 'wood' });
+    mesh(new THREE.PlaneGeometry(LONG - 0.6, 1.9).rotateX(-Math.PI / 2), mat({ color: 0xffd166 }), HW + LONG / 2, 0.006, HC).renderOrder = 1; mesh(new THREE.PlaneGeometry(LONG - 0.7, 1.7).rotateX(-Math.PI / 2), mat({ color: 0x5b2440 }), HW + LONG / 2, 0.012, HC);
     const many = (geo, m, list, shadow = false) => { const o = new THREE.InstancedMesh(geo, m, list.length), M = new THREE.Matrix4(); list.forEach((a, i) => o.setMatrixAt(i, M.makeScale(a[3] ?? 1, a[4] ?? 1, a[3] ?? 1).setPosition(a[0], a[1], a[2]))); o.castShadow = shadow; o.computeBoundingSphere(); scene.add(o); return o; };
     // Posts, with strings of lights between them
-    const posts = []; for (const s of [-1, 1]) { for (const x of [-HW, -HW / 3, HW / 3, HW]) posts.push([x, 1.75, Z + s * HD]); posts.push([s * HW, 1.75, Z]); }
+    const posts = []; for (const s of [-1, 1]) { for (const x of [-HW, -HW / 3, HW / 3, HW]) posts.push([x, 1.75, Z + s * HD]); posts.push([HW + 0.05, 1.75, HC + s * WIDE], [END, 1.75, HC + s * WIDE]); } posts.push([-HW, 1.75, Z]);
     many(new THREE.CylinderGeometry(0.11, 0.13, 3.5, 8), post, posts);
     const ring = [...[-HW, -HW / 3, HW / 3, HW].map((x) => [x, Z - HD]), [HW, Z], ...[HW, HW / 3, -HW / 3, -HW].map((x) => [x, Z + HD]), [-HW, Z], [-HW, Z - HD]], bulbs = [], colors = [0xffd166, 0xff8a5c, 0x7dffb0, 0x7cc4ff];
     for (let i = 0; i < ring.length - 1; i++) { if (i === 1) continue; const [a, b] = [ring[i], ring[i + 1]]; for (let k = 1; k < 8; k++) { const f = k / 8; bulbs.push([a[0] + (b[0] - a[0]) * f, 3.4 - 0.5 * Math.sin(f * Math.PI), a[1] + (b[1] - a[1]) * f]); } }
+    for (const s of [-1, 1]) for (let k = 1; k < 40; k++) bulbs.push([HW + LONG * k / 40, 3.42 - 0.14 * Math.abs(Math.sin(k / 40 * Math.PI * 4)), HC + s * (WIDE - 0.02)]);
     const lights = many(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), bulbs); bulbs.forEach((_, i) => lights.setColorAt(i, new THREE.Color(colors[i % 4])));
     // Treetops all around, and things to climb on
-    const trees = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832, k = 1 + ((i * 37) % 10) / 14; trees.push([Math.sin(a) * (HW + 5 + (i % 3) * 2), 1.2 * k, Z + Math.cos(a) * (HD + 5 + (i % 3) * 2), k * 1.15, k]); }
+    const trees = []; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832, k = 1 + ((i * 37) % 10) / 14; const x = Math.sin(a) * (HW + 5 + (i % 3) * 2), z = Z + Math.cos(a) * (HD + 5 + (i % 3) * 2); if (x < HW - 1 || Math.abs(z - HC) > WIDE + 3) trees.push([x, 1.2 * k, z, k * 1.15, k]); }
+    for (let i = 0; i < 12; i++) { const k = 1 + ((i * 37) % 10) / 14, s = i % 2 ? 1 : -1; trees.push(i < 10 ? [HW + 5 + i * 1.6, 1.2 * k, HC + s * (WIDE + 3 + (i % 3)), k * 1.15, k] : [END + 3.4, 1.2 * k, HC + s * 1.8, k * 1.15, k]); }
     many(new THREE.ConeGeometry(2, 6.5, 7), mat({ color: 0x3f7a3a, flatShading: true }), trees);
     many(new THREE.ConeGeometry(1.45, 4.6, 7), mat({ color: 0x55984a, flatShading: true }), trees.map(([x, y, z, w, h]) => [x, y + 2.6 * h, z, w, h]));
     const crate = mat({ map: planks(['#c79a5e', '#bb8f55'], '#7a5630', [1, 1]) });
-    for (const [x, h, z, w] of [[-5.9, 0.5, 4.9, 1.6], [-5.9, 1.2, 3.2, 1.6], [5.9, 0.8, 4.9, 1.8]]) world.addBox([x, h / 2, Z + z], [w, h, w], crate);
+    for (const [x, h, z, w] of [[-6.1, 0.5, 1.6, 1.6], [-6.1, 1.2, -0.1, 1.6]]) world.addBox([x, h / 2, Z + z], [w, h, w], crate);
     const rug = mesh(new THREE.CircleGeometry(2.1, 40).rotateX(-Math.PI / 2), mat({ color: 0x8c2f39 }), 0, 0.006, Z + 1.6); rug.renderOrder = 1;
     mesh(new THREE.RingGeometry(1.55, 1.75, 40).rotateX(-Math.PI / 2), mat({ color: 0xffd166 }), 0, 0.012, Z + 1.6);
 
-    this.computers = [0, -3.9, 3.9].map((x) => { const c = new Computer(scene, world, [x, Z - 3.6], api); c.page = MAP_PAGE; return c; });
-    this.board = mesh(new THREE.PlaneGeometry(5.6, 2.8), board.material, 0, 3.6, Z - HD + 0.22);
-    mesh(new THREE.BoxGeometry(5.8, 3, 0.12), post, 0, 3.6, Z - HD + 0.14);
-    this.parts = scene.children.filter((o) => !before.has(o) && o.visible);
+    this.computers = [-1.9, 1.9].map((x) => new Computer(scene, world, [x, Z + 4.4], api, true)); // (behind you, so nothing stands in front of the screens)
+    this.board = mesh(new THREE.PlaneGeometry(5.6, 2.8), board.material, 0, 3.98, Z - HD + 0.22);
+    mesh(new THREE.BoxGeometry(5.8, 3, 0.12), post, 0, 3.98, Z - HD + 0.14);
+    { // over the way into the hall
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 224; const g = c.getContext('2d');
+      g.fillStyle = '#10161f'; g.fillRect(0, 0, 1024, 224); g.strokeStyle = '#ffd166'; g.lineWidth = 12; g.strokeRect(6, 6, 1012, 212); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#ffd166'; g.font = 'bold 104px system-ui, sans-serif'; g.fillText('HALL OF POWERS', 512, 92, 960); g.fillStyle = '#dbe6f3'; g.font = '44px system-ui, sans-serif'; g.fillText('Walk in and slap a button to pick yours', 512, 174, 940);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      mesh(new THREE.PlaneGeometry(5, 1.094), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), HW + 0.05, 3.95, HC).rotation.y = -Math.PI / 2;
+      mesh(new THREE.BoxGeometry(0.1, 1.2, 5.12), post, HW + 0.12, 3.95, HC); mesh(new THREE.BoxGeometry(0.24, 0.24, WIDE * 2), post, HW + 0.1, 3.3, HC);
+    }
+    // The screens you vote on, and all the buttons on the ground
+    this.rounds = board.rounds; this.api = api;
+    const n = Math.max(3, MAPS.length, MODES.length), step = 13.6 / n, w = Math.min(4, step - 0.35);
+    this.screens = Array.from({ length: n }, (_, i) => new Screen(scene, i, (i - (n - 1) / 2) * step, w));
+    for (const s of this.screens) mesh(new THREE.BoxGeometry(w + 0.16, w * 0.5625 + 0.16, 0.1), post, s.x, SCREEN_Y, Z - HD + 0.08);
+    this.hall = new Hall(scene, world, HW, HC);
+    this.pads = new Pads(scene, [...this.screens.map((s, i) => ({ x: s.x, z: Z - HD + 2, r: 0.42, color: COLORS[i % COLORS.length] })), ...this.hall.places]);
+    this.parts = scene.children.filter((o) => !before.has(o) && o.visible && !this.hall.fx.some((f) => f.roots.includes(o)));
     this.show(false);
   }
 
   // Not drawn while you're out playing.
-  show(on) { for (const o of this.parts) o.visible = on; }
+  show(on) { for (const o of this.parts) o.visible = on; this.hall.show(on); }
 
   // Somewhere on the rug
   spot(out) { const a = Math.random() * 6.2832, r = Math.sqrt(Math.random()) * 1.7; return out.set(Math.sin(a) * r, 0.2, Z + 1.6 + Math.cos(a) * r); }
 
   // Is someone somehow not in the room?
-  lost(p) { return Math.abs(p.x) > HW || Math.abs(p.z - Z) > HD || p.y < -1 || p.y > TOP; }
+  lost(p) { return p.y < -1 || p.y > TOP || !((Math.abs(p.x) <= HW && Math.abs(p.z - Z) <= HD) || (p.x > 0 && p.x <= END && Math.abs(p.z - HC) <= WIDE)); }
+
+  // Pictures of the maps for the screens, taken once, before you're in VR
+  photograph(renderer, scene) {
+    const cam = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 300), was = [renderer.getRenderTarget(), renderer.xr.enabled];
+    renderer.xr.enabled = false;
+    this.photos = MAPS.map((m) => {
+      const t = new THREE.WebGLRenderTarget(768, 432, { type: THREE.HalfFloatType, samples: 4 });
+      cam.position.set(...m.view[0]); cam.lookAt(...m.view[1]); renderer.setRenderTarget(t); renderer.render(scene, cam);
+      return t.texture;
+    });
+    renderer.setRenderTarget(was[0]); renderer.xr.enabled = was[1];
+  }
+
+  // A button on the ground was slapped
+  _press(i, hand) {
+    const r = this.rounds, n = this.screens.length;
+    if (i < n) {
+      const x = (r.stage === 'map' ? MAPS : MODES)[i];
+      if (r.phase !== 'lobby' || !x || !r.vote(r.stage, x.id)) return;
+      this.api.onPad(hand); return;
+    }
+    this.api.pickPower(this.hall.places[i - n], hand);
+  }
 
   // The computer you're at works at full speed, the others just stay up to date.
   update(dt, player) {
-    const x = player.headPos.x;
+    const x = player.headPos.x, r = this.rounds, n = this.screens.length, open = r.phase === 'lobby', list = r.stage === 'map' ? MAPS : MODES, mine = this.api.getFighter();
     let at = null;
     for (const c of this.computers) if (!at || Math.abs(c.ox - x) < Math.abs(at.ox - x)) at = c;
+    this.screens.forEach((s, i) => { s.update(dt, r, this.photos); this.pads.look(i, !open || !list[i], open && !!list[i] && r.mine[r.stage] === list[i].id); });
+    this.hall.places.forEach((p, i) => this.pads.look(n + i, r.locked, p.id === mine));
+    this.pads.update(dt, player, (i, hand) => this._press(i, hand));
+    this.hall.update(dt, player.headPos, mine);
     for (const c of this.computers) { c.slow = c !== at; c.update(dt, player); }
   }
+}
+
+// ---------- The screens ----------
+// One for each map, then one for each mode.
+const SCREEN_Y = 1.22, COLORS = ['#ff7d5e', '#5ec8ff', '#7dff9a', '#ffd166', '#d59bff'];
+
+class Screen {
+  constructor(scene, i, x, w) {
+    this.i = i; this.x = x; this.color = COLORS[i % COLORS.length];
+    this.canvas = document.createElement('canvas'); this.canvas.width = 1024; this.canvas.height = 576;
+    this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
+    const h = w * 0.5625, z = Z - HD + 0.14;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false })); this.mesh.position.set(x, SCREEN_Y, z);
+    // The map's picture lies over the top part (see BOX below)
+    const [bx, by, bw, bh] = BOX, k = w / 1024;
+    this.photo = new THREE.Mesh(new THREE.PlaneGeometry(bw * k, bh * k), new THREE.MeshBasicMaterial({ toneMapped: false })); this.photo.position.set(x + (bx + bw / 2 - 512) * k, SCREEN_Y + (288 - by - bh / 2) * k, z + 0.004);
+    const uv = this.photo.geometry.attributes.uv, cut = 1 - (bh / bw) * (16 / 9); for (let v = 0; v < 4; v++) uv.setY(v, cut / 2 + uv.getY(v) * (1 - cut));
+    this.shot = new THREE.Group(); this.shot.add(this.photo); // (the lobby shows and hides the group, this shows and hides what's in it)
+    scene.add(this.mesh, this.shot);
+    this._key = ''; this._t = 0;
+  }
+
+  update(dt, r, photos) {
+    if ((this._t -= dt) > 0) return;
+    this._t = 0.1;
+    const play = r.phase === 'play', map = r.stage === 'map', x = play ? null : (map ? MAPS : MODES)[this.i], who = x ? r.voters(r.stage, x.id) : [], mine = !!x && r.mine[r.stage] === x.id;
+    const key = JSON.stringify([play, map, x?.id, who, mine, play && [r.mode, r.map]]);
+    if (key === this._key) return;
+    this._key = key;
+    const shot = play && this.i === 0 ? mapOf(r.map) : map && x, picture = photos?.[MAPS.indexOf(shot)];
+    this.photo.visible = !!picture; if (picture && this.photo.material.map !== picture) { this.photo.material.map = picture; this.photo.material.needsUpdate = true; }
+    this._draw(r, x, who, mine, play, map); this.tex.needsUpdate = true;
+  }
+
+  _draw(r, x, who, mine, play, map) {
+    const g = this.canvas.getContext('2d'), text = (s, px, y, size, c, align = 'left', most = 960) => { g.font = `bold ${size}px system-ui, sans-serif`; g.fillStyle = c; g.textAlign = align; g.fillText(s, px, y, most); }, [bx, by, bw, bh] = BOX;
+    g.textBaseline = 'middle'; g.fillStyle = mine ? '#1f3a2c' : '#10161f'; g.fillRect(0, 0, 1024, 576);
+    if (play) x = [mapOf(r.map), modeOf(r.mode)][this.i];
+    if (!x) {
+      text(play ? 'THE ROUND IS ON' : 'NO MAP HERE YET', 512, 250, 72, '#6f86a0', 'center'); text(play ? 'The next vote starts when it ends' : 'New maps will show up on this screen', 512, 330, 40, '#4f6379', 'center');
+      return;
+    }
+    if (!map || (play && this.i)) modeArt(g, x.id, bx, by, bw, bh);
+    text(x.name, 32, 408, 64, '#fff'); text(x.about, 32, 462, 34, '#9fb3c8');
+    if (play) { text(this.i ? 'THE MODE NOW' : 'THE MAP NOW', 32, 532, 40, '#ffd166'); return; }
+    g.fillStyle = mine ? '#7dff9a' : this.color; g.fillRect(0, 496, 1024, 80);
+    text(who.length ? `${who.length} ${who.length === 1 ? 'VOTE' : 'VOTES'}: ${who.join(', ')}` : '▼  SLAP THE BUTTON TO VOTE  ▼', who.length ? 32 : 512, 538, 44, '#10161f', who.length ? 'left' : 'center');
+    if (mine) { g.strokeStyle = '#7dff9a'; g.lineWidth = 16; g.strokeRect(8, 8, 1008, 560); }
+  }
+}
+const BOX = [20, 20, 984, 344]; // where the picture is on the screen: x, y, width, height
+
+// A picture for each mode, painted
+function modeArt(g, id, x, y, w, h) {
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x + w / 2, y + h / 2);
+  const [a, b] = { ffa: ['#ff8a4c', '#6b1d2e'], last: ['#ffd24a', '#5b2a7a'], free: ['#7de0ff', '#1f6b52'] }[id] ?? ['#9fb3c8', '#1c2a3b'];
+  const sky = g.createRadialGradient(0, 40, 20, 0, 0, 520); sky.addColorStop(0, a); sky.addColorStop(1, b); g.fillStyle = sky; g.fillRect(-w / 2, -h / 2, w, h);
+  g.fillStyle = 'rgba(255,255,255,.1)'; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(0, 40); g.arc(0, 40, 700, i * 0.3927, i * 0.3927 + 0.19); g.fill(); }
+  // A gorilla's head
+  const head = (hx, hy, s, fur, { mad = false, gone = false } = {}) => {
+    g.save(); g.translate(hx, hy); g.scale(s, s); g.globalAlpha = gone ? 0.4 : 1;
+    const shape = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([px, py]) => g.lineTo(px, py)); g.closePath(); g.fill(); };
+    shape('rgba(0,0,0,.3)', [[-62, 96], [62, 96], [90, 170], [-90, 170]]); shape(fur, [[-70, 96], [70, 96], [110, 180], [-110, 180]]);
+    shape(fur, [[-52, -88], [52, -88], [82, -34], [82, 40], [54, 98], [-54, 98], [-82, 40], [-82, -34]]); shape('#c9b7a6', [[-46, -40], [46, -40], [62, -6], [56, 52], [34, 84], [-34, 84], [-56, 52], [-62, -6]]);
+    g.fillStyle = '#17120f'; if (gone) { g.lineWidth = 9; g.strokeStyle = '#17120f'; for (const e of [-26, 26]) { g.beginPath(); g.moveTo(e - 12, -16); g.lineTo(e + 12, 8); g.moveTo(e + 12, -16); g.lineTo(e - 12, 8); g.stroke(); } }
+    else for (const e of [-1, 1]) { g.beginPath(); g.arc(e * 26, -4, 11, 0, 7); g.fill(); if (mad) shape(fur, [[e * 4, -4], [e * 48, -30], [e * 48, -44], [e * 4, -22]]); }
+    g.beginPath(); g.arc(-9, 26, 5, 0, 7); g.arc(9, 26, 5, 0, 7); g.fill(); g.lineWidth = 7; g.lineCap = 'round'; g.strokeStyle = '#17120f'; g.beginPath(); if (mad || gone) g.arc(0, 78, 22, 3.6, 5.8); else g.arc(0, 38, 26, 0.4, 2.74); g.stroke();
+    g.restore();
+  };
+  if (id === 'ffa') { head(-330, 40, 1, '#3f6fb5', { mad: true }); head(330, 40, 1, '#3f8a52', { mad: true }); head(-125, 10, 1.25, '#7a3b32', { mad: true }); head(125, 10, 1.25, '#5a4a8a', { mad: true }); }
+  else if (id === 'last') {
+    head(-340, 90, 0.85, '#3f6fb5', { gone: true }); head(340, 90, 0.85, '#3f8a52', { gone: true }); head(0, 40, 1.35, '#8a6a2e');
+    g.fillStyle = '#ffe27a'; g.strokeStyle = '#8a5a10'; g.lineWidth = 6; g.beginPath(); for (const [cx, cy] of [[-78, -70], [-92, -146], [-42, -108], [0, -164], [42, -108], [92, -146], [78, -70]]) g.lineTo(cx, cy); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#ff4d5e'; for (let i = 0; i < 3; i++) { const cx = -215 + i * 62 - 60, cy = -110; g.beginPath(); g.moveTo(cx, cy + 24); g.bezierCurveTo(cx - 44, cy - 8, cx - 18, cy - 38, cx, cy - 14); g.bezierCurveTo(cx + 18, cy - 38, cx + 44, cy - 8, cx, cy + 24); g.fill(); }
+  } else if (id === 'free') { head(-190, 40, 1.2, '#7a3b32'); head(0, 20, 1.3, '#3f6fb5'); head(190, 40, 1.2, '#b5701c'); }
+  g.restore();
 }
 
 // The big board. One picture, shown in the lobby and above the computer on the map.
@@ -92,7 +221,7 @@ export class Board {
   update(dt) {
     if ((this._t -= dt) > 0) return;
     this._t = 0.1;
-    const r = this.rounds, key = JSON.stringify([r.phase, r.mode, r.map, Math.ceil(r.left), r.last, r.votes('map', MAPS), r.votes('mode', MODES), [...r.who].map(([u, e]) => [e.name, e.kills, e.deaths, e.out, u === r.net.uid ? r.mine.ready : e.ready])]);
+    const r = this.rounds, key = JSON.stringify([r.phase, r.stage, r.mode, r.map, Math.ceil(r.left), r.last, r.votes('map', MAPS), r.votes('mode', MODES), [...r.who].map(([u, e]) => [e.name, e.kills, e.deaths, e.out, u === r.net.uid ? r.mine.ready : e.ready])]);
     if (key === this._key) return;
     this._key = key; this._draw(); this.tex.needsUpdate = true;
   }
@@ -103,7 +232,7 @@ export class Board {
     const box = (x, y, w, h, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, 16); g.fill(); };
     g.textBaseline = 'middle';
     g.fillStyle = '#10161f'; g.fillRect(0, 0, 1280, 640); g.fillStyle = '#1c2a3b'; g.fillRect(0, 0, 1280, 120);
-    text(play ? r.rules.name : 'NEXT ROUND', 40, 62, 60, '#ffd166', { w: 840 });
+    text(play ? r.rules.name : r.stage === 'map' ? 'PICK A MAP' : 'PICK A GAME MODE', 40, 62, 60, '#ffd166', { w: 840 });
     text(clockText(r.left), 1240, 64, 88, r.left < 10 ? '#ff8a7a' : '#fff', { align: 'right' });
 
     // Left: what everyone wants, or what this is about
@@ -113,33 +242,34 @@ export class Board {
         text(title, 40, y, 28, '#9fb3c8');
         all.forEach((x, i) => { const by = y + 24 + i * 56, top = n[i] && n[i] === most; box(40, by, 590, 48, top ? '#2d6a4f' : '#1c2a3b'); text(x.name, 60, by + 26, 30, '#fff', { w: 430 }); if (n[i]) text(`${n[i]} ${n[i] === 1 ? 'vote' : 'votes'}`, 610, by + 26, 28, '#ffd166', { align: 'right' }); });
       };
-      list('MAP', MAPS, 'map', 154); list('GAME MODE', MODES, 'mode', 268);
+      if (r.stage === 'map') { list('VOTE 1 OF 2: THE MAP', MAPS, 'map', 154); text('Next: the game mode', 40, 180 + 56 * MAPS.length + 28, 28, '#6f86a0'); }
+      else { text(`MAP: ${mapOf(r.map).name}`, 40, 154, 32, '#7dff9a', { w: 590 }); list('VOTE 2 OF 2: THE GAME MODE', MODES, 'mode', 210); }
       const l = r.last;
       if (l) {
         const m = modeOf(l.g);
         text(!m.spread ? 'LAST ROUND: FREE PLAY' : l.w.length === 1 ? `LAST ROUND: ${l.w[0]} WON!` : l.w.length ? `LAST ROUND: A TIE! ${l.w.join(', ')}` : 'LAST ROUND: NOBODY WON', 40, 500, 34, '#7dff9a', { w: 590 });
         if (m.spread) text(l.s.slice(0, 3).map((e) => `${e[0]} ${e[1]}`).join('   ') + '   knockouts', 40, 544, 26, '#9fb3c8', { bold: false, w: 590 });
       }
-      text('Vote, pick your power (FIGHTER page), then press ENTER at a computer', 40, 604, 28, '#ffd166', { w: 1200 });
+      text('Slap the button in front of a screen to vote.   Pick your power in the hall on the right  ▶', 40, 604, 28, '#ffd166', { w: 1200 });
     } else {
       text(mapOf(r.map).name, 40, 170, 40, '#dbe6f3', { w: 590 });
       text(r.rules.about, 40, 226, 30, '#9fb3c8', { bold: false, w: 590 });
       if (r.rules.powers) text('Powers are on for everyone', 40, 276, 30, '#7dff9a', { bold: false, w: 590 });
-      text('Had enough? Press ENTER on the MODE page of a computer.', 40, 560, 24, '#9fb3c8', { bold: false, w: 590 });
+      text('Had enough? Press ENTER on the ROUND page of the computer.', 40, 560, 24, '#9fb3c8', { bold: false, w: 590 });
       text('The round ends when most of you did.', 40, 594, 24, '#9fb3c8', { bold: false, w: 590 });
     }
 
     // Right: everybody
     const L = r.rules.lives, score = play && r.rules.spread;
     text('PLAYERS', 670, 154, 28, '#9fb3c8');
-    if (score) text(L ? 'lives   knockouts' : 'knockouts', 1240, 154, 24, '#9fb3c8', { align: 'right' }); else text('ready', 1240, 154, 24, '#9fb3c8', { align: 'right' });
-    const rows = [...r.who].map(([uid, e]) => ({ ...e, me: uid === r.net.uid, ready: uid === r.net.uid ? r.mine.ready : e.ready }));
+    if (score) text(L ? 'lives   knockouts' : 'knockouts', 1240, 154, 24, '#9fb3c8', { align: 'right' }); else text(play ? '' : 'voted', 1240, 154, 24, '#9fb3c8', { align: 'right' });
+    const rows = [...r.who].map(([uid, e]) => ({ ...e, me: uid === r.net.uid, voted: !!(uid === r.net.uid ? r.mine : e)[r.stage] }));
     if (score) { const order = r.standings(); rows.sort((a, b) => order.findIndex((e) => e.name === a.name && e.kills === a.kills) - order.findIndex((e) => e.name === b.name && e.kills === b.kills)); }
     rows.slice(0, 10).forEach((e, i) => {
       const y = 176 + i * 40;
       box(670, y, 570, 35, e.me ? '#2f4a6b' : '#1c2a3b');
       text(e.name, 688, y + 19, 25, e.out && play ? '#6f86a0' : '#fff', { w: 300 });
-      if (!score) { text(e.ready ? '✔ READY' : '…', 1222, y + 19, 23, e.ready ? '#7dff9a' : '#6f86a0', { align: 'right' }); return; }
+      if (!score) { if (!play) text(e.voted ? '✔ VOTED' : '…', 1222, y + 19, 23, e.voted ? '#7dff9a' : '#6f86a0', { align: 'right' }); return; }
       text(String(e.kills), 1222, y + 19, 26, '#ffd166', { align: 'right' });
       if (L) text(e.watch ? 'watching' : e.out ? 'OUT' : '●'.repeat(Math.max(0, L - e.deaths)), 1130, y + 19, 23, e.out ? '#6f86a0' : '#ff8a7a', { align: 'right' });
     });

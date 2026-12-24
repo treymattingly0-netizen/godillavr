@@ -1,17 +1,15 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.1824.d239';
-import { MAX_PLAYERS } from './net.js?v=261224.1824.d239';
-import { MAPS } from './maps.js?v=261224.1824.d239';
-import { MODES, modeOf, mapOf, clockText } from './rounds.js?v=261224.1824.d239';
+import { CONFIG } from './config.js?v=261224.1927.4242';
+import { MAX_PLAYERS } from './net.js?v=261224.1927.4242';
+import { modeOf, mapOf, clockText } from './rounds.js?v=261224.1927.4242';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
-// (Room, Color, Name, Settings, Fighter); each page says which keys do what.
+// (Room, Color, Name, Settings, Fighter, Round); each page says which keys do what.
 
-const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER', 'MAP', 'MODE'];
-export const MAP_PAGE = PAGES.indexOf('MAP');
+const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER', 'ROUND'];
 // The fighters: [id, name, color, how to use it]
-const FIGHTERS = [
+export const FIGHTERS = [
   ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip to charge, trigger to fire. Left BLUE, right RED', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
   ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: hold a grip and swing that hand', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
   ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys the ground and whatever you punch']],
@@ -107,10 +105,10 @@ class KeyboardMesh {
 }
 
 export class Computer {
-  // origin: [x, z] of the keyboard center on the ground.
+  // origin: [x, z] of the keyboard center on the ground. turned: it faces the other way (-z).
   // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode, purpleDays, powersOn, fighter},
   //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setPowers(on), setFighter(id), setTurnMode(mode), onKey(handIndex) }
-  constructor(scene, world, origin, api) {
+  constructor(scene, world, origin, api, turned = false) {
     this.api = api;
     this.page = 0;
     this.roomBuf = '';
@@ -124,6 +122,7 @@ export class Computer {
     this._handDown = [false, false];
     const [ox, oz] = origin;
     this.ox = ox; this.oz = oz;
+    const s = this.way = turned ? -1 : 1;
 
     const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1d1d22, roughness: 0.6 });
@@ -138,22 +137,25 @@ export class Computer {
     scene.add(housing);
 
     // Screen on a stand behind the desk (solid too).
-    const sw = 2.4, sh = 1.35, sy = 1.02, sz = oz - 0.75;
-    world.addBox([ox, sy, sz - 0.05], [sw + 0.12, sh + 0.12, 0.08], dark, { surface: 'metal' });
-    world.addBox([ox - 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
-    world.addBox([ox + 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
+    const sw = 2.4, sh = 1.35, sy = 1.02, sz = oz - 0.75 * s;
+    world.addBox([ox, sy, sz - 0.05 * s], [sw + 0.12, sh + 0.12, 0.08], dark, { surface: 'metal' });
+    world.addBox([ox - 0.9, (sy - sh / 2) / 2, sz - 0.05 * s], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
+    world.addBox([ox + 0.9, (sy - sh / 2) / 2, sz - 0.05 * s], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
     this.canvas = document.createElement('canvas');
     this.canvas.width = 1024; this.canvas.height = 576;
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: this.tex }));
-    screen.position.set(ox, sy, sz - 0.005);
+    screen.position.set(ox, sy, sz - 0.005 * s);
+    if (turned) screen.rotation.y = Math.PI;
     scene.add(screen);
 
     // Keys: visual only; a hand pressing down on one triggers it.
-    this.keys = keyLayout().map((k) => ({ ...k, wx: ox + k.x, wz: oz + k.z, pressedT: -1, down: false }));
-    this.keyboard = new KeyboardMesh(this.keys, ox, oz);
+    this.keys = keyLayout().map((k) => ({ ...k, wx: ox + s * k.x, wz: oz + s * k.z, pressedT: -1, down: false }));
+    this.keyboard = new KeyboardMesh(this.keys, 0, 0);
+    this.keyboard.mesh.position.set(ox, 0, oz);
+    if (turned) this.keyboard.mesh.rotation.y = Math.PI;
     scene.add(this.keyboard.mesh);
     this._infoT = 0;
     this._messageT = 0;
@@ -253,13 +255,9 @@ export class Computer {
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     } else if (page === 'FIGHTER') {
       const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys; the others use the number keys)
-      if (f) this.api.setFighter(f[0]);
-    } else { // MAP and MODE
-      const r = this.api.getInfo().round, pick = /^(OPT )?[1-9]$/.test(label) && (page === 'MAP' ? MAPS : MODES)[Number(label.slice(-1)) - 1];
-      if (!r) return;
-      if (label === 'ENTER') this.api.toggleReady();
-      else if (pick && r.playing) this.message = 'You can vote in the lobby, after this round';
-      else if (pick) this.api.vote(page === 'MAP' ? 'map' : 'mode', pick.id);
+      if (f && this.api.setFighter(f[0]) === false) this.message = 'You can\'t change your power during a round';
+    } else if (label === 'ENTER') { // ROUND
+      if (this.api.getInfo().round?.playing) this.api.toggleReady();
     }
   }
 
@@ -272,7 +270,7 @@ export class Computer {
     g.fillText('GODILLA COMPUTER', 28, 33);
     g.fillStyle = '#9fb3c8'; g.font = '22px system-ui, sans-serif'; g.textAlign = 'right';
     const R = info.round;
-    g.fillText(`${R && R.left !== null ? `${R.playing ? 'Round ends' : 'Next round'} in ${clockText(R.left)}      ` : ''}▲ ▼  choose a page`, W - 28, 33);
+    g.fillText(`${R && R.left !== null ? `${R.playing ? 'Round ends' : R.stage === 'map' ? 'Map vote ends' : 'Mode vote ends'} in ${clockText(R.left)}      ` : ''}▲ ▼  choose a page`, W - 28, 33);
     g.textAlign = 'left';
 
     // Menu
@@ -336,7 +334,7 @@ export class Computer {
       opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
       if (!this.message) line(R ? 'For FREE PLAY. In the other modes they are always on' : 'Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
     } else if (page === 'FIGHTER') {
-      line('PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
+      line(info.locked ? 'YOUR POWER IS LOCKED UNTIL THE ROUND ENDS' : 'PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
       FIGHTERS.forEach(([id, name, color], i) => {
         const y = 110 + i * 26, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
@@ -351,19 +349,19 @@ export class Computer {
       else line(info.powersNow ? 'Powers are ON.  HEAL: click the left stick in and hold it' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersNow ? '#7dff9a' : '#ffd166', true);
     }
     else if (!R) line('There are no rounds here', 115, 34, '#ffd166', true);
-    else {
-      const map = page === 'MAP', all = map ? MAPS : MODES, votes = map ? R.maps : R.modes, mine = map ? R.myMap : R.myMode, now = map ? R.map : R.mode;
-      line(R.playing ? `NOW: ${mapOf(R.map).name}, ${modeOf(R.mode).name}` : map ? 'PRESS A NUMBER TO VOTE FOR A MAP' : 'PRESS A NUMBER TO VOTE FOR A MODE', 100, 34, '#ffd166', true);
-      all.forEach((m, i) => {
-        const y = 128 + i * 76, sel = (R.playing ? now : mine) === m.id;
-        g.fillStyle = sel ? '#ffd166' : '#1c2a3b'; g.beginPath(); g.roundRect(x, y, W - x - 30, 68, 12); g.fill();
-        g.fillStyle = sel ? '#10161f' : '#dbe6f3'; g.font = 'bold 28px system-ui, sans-serif';
-        g.fillText(`${sel ? '▶' : ' '} ${i + 1}   ${m.name}`, x + 18, y + (m.about ? 24 : 35), 500);
-        if (m.about) { g.font = '20px system-ui, sans-serif'; g.fillText(m.about, x + 84, y + 51, 440); }
-        if (!R.playing && votes[i]) { g.textAlign = 'right'; g.font = 'bold 26px system-ui, sans-serif'; g.fillText(`${votes[i]} ${votes[i] === 1 ? 'vote' : 'votes'}`, W - 50, y + 35); g.textAlign = 'left'; }
-      });
-      if (map && MAPS.length === 1) line('More maps will show up here', 232, 24, '#9fb3c8');
-      line(R.playing ? `ENTER   ${R.ready ? 'keep playing' : 'end this round'}   (${R.readyCount} of ${R.count} want to stop)` : `ENTER   ${R.ready ? "I'm not ready yet" : "I'm ready"}   (${R.readyCount} of ${R.count} ready)`, 400, 28, R.ready ? '#7dff9a' : '#ffffff', true);
+    else if (R.playing) {
+      line(modeOf(R.mode).name, 115, 38, '#ffd166', true);
+      line(mapOf(R.map).name, 165, 30);
+      line(modeOf(R.mode).about, 210, 26, '#9fb3c8');
+      line('Had enough? The round ends when most of you want that.', 300, 26, '#9fb3c8');
+      line(`ENTER   ${R.ready ? 'keep playing' : 'end this round'}   (${R.readyCount} of ${R.count} want to stop)`, 345, 30, R.ready ? '#7dff9a' : '#ffffff', true);
+    } else {
+      line('THE NEXT ROUND', 115, 34, '#ffd166', true);
+      line('First everyone votes for a map, then for a game mode:', 170, 27);
+      line('press the button on the ground in front of a big screen.', 206, 27);
+      line('Pick your power in the HALL OF POWERS, or on the', 270, 27);
+      line('FIGHTER page here. You can\'t change it during a round.', 306, 27);
+      line('A round lasts 10 minutes.', 370, 27, '#9fb3c8');
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

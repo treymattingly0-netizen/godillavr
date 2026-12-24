@@ -21,6 +21,9 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('you start in the lobby', await until(A, () => window.__game.place === 'lobby' && window.__game.net.isHost && window.__game.player.grounded && window.__game.player.torsoPos.z > 290));
   const B = await open('Bob');
   check('others see the same lobby', await until(B, () => window.__game.net.connected && !window.__game.net.isHost && window.__game.rounds.who.size === 2) && await until(A, () => window.__game.rounds.who.size === 2));
+  check('the vote waits until someone is really there', await A.evaluate(() => new Promise((r) => setTimeout(() => { const o = window.__game.rounds; r(o.phase === 'lobby' && o.stage === 'map' && o.left > 9.5); }, 1500))));
+  await A.keyboard.press('KeyC');
+  check('and then it counts down', await until(A, () => window.__game.rounds.left < 9.5) && await until(B, () => window.__game.rounds.left < 9.5));
   // (time stands still in it while this test does its work)
   const hold = (p, s) => p.evaluate((s) => { window.__game.rounds.left = s; }, s);
   await hold(A, 900);
@@ -32,22 +35,43 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await p.evaluate((label) => {
       const g = window.__game, c = g.lobby.computers[0], k = c.keys.find((k) => k.label === label), V = g.player.headPos.constructor;
       if (!window.hooked) { window.hooked = true; const orig = g.desktop.update.bind(g.desktop); g.desktop.update = (dt) => { const s = orig(dt); if (window.hand) s.hands[1].copy(g.rig.worldToLocal(new V(...window.hand))); return s; }; }
-      const face = c.oz + 0.75;
+      const face = c.oz + 0.75 * c.way;
       if (Math.abs(g.rig.position.z - face) > 0.05 || Math.abs(g.rig.position.x - c.ox) > 0.05) { g.rig.position.set(c.ox, 0, face); g.player.resetHands(); g.player.velocity.set(0, 0, 0); }
       window.key = [k.wx, k.wz];
     }, label);
     for (const y of [0.5, 0.42, 0.36, 0.31, 0.285, 0.31, 0.38, 0.46, 0.5]) await p.evaluate((y) => new Promise((done) => { window.hand = [window.key[0], y, window.key[1]]; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 15))); }), y);
   };
-  const page = (p) => p.evaluate(() => window.__game.lobby.computers[0].page);
-  check('the computers there open on the MAP page', await page(A) === 5);
-  await tap(A, '1');
-  check('a number votes for a map, and everyone sees it', await A.evaluate(() => window.__game.rounds.mine.map === 'field') && await until(B, () => window.__game.rounds.who.get([...window.__game.rounds.who.keys()].find((k) => k !== window.__game.net.uid)).map === 'field'));
-  await tap(A, '▼'); await tap(A, '1');
-  await A.waitForTimeout(500);
-  fs.writeFileSync(__dirname + '/out/lobby_mode.png', Buffer.from((await A.evaluate(() => window.__game.lobby.computers[0].canvas.toDataURL())).split(',')[1], 'base64'));
-  check('and for a mode', await A.evaluate(() => window.__game.rounds.mine.mode === 'ffa'));
-  await tap(B, '▲'); await tap(B, '6');
-  check('the power is picked there too', await B.evaluate(() => window.__game.purple.fighter === 'ninja'));
+  // Slapping a button on the ground: the first ones belong to the screens, the others to the Hall of Powers
+  const slap = async (p, i) => {
+    await p.evaluate((i) => {
+      const g = window.__game, d = g.lobby.pads.list[i], V = g.player.headPos.constructor;
+      if (!window.hooked) { window.hooked = true; const orig = g.desktop.update.bind(g.desktop); g.desktop.update = (dt) => { const s = orig(dt); if (window.hand) s.hands[1].copy(g.rig.worldToLocal(new V(...window.hand))); return s; }; }
+      window.hand = null; g.rig.position.set(d.x - 0.2, 0, d.z + 0.45); g.player.lastRigPos.copy(g.rig.position); g.player.resetHands(); g.player.velocity.set(0, 0, 0);
+      window.key = [d.x, d.z];
+    }, i);
+    for (const y of [0.5, 0.4, 0.3, 0.2, 0.12, 0.05, 0.05, 0.2, 0.4]) await p.evaluate((y) => new Promise((done) => { window.hand = [window.key[0], y, window.key[1]]; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 15))); }), y);
+    await p.evaluate(() => { window.hand = null; });
+  };
+  const png = async (p, name, f) => fs.writeFileSync(`${__dirname}/out/${name}.png`, Buffer.from((await p.evaluate(f)).split(',')[1], 'base64'));
+  const pads = (p) => p.evaluate(() => window.__game.lobby.pads.list.map((d) => (d.off ? '-' : d.lit ? 'X' : 'o')).join(''));
+  check('one button per map works, and one for each of the eight powers', await until(A, () => window.__game.lobby.pads.list.slice(0, 3).map((d) => d.off).join() === 'false,true,true') && /^o--[oX]{8}$/.test(await pads(A)), await pads(A));
+  await slap(A, 1);
+  check('the others do nothing', await A.evaluate(() => window.__game.rounds.mine.map === ''));
+  await slap(A, 0);
+  check('slapping the button votes for the map, and everyone sees it', await A.evaluate(() => window.__game.rounds.mine.map === 'field') && await until(B, () => window.__game.rounds.voters('map', 'field').join() === 'Ann'));
+  await A.waitForTimeout(300); await png(A, 'lobby_screen', () => window.__game.lobby.screens[0].canvas.toDataURL());
+  check('a mode cannot be voted for yet', await A.evaluate(() => window.__game.rounds.vote('mode', 'last') === false && !window.__game.rounds.mine.mode));
+  await hold(A, 0.1);
+  check('then the screens switch to the modes', await until(A, () => window.__game.rounds.stage === 'mode') && await until(B, () => window.__game.rounds.stage === 'mode' && window.__game.rounds.map === 'field' && window.__game.rounds.left <= 10) && await until(B, () => window.__game.lobby.pads.list.slice(0, 3).every((d) => !d.off)));
+  await hold(A, 900);
+  await slap(A, 0);
+  await A.waitForTimeout(400); await png(A, 'lobby_mode', () => window.__game.lobby.screens[0].canvas.toDataURL());
+  check('and the same buttons vote for a mode', await A.evaluate(() => window.__game.rounds.mine.mode === 'ffa') && await until(B, () => window.__game.rounds.voters('mode', 'ffa').join() === 'Ann'));
+  await slap(B, 3 + 7);
+  check('a button in the hall picks that power, and switches powers on', await B.evaluate(() => { const g = window.__game; return g.purple.fighter === 'jest' && g.purple.wanted && g.banner.text === 'FOUR OF A KIND'; }), await B.evaluate(() => window.__game.purple.fighter + ' ' + window.__game.banner.text));
+  for (let i = 0; i < 4; i++) await tap(B, '▼');
+  await tap(B, '6');
+  check('the computer picks one too', await B.evaluate(() => window.__game.purple.fighter === 'ninja'));
   check('nobody has powers in the lobby, and nobody gets hurt', await A.evaluate(async () => {
     const g = window.__game, me = g.remotes.locals[0]; g.purple.enabled = true;
     const on = g.purple.on || g.king.on; g.king.api.hurt(me, { heavy: true, torn: true, dir: g.player.headPos.clone().set(0, 0, 1) });
@@ -56,19 +80,21 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // The walls hold, however hard you're thrown against them
   await B.evaluate(() => { window.hand = null; });
   const away = [];
-  for (const v of [[60, 30, 0], [0, 5, -80], [-40, 60, 40]]) { await B.evaluate((v) => { const p = window.__game.player; p.knock(p.velocity.clone().set(...v)); }, v); await B.waitForTimeout(900); away.push(await B.evaluate(() => { const t = window.__game.player.torsoPos; return Math.abs(t.x) < 7 && Math.abs(t.z - 300) < 6 && t.y > 0 && t.y < 8 ? 'in' : t.toArray().map((v) => v.toFixed(1)).join(' '); })); }
+  for (const v of [[60, 30, 0], [0, 5, -80], [-40, 60, 40]]) { await B.evaluate((v) => { const p = window.__game.player; p.knock(p.velocity.clone().set(...v)); }, v); await B.waitForTimeout(900); away.push(await B.evaluate(() => { const t = window.__game.player.torsoPos; return ((Math.abs(t.x) < 7 && Math.abs(t.z - 300) < 6) || (t.x > 0 && t.x < 23.1 && Math.abs(t.z - 301.2) < 3.1)) && t.y > 0 && t.y < 8 ? 'in' : t.toArray().map((v) => v.toFixed(1)).join(' '); })); }
   check('there is no way out of the room', away.every((x) => x === 'in'), away.join());
 
-  // Ready
-  await tap(A, 'ENTER');
-  check('one of two being ready does not start it', await until(B, () => window.__game.rounds.readyCount === 1) && await A.evaluate(() => window.__game.rounds.left > 100));
-  await A.waitForTimeout(400); await A.evaluate(() => { window.hand = null; });
-  fs.writeFileSync(__dirname + '/out/lobby_board.png', Buffer.from((await A.evaluate(() => window.__game.board.canvas.toDataURL())).split(',')[1], 'base64'));
-  await tap(B, '▼'); await tap(B, 'ENTER'); await B.evaluate(() => { window.hand = null; });
-  check('once everyone is, it starts in five seconds', await until(A, () => window.__game.rounds.left <= 5 || window.__game.rounds.phase === 'play'));
+  // The hall has no way out either
+  const out = [];
+  for (const v of [[60, 20, 0], [30, 10, 70], [30, 30, -70]]) { await B.evaluate((v) => { const p = window.__game.player, g = window.__game; g.rig.position.set(14, 0, 301.2); p.lastRigPos.copy(g.rig.position); p.resetHands(); p.velocity.set(0, 0, 0); p.knock(p.velocity.clone().set(...v)); }, v); await B.waitForTimeout(900); out.push(await B.evaluate(() => { const t = window.__game.player.torsoPos; return t.x > 7 && t.x < 23.1 && Math.abs(t.z - 301.2) < 3.1 && t.y > 0 && t.y < 8 ? 'in' : t.toArray().map((v) => v.toFixed(1)).join(' '); })); }
+  check('nor out of the hall', out.every((x) => x === 'in'), out.join());
+
+  await A.waitForTimeout(300); await png(A, 'lobby_board', () => window.__game.board.canvas.toDataURL());
+  await hold(A, 4);
   const both = async (f, a) => await until(A, f, a) && await until(B, f, a);
   check('the last seconds are counted down', await until(B, () => /^[123]$/.test(window.__game.banner.text)));
   check('everyone goes to the map, for the mode with the most votes', await both(() => { const g = window.__game; return g.place === 'map' && g.rounds.mode === 'ffa' && g.player.torsoPos.z < 100; }));
+  check('a round lasts ten minutes', await A.evaluate(() => { const r = window.__game.rounds; return r.left > 560 && r.left <= 600; }));
+  check('your power cannot be changed during a round', await B.evaluate(() => { const g = window.__game, c = g.computer; c.page = 4; c.press('2'); return g.purple.fighter === 'ninja' && c.message.includes('during a round') && c.api.setFighter('king') === false && g.purple.fighter === 'ninja'; }));
   check('powers are on for everyone, also who had them off', await A.evaluate(() => window.__game.purple.enabled && !window.__game.purple.wanted) && await B.evaluate(() => window.__game.ninja.on));
   const apart = await until(A, () => { const g = window.__game, o = [...g.remotes.players.values()][0]; return o.state.torsoPos.z < 100 && o.state.torsoPos.distanceTo(g.player.torsoPos) > 6; });
   check('they start away from each other', apart);
@@ -98,6 +124,8 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   // Last gorilla standing, and the host leaves in the middle of it
   await hold(A, 900);
+  check('after a round it starts with the map again, and powers can be changed', await both(() => window.__game.rounds.stage === 'map' && !window.__game.rounds.locked));
+  await hold(A, 0.1); await both(() => window.__game.rounds.stage === 'mode'); await hold(A, 900);
   for (const p of [A, B]) await p.evaluate(() => { window.__game.rounds.vote('mode', 'last'); });
   await until(A, () => window.__game.rounds.votes('mode', [{ id: 'last' }])[0] === 2);
   await hold(A, 0.2);
@@ -108,11 +136,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await until(C, () => window.__game.rounds.who.size === 3);
   check('who comes in at the start can still join in', await until(C, () => window.__game.place === 'map'));
   await A.evaluate(() => { window.__game.rounds.left -= 30; });
-  await until(B, () => window.__game.rounds.who.size === 3 && window.__game.rounds.left < 335);
+  await until(B, () => window.__game.rounds.who.size === 3 && window.__game.rounds.left < 575);
   await A.close();
   const boss = async () => { for (let i = 0; i < 100; i++) { for (const p of [B, C]) if (await p.evaluate(() => window.__game.net.isHost)) return p; await B.waitForTimeout(200); } return null; };
   const H = await boss(), O = H === B ? C : B;
-  check('when the host leaves, the round goes on where it was', !!H && await until(O, () => window.__game.net.connected && window.__game.remotes.players.size) && await H.evaluate(() => { const r = window.__game.rounds; return r.phase === 'play' && r.mode === 'last' && r.left < 335 && r.left > 200 && [...r.who.values()].find((e) => e.name === 'Bob').deaths === 1; }) && await O.evaluate(() => window.__game.place === 'map'));
+  check('when the host leaves, the round goes on where it was', !!H && await until(O, () => window.__game.net.connected && window.__game.remotes.players.size) && await H.evaluate(() => { const r = window.__game.rounds; return r.phase === 'play' && r.mode === 'last' && r.left < 575 && r.left > 400 && [...r.who.values()].find((e) => e.name === 'Bob').deaths === 1; }) && await O.evaluate(() => window.__game.place === 'map'));
   await until(B, () => !window.__game.player.torn); await die(B);
   await until(B, () => window.__game.player.torn === false); await die(B);
   check('out of lives: into the lobby, while the others play on', await until(B, () => window.__game.place === 'lobby' || window.__game.rounds.phase === 'lobby') && await until(B, () => window.__game.banner.text === "YOU'RE OUT!" || window.__game.rounds.phase === 'lobby'));
@@ -122,7 +150,12 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   fs.writeFileSync(__dirname + '/out/lobby_result.png', Buffer.from((await C.evaluate(() => window.__game.board.canvas.toDataURL())).split(',')[1], 'base64'));
 
   // Free play, ended by the players themselves
-  for (const p of [B, C]) await p.evaluate(() => { const g = window.__game; g.purple.enabled = false; g.rounds.vote('mode', 'free'); g.rounds.toggleReady(); });
+  const skip = async (s) => { for (const p of [B, C]) await p.evaluate((s) => { const g = window.__game; if (g.net.isHost) g.rounds.left = s; }, s); };
+  for (const p of [B, C]) await p.keyboard.press('KeyC');
+  await until(B, () => window.__game.place === 'lobby' && window.__game.rounds.awake); await C.waitForTimeout(800); await skip(0.1);
+  await until(B, () => window.__game.rounds.stage === 'mode'); await until(C, () => window.__game.rounds.stage === 'mode'); await skip(900);
+  for (const p of [B, C]) await p.evaluate(() => { const g = window.__game; g.purple.enabled = false; g.rounds.vote('mode', 'free'); });
+  await until(B, () => window.__game.rounds.voters('mode', 'free').length === 2); await until(C, () => window.__game.rounds.voters('mode', 'free').length === 2); await skip(0.2);
   const all = async (f) => await until(B, f) && await until(C, f);
   check('free play: powers are up to you', await all(() => window.__game.place === 'map' && window.__game.rounds.mode === 'free' && !window.__game.purple.enabled));
   await C.evaluate(() => window.__game.rounds.toggleReady()); await C.waitForTimeout(1500);
@@ -133,7 +166,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // Nonsense from others
   const bad = await B.evaluate(async () => {
     const u = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/js/rounds.js')), { validRound, validVote } = await import(u), g = window.__game;
-    const ok = JSON.parse(JSON.stringify(g.rounds._pack())), v = { t: 'v', n: 1, m: '', g: '', r: true, d: 1, b: ['x'] };
+    const ok = JSON.parse(JSON.stringify(g.rounds._pack())), v = { t: 'v', n: 1, m: '', g: '', r: true, a: true, d: 1, b: ['x'] };
     return [validRound(ok), validRound({ ...ok, l: 1e9 }), validRound({ ...ok, s: 'x' }), validRound({ ...ok, w: { g: 'ffa' } }), validVote(v), validVote({ ...v, d: -1 }), validVote({ ...v, b: [{}] })].join();
   });
   check('nonsense from others is ignored', bad === 'true,false,false,false,true,false,false', bad);

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261224.1824.d239';
-import { CONFIG } from './config.js?v=261224.1824.d239';
-import { SHRINE } from './king.js?v=261224.1824.d239';
-import { ShrineView } from './shrine.js?v=261224.1824.d239';
-import { orbSound, slashSound, clashSound } from './sfx.js?v=261224.1824.d239';
-import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261224.1824.d239';
-import { Shock } from './fistfx.js?v=261224.1824.d239';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261224.1824.d239';
+import { clock } from './clock.js?v=261224.1927.4242';
+import { CONFIG } from './config.js?v=261224.1927.4242';
+import { SHRINE } from './king.js?v=261224.1927.4242';
+import { ShrineView } from './shrine.js?v=261224.1927.4242';
+import { orbSound, slashSound, clashSound } from './sfx.js?v=261224.1927.4242';
+import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261224.1927.4242';
+import { Shock } from './fistfx.js?v=261224.1927.4242';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261224.1927.4242';
 
 // Domain expansions. Two fighters, two domains:
 //

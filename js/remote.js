@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261224.1824.d239';
-import { packBody, readBody } from './bite.js?v=261224.1824.d239';
-import { MAX_PLAYERS, validPose } from './net.js?v=261224.1824.d239';
+import { Avatar } from './avatar.js?v=261224.1927.4242';
+import { packBody, readBody } from './bite.js?v=261224.1927.4242';
+import { MAX_PLAYERS, validPose } from './net.js?v=261224.1927.4242';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
