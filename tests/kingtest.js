@@ -65,6 +65,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('and leaves cuts in the ground or walls', await until(C, () => window.__game.king.marks.quads.next > 0));
   check('nobody else, and it throws no orbs', await C.evaluate(() => !(window.__game.player.gore?.wounds > 0)) && await B.evaluate(() => { const g = window.__game; return !(g.player.gore?.wounds > 0) && g.purple.shots.length === 0 && g.purple.charge.join() === '0,0'; }));
   await A.evaluate(() => { window.__game.player.gore.wounds = 3; window.__game.player.gore.healT = 0; window.__game.player.gore.healT = 1e6; });
+  await B.waitForTimeout(1000); // (the host drops a slash that comes too soon after the last one)
   await B.evaluate(() => { const g = window.__game; g.king.cooldown = [0, 0, 0]; g.king._castSlash(0, 0.4); });
   check('someone badly wounded is cut to pieces', await until(A, () => window.__game.player.torn && window.__game.gore.torn.bodies.filter((b) => !b.part).length === 1 && window.__game.gore.atoms.clouds.length === 0));
   check('and comes back', await until(A, () => !window.__game.player.torn && window.__game.avatar.root.visible));

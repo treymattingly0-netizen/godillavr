@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0808.57a6';
-import { CONFIG } from './config.js?v=261225.0808.57a6';
-import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, sizeOf, moveOf } from './roster.js?v=261225.0808.57a6';
-import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.0808.57a6';
-import { Gear, gearSamples } from './gear.js?v=261225.0808.57a6';
-import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.0808.57a6';
-import { kitSound } from './sfx.js?v=261225.0808.57a6';
+import { clock } from './clock.js?v=261225.0910.42f7';
+import { CONFIG } from './config.js?v=261225.0910.42f7';
+import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, packWear, readWear, sizeOf, moveOf } from './roster.js?v=261225.0910.42f7';
+import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.0910.42f7';
+import { Gear, gearSamples } from './gear.js?v=261225.0910.42f7';
+import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.0910.42f7';
+import { kitSound } from './sfx.js?v=261225.0910.42f7';
 
 // Does what js/roster.js says. Like the other fighters' moves each is one message (KIT + which of the three), every device
 // works out the same, and applies it only to the gorillas it moves itself. Who's which fighter, and whether they're
@@ -54,7 +54,7 @@ export class Arsenal {
     if ((this._pulseT -= dt) <= 0) this._pulseT = 0.08;
     if (dt > 0) this._gestures(dt, input, desktop, thumbs, i, f);
     p.boost = !f ? 1 : this.mode > 0 ? f.special.boost ?? f.boost : this.tired > 0 ? 0.5 : f.boost;
-    p.kit = f && !p.torn ? packKit(i, this.doing) : 0;
+    p.kit = p.torn || !this.powers.enabled ? 0 : f ? packKit(i, this.doing) : packWear(this.powers.fighter);
     if (this._drag && dt > 0) {
       const d = this._drag; d.t -= dt;
       if (p.helpless || d.t <= 0 || (d.to && d.to.distanceTo(p.headPos) < 1.3)) { this._drag = null; if (!p.helpless) p.knock(d.v.clone().multiplyScalar(d.to ? 0.45 : 0.3)); } else p.drag(d.v);
@@ -399,18 +399,18 @@ export class Arsenal {
 
   _dress(dt) {
     for (const who of [this.remotes.locals[0], ...this.remotes.players.values()]) {
-      const s = who.state, k = readKit((who.me ? this.player.kit : s.kit) || 0), gone = s.torn || !!(s.orbFlags & 8192);
+      const s = who.state, k = readWear((who.me ? this.player.kit : s.kit) || 0), gone = s.torn || !!(s.orbFlags & 8192);
       let v = this.looks.get(who);
       if (!v) { if (!k) continue; this.looks.set(who, v = { gear: null, doing: 0, shell: null }); }
-      if (v.gear && v.gear.i !== k?.i && !(gone && !k)) { v.gear.dispose(); v.gear = null; }
-      if (k && !v.gear) v.gear = new Gear(who.avatar, k.i);
-      const doing = gone ? 0 : k?.doing ?? 0, m = k && ROSTER[k.i].special;
+      if (v.gear && v.gear.id !== k?.id && !(gone && !k)) { v.gear.dispose(); v.gear = null; }
+      if (k && !v.gear) v.gear = new Gear(who.avatar, k.id);
+      const doing = gone ? 0 : k?.doing ?? 0, m = k && ROSTER[k.i]?.special;
       if (m && doing !== v.doing) {
         if (doing === CHARGING) kitSound('charge', s.torsoPos);
         if (doing === MODE) { kitSound(m.sound ?? 'power', s.torsoPos); this._ringOf(s.torsoPos, m.size ? 5 : 2.2, m.color); this.puffs.blast(m.size ? SMOKE : AIR, 26, s.torsoPos, UP, { speed: 6, spread: 0.9, size: m.size ? 1.2 : 0.4, life: 1.2 }); }
       }
       v.doing = doing;
-      v.gear?.update(dt, doing);
+      { const c = (who.me ? this.player.orbFlags : s.orbFlags) || 0; v.gear?.update(dt, doing, [c & 0xd0, c & 0xe0]); } // (js/purple.js: ORB_*)
       // A shell of light while something is going on
       const giant = doing === MODE && m.size, lit = !giant && (doing === CHARGING || doing === MODE || doing === GUARD);
       if (lit && !v.shell) v.shell = new Glow(this.scene, SHELL, m.color); else if (!lit && v.shell) { v.shell.dispose(); v.shell = null; }

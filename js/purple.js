@@ -1,14 +1,15 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0808.57a6';
-import { CONFIG } from './config.js?v=261225.0808.57a6';
-import { orbSound, OrbHum } from './sfx.js?v=261225.0808.57a6';
-import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261225.0808.57a6';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261225.0808.57a6';
+import { clock } from './clock.js?v=261225.0910.42f7';
+import { CONFIG } from './config.js?v=261225.0910.42f7';
+import { orbSound, OrbHum } from './sfx.js?v=261225.0910.42f7';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261225.0910.42f7';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261225.0910.42f7';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
 //   Blue (left hand)    flies out, stops, and drags everyone nearby into it
 //   Red (right hand)    explodes on the first thing it meets and wounds everyone near it
+//   Collapse            Red fired into your own Blue while that hangs still: hurts everyone around it
 //   Hollow Purple       both merged: goes through everything and tears apart whoever it touches
 //
 // Hold a grip to charge an orb at the tip of that hand's index finger, then press that hand's trigger to fire. With both
@@ -163,7 +164,7 @@ export class HollowPurple {
     const now = clock();
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i], S = SPEC[s.kind], t = (now - s.start) / 1000;
-      if (!this.active) { this._end(i); continue; }
+      if (!this.active || s.over) { this._end(i); continue; }
       const from = s.dist, to = Math.min(t, S.fly) * S.speed;
       let size = S.radius * 2 * (s.kind === RED ? 1 : 0.4 + 0.6 * Math.min(1, t * 5));
       if (s.kind === PURPLE) {
@@ -185,9 +186,11 @@ export class HollowPurple {
         let met = s.stopped > 0;
         while (!met && s.dist < to) {
           s.dist = Math.min(to, s.dist + (s.kind === RED ? 0.05 : 0.15));
-          met = this.world.signedDistance(this._shotAt(s, s.dist)) < S.radius * 0.7 || (s.kind === RED && this._touchesSomeone(s, S.touch));
+          met = this.world.signedDistance(this._shotAt(s, s.dist)) < S.radius * 0.7 || (s.kind === RED && (this._touchesSomeone(s, S.touch) || this._meetsBlue(s)));
         }
         if (s.kind === RED) {
+          if (met && !s.into) { this._shotAt(s, s.dist); this._meetsBlue(s, CONFIG.purple.collapse.held); } // (stopped by someone Blue is holding)
+          if (s.into) { this._collapse(s); this._end(i); continue; }
           if (met || t > S.fly) { this._explode(s, S); this._end(i); continue; }
         } else {
           if (!s.stopped && (met || t >= S.fly)) s.stopped = now;
@@ -204,7 +207,7 @@ export class HollowPurple {
         }
       }
       const at = this._shotAt(s, s.dist);
-      s.orb.show(at, size);
+      s.orb.show(at, size, s.stopped ? 1 : 0, s.dir);
       s.orb.showTrail((n) => this._shotAt(s, Math.max(0, s.dist - n * S.speed * 0.022), this._ghost), s.stopped ? 0 : size * 0.7);
       s.hum.level(1, at);
     }
@@ -256,6 +259,26 @@ export class HollowPurple {
     for (const w of this._targets(s)) if (near(w)) return true;
     for (const r of this.remotes.others()) if (r !== s.owner && !(r.state.orbFlags & 8192) && near(r)) return true;
     return false;
+  }
+
+  // Red passes close to the Blue of the same gorilla, which hangs still? (this._pos is where Red is.)
+  _meetsBlue(s, near = CONFIG.purple.collapse.near) {
+    s.into = this.shots.find((b) => b.kind === BLUE && b.owner === s.owner && b.stopped && !b.over && this._shotAt(b, b.dist, this._w).distanceTo(this._pos) < near) ?? null;
+    return !!s.into;
+  }
+
+  // Both fall into each other: as bad as a Red, for everyone who's near. No knockback, like Red.
+  _collapse(s) {
+    const C = CONFIG.purple.collapse, at = this._shotAt(s.into, s.into.dist, new THREE.Vector3());
+    s.into.over = true;
+    orbSound('hit', PURPLE, at); this._burst(BLUE, at, C.reach, 0.3); this._burst(PURPLE, at, C.reach * 0.75, 0.6); this._burst(RED, at, C.reach * 0.4, 0.45);
+    for (const who of this._targets(s)) {
+      const away = new THREE.Vector3().subVectors(who.state.torsoPos, at); if (away.length() > C.reach) continue;
+      if (away.lengthSq() < 0.01) away.copy(s.dir);
+      this.api.hurt(who, { heavy: true, limb: 0, dir: away, by: s }); who.state.knock(who.state.velocity.clone());
+      if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 400);
+    }
+    if (s.owner === 'me') { for (let i = 0; i < 2; i++) { this.cooldown[i] = Math.max(this.cooldown[i], C.cooldown); this.api.pulse(i, 1, 300); } }
   }
 
   _explode(s, S) {

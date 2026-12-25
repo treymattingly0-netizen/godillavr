@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261225.0808.57a6', // set by tools/stamp.py, shown on the computer screen
+  version: '261225.0910.42f7', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -45,6 +45,8 @@ export const CONFIG = {
     red: { speed: 22, radius: 0.035, touch: 0.07, hole: 0.09, cooldown: 5, fly: 1.6, reach: 5 },     // touch: how close counts as a hit, hole: how wide a hole it makes
     // (explodes on the first thing it meets)
     purple: { speed: 14, radius: 0.6, hole: 0.142, cooldown: 8, fly: 3, push: 8, up: 6.5 },              // goes through everything
+    // Red fired into your own Blue while it hangs still: both collapse. near: how close Red has to pass (held: when it hits someone there), cooldown: until you have either again
+    collapse: { near: 0.5, held: 1.3, reach: 2.6, cooldown: 9 },
     // Domain expansion (js/domain.js): seconds to hold, size in metres, seconds to open / to last / to recharge
     domain: { hold: 5, radius: 9, grow: 0.7, time: 8, cooldown: 40 },
   },

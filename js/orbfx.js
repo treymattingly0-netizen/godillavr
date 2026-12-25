@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0808.57a6';
+import { clock } from './clock.js?v=261225.0910.42f7';
 
 // How the three orbs, their trails and their explosions look. All movement is worked out on the
 // graphics chip from a time value, so an orb costs a handful of draw calls and almost no CPU.
@@ -120,7 +120,12 @@ function assets() {
   const p1 = hoops.attributes.position.array, p2 = h2.attributes.position.array, all = new Float32Array(p1.length + p2.length);
   all.set(p1); all.set(p2, p1.length);
   hp.setAttribute('position', new THREE.BufferAttribute(all, 3));
+  // Drawn into Blue: broken rings that shrink into the middle. Around Red: needles pushing out.
+  const join = (list) => { const g = new THREE.BufferGeometry(), all = list.map((x) => (x.index ? x.toNonIndexed() : x).attributes.position.array), out = new Float32Array(all.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of all) { out.set(a, o); o += a.length; } return g.setAttribute('position', new THREE.BufferAttribute(out, 3)); };
+  const inward = join(Array.from({ length: 9 }, (_, i) => new THREE.TorusGeometry(1 - (i % 3) * 0.13, 0.006 - (i % 3) * 0.001, 4, 14, 1.35).rotateX(Math.PI / 2).rotateY(i * 2.0944 + (i % 3) * 0.5)));
+  const needles = join(Array.from({ length: 22 }, (_, i) => { const y = 1 - (i + 0.5) / 11, a = i * 2.4, q = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), h = 0.35 + (i % 4) * 0.16; return new THREE.ConeGeometry(0.035, h, 4).translate(0, 0.46 + h / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)); }));
   A = {
+    inward, needles,
     ball: new THREE.SphereGeometry(0.5, 40, 28), dust, hoops: hp,
     ring: new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2),
     noise: noiseTexture(),
@@ -176,6 +181,11 @@ export class Orb {
       this.bolts.scale.setScalar(2.3);
       g.add(this.bolts);
     }
+    const line = (geo, color, opacity) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); m.renderOrder = 2; g.add(m); return m; };
+    if (kind === BLUE) this.inward = [0, 1, 2].map(() => line(a.inward, LOOK[BLUE].rim, 0));
+    if (kind === RED) this.needles = line(a.needles, LOOK[RED].rim, 0.8);
+    // Purple still shows what it's made of: a blue and a red star circle it
+    if (kind === PURPLE) this.stars = [BLUE, RED].flatMap((k) => [0, 1, 2].map((n) => { const s = new THREE.Sprite(glowMat(k, 0.95 - n * 0.28)); s.material.color.set(LOOK[k].rim); s.scale.setScalar(0.42 - n * 0.1); s.renderOrder = 3; g.add(s); return s; }));
     scene.add(g);
     this.trail = trail ? Array.from({ length: 6 }, (_, i) => {
       const s = new THREE.Sprite(glowMat(kind, 0.5 * (1 - i / 6)));
@@ -184,7 +194,8 @@ export class Orb {
     }) : [];
   }
 
-  show(pos, size) {
+  // pull: 1 while a Blue hangs still and drags everyone in
+  show(pos, size, pull = 0) {
     const g = this.group;
     g.visible = size > 0.002;
     if (!g.visible) return;
@@ -192,6 +203,9 @@ export class Orb {
     g.position.copy(pos);
     g.scale.setScalar(size * (1 + 0.05 * Math.sin(t * 19) + 0.03 * Math.sin(t * 31)));
     this.hoops.rotation.set(t * 1.7, t * LOOK[this.kind].spin, t * 0.9);
+    if (this.inward) this.inward.forEach((m, i) => { const p = (t * (0.7 + pull * 0.6) + i / 3) % 1; m.scale.setScalar(0.55 + (pull ? 1.5 : 0.6) * (1 - p)); m.rotation.set(0.35 * Math.sin(i * 2 + 1), t * 3 + i * 2 + p * 4, 0.35 * Math.cos(i * 2)); m.material.opacity = Math.min(1, p * 3) * (1 - p) * 1.3; });
+    if (this.needles) { this.needles.rotation.set(t * 2.3, t * 5, t * 1.1); this.needles.scale.setScalar(0.9 + 0.22 * Math.sin(t * 43)); }
+    if (this.stars) this.stars.forEach((s, i) => { const a = t * 7 + (i > 2 ? Math.PI : 0) - (i % 3) * 0.28; s.position.set(Math.cos(a) * 0.78, Math.sin(a * 1.0 + (i > 2 ? 0.6 : -0.6)) * 0.34, Math.sin(a) * 0.78); });
     if (this.bolts && Math.random() < 0.35) {
       this.bolts.material.rotation = Math.random() * 6.283;
       this.bolts.material.map = A.bolts[Math.random() < 0.5 ? 0 : 1];

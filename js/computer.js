@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ROSTER } from './roster.js?v=261225.0808.57a6';
-import { CONFIG } from './config.js?v=261225.0808.57a6';
-import { MAX_PLAYERS } from './net.js?v=261225.0808.57a6';
+import { ROSTER } from './roster.js?v=261225.0910.42f7';
+import { CONFIG } from './config.js?v=261225.0910.42f7';
+import { MAX_PLAYERS } from './net.js?v=261225.0910.42f7';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -11,7 +11,7 @@ const LIST = 8; // fighters on one page of the list
 const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER'];
 // The fighters: [id, name, color, how to use it]
 export const FIGHTERS = [
-  ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip to charge, trigger to fire. Left BLUE, right RED', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
+  ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip, then trigger: left BLUE, right RED. RED into your BLUE: collapse', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
   ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: hold a grip and swing that hand', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
   ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys the ground and whatever you punch']],
   ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hands together, squeeze, open. 3 s on target kills', 'TELEPORT: hand to side of head, look at a spot, then grip', 'FLY: tap A twice, steer with the left stick']],
