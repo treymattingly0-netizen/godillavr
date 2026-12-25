@@ -231,6 +231,8 @@ const KI_SOUND = {
   charge: (o) => { tone(o, 'sine', 70, 280, 1.7, 0.6, 0.8); tone(o, 'sawtooth', 140, 620, 1.6, 0.13, 1); air(o, 'bandpass', 500, 4200, 1.6, 0.5, 1.1, 3); for (let i = 0; i < 12; i++) tone(o, 'sine', 900 + i * 120, 1500 + i * 160, 0.12, 0.07, 0.02, 0.2 + i * 0.11); },
   beam: (o) => { air(o, 'highpass', 5000, 900, 0.16, 1, 0.002); tone(o, 'sine', 120, 36, 2.8, 1, 0.01); tone(o, 'sawtooth', 190, 82, 2.7, 0.35, 0.02); tone(o, 'sawtooth', 286, 121, 2.6, 0.16, 0.02); air(o, 'lowpass', 6500, 700, 2.8, 1, 0.02, 1); air(o, 'bandpass', 1700, 900, 2.6, 0.5, 0.1, 2); },
   hit: (o) => { tone(o, 'sine', 130, 28, 0.9, 1, 0.002); air(o, 'lowpass', 5500, 120, 0.9, 1, 0.003); air(o, 'highpass', 4000, 1500, 0.09, 0.8, 0.002); },
+  // Teleporting right into someone's face
+  dawn: (o) => { tone(o, 'sine', 180, 48, 0.4, 0.8, 0.003); air(o, 'lowpass', 5000, 300, 0.4, 0.7, 0.004); for (let i = 0; i < 4; i++) tone(o, 'triangle', 660 * [1, 1.25, 1.5, 2][i], 660 * [1, 1.25, 1.5, 2][i], 0.5, 0.12, 0.004, 0.03 * i); },
   port: (o) => { tone(o, 'square', 1500, 2600, 0.05, 0.12, 0.002); tone(o, 'sine', 2400, 900, 0.16, 0.35, 0.003, 0.03); air(o, 'bandpass', 5200, 1100, 0.18, 0.6, 0.003, 2); },
   fly: (o) => { air(o, 'bandpass', 250, 2200, 0.7, 0.8, 0.12, 1); tone(o, 'sine', 90, 260, 0.6, 0.6, 0.05); },
   land: (o) => { air(o, 'bandpass', 1500, 200, 0.45, 0.6, 0.02, 1); tone(o, 'sine', 220, 80, 0.35, 0.4, 0.02); },
@@ -259,6 +261,7 @@ export function ninjaSound(what, pos, k = 0) {
 // Slingshot Simian (js/simian.js): rubber stretching, twanging and bouncing
 const twang = (o, f, len, vol, delay = 0) => { for (let i = 0; i < 5; i++) tone(o, 'triangle', f * (i % 2 ? 0.84 : 1.16) * (1 - i * 0.05), f * (i % 2 ? 1.16 : 0.84) * (1 - i * 0.05), len / 5, vol * (1 - i * 0.17), 0.004, delay + i * len / 5); };
 const RUBBER = {
+  ricochet: (o) => { tone(o, 'sine', 320, 1250, 0.13, 0.6, 0.002); tone(o, 'triangle', 1250, 520, 0.2, 0.3, 0.004, 0.08); air(o, 'bandpass', 1800, 4200, 0.12, 0.5, 0.004, 2); },
   snap: (o) => { tone(o, 'triangle', 190, 760, 0.16, 0.5, 0.004); air(o, 'bandpass', 700, 3200, 0.16, 0.7, 0.01, 1.2); twang(o, 210, 0.35, 0.45, 0.24); },
   reach: (o) => { tone(o, 'triangle', 130, 620, 0.32, 0.5, 0.01); air(o, 'bandpass', 500, 2400, 0.3, 0.5, 0.03, 1.5); },
   grab: (o) => { tone(o, 'sine', 240, 90, 0.12, 0.9, 0.002); air(o, 'lowpass', 2600, 300, 0.12, 0.8, 0.002); for (let i = 0; i < 6; i++) air(o, 'bandpass', 500 + i * 130, 620 + i * 150, 0.05, 0.35, 0.01, 9, 0.12 + i * 0.09); },
@@ -373,6 +376,8 @@ const STAND = {
   heal: (o) => { [523, 659, 784].forEach((f, i) => tone(o, 'sine', f, f, 0.4, 0.2, 0.01, i * 0.07)); },
   club: (o) => { tone(o, 'sine', 240, 70, 0.3, 1, 0.002); tone(o, 'triangle', 620, 420, 0.2, 0.4, 0.002); tone(o, 'triangle', 930, 700, 0.35, 0.2, 0.002, 0.04); },
   burst: (o) => { tone(o, 'sine', 150, 32, 0.6, 1, 0.002); air(o, 'lowpass', 7000, 200, 0.5, 1, 0.002); for (let i = 0; i < 9; i++) { const f = 2200 + Math.random() * 3200; tone(o, 'sine', f, f, 0.2, 0.09, 0.002, Math.random() * 0.2); } },
+  bell: (o) => { bell(o, 131, 2.4, 0.6); bell(o, 196, 1.6, 0.25, 0.01); tone(o, 'sine', 90, 40, 0.4, 0.7, 0.003); },
+  high: (o) => { bell(o, 1175, 0.6, 0.2); bell(o, 1568, 0.7, 0.16, 0.06); },
   four: (o) => { [523, 659, 784, 1047].forEach((f, i) => bell(o, f, 0.9, 0.16, i * 0.09)); tone(o, 'sine', 110, 26, 1.2, 1, 0.003, 0.3); for (let i = 0; i < 7; i++) tone(o, 'sawtooth', 520 - i * 26, 420 - i * 26, 0.08, 0.14, 0.01, 0.5 + i * 0.12); },
   pickup: (o) => { for (let i = 0; i < 52; i++) air(o, 'bandpass', 2000 + (i % 7) * 350, 3600, 0.035, 0.3, 0.004, 2, i * 0.032); air(o, 'bandpass', 400, 1900, 1.7, 0.7, 0.4, 1); },
 };
@@ -406,6 +411,7 @@ const KITS = {
   dash: (o) => { air(o, 'bandpass', 900, 4800, 0.35, 1, 0.04, 1); tone(o, 'sine', 300, 70, 0.3, 0.5, 0.004); },
   hook: (o) => { tone(o, 'square', 500, 300, 0.05, 0.3, 0.001); air(o, 'bandpass', 3000, 5200, 0.4, 0.4, 0.05, 4); tone(o, 'triangle', 1900, 1800, 0.12, 0.2, 0.001, 0.2); },
   roar: (o) => { for (const f of [62, 83, 97]) tone(o, 'sawtooth', f * 1.7, f * 0.8, 1.2, 0.45, 0.08); air(o, 'bandpass', 500, 260, 1.2, 1, 0.08, 1.4); },
+  trick: (o) => { tone(o, 'triangle', 720, 1440, 0.12, 0.3, 0.003); tone(o, 'sine', 1440, 2160, 0.22, 0.2, 0.004, 0.06); },
   titan: (o) => { tone(o, 'sine', 95, 22, 1.7, 1, 0.003); air(o, 'highpass', 7000, 2000, 0.2, 1, 0.001); air(o, 'lowpass', 5000, 90, 1.7, 1, 0.003); KITS.roar(o); },
   dark: (o) => { for (const f of [55, 58, 82]) tone(o, 'sawtooth', f * 2, f, 1, 0.35, 0.1); air(o, 'lowpass', 700, 150, 0.9, 0.9, 0.05); },
   power: (o) => { tone(o, 'sawtooth', 110, 880, 0.5, 0.35, 0.05); air(o, 'bandpass', 800, 6000, 0.5, 0.7, 0.2, 2); [660, 990, 1320].forEach((f, i) => tone(o, 'sine', f, f, 0.4, 0.12, 0.01, 0.3 + i * 0.05)); },

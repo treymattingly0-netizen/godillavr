@@ -66,8 +66,15 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const h1 = await hurt({}); check('a full fist shrugs off one hit, and drops a stage', h1[0] === false && h1[1] === 0 && h1[2] === 2, h1.join());
   const h2 = await hurt({}); check('the next one hurts', h2[0] === true && h2[1] === 1, h2.join());
   await B.evaluate(() => { const g = window.__game; g.hero.time = [0, 0]; g.hero.stage = [0, 0]; g.desktop.keys.delete('KeyZ'); g.player.gore.wounds = 0; });
-  await B.evaluate(() => window.__game.computer.api.setFighter('jest'));
-  check('another fighter: it comes off', await until(A, () => !window.gear(window.other())));
+  // The others. The ninja and the two with a stand say something else in that place of the pose while they're busy
+  const worn = [];
+  for (const id of ['saiyan', 'simian', 'ninja', 'toll', 'jest']) {
+    await B.evaluate((id) => window.__game.computer.api.setFighter(id), id); if (!(await until(A, (id) => window.gear(window.other())?.id === id, id))) worn.push(id);
+    if (id === 'ninja') { await B.evaluate(() => window.__game.desktop.keys.add('KeyZ')); if (!(await until(A, () => window.other().state.ninja > 0 && window.gear(window.other())?.id === 'ninja'))) worn.push('ninja with an orb'); await B.evaluate(() => window.__game.desktop.keys.delete('KeyZ')); }
+  }
+  check('so do the rest of the first eight, whatever they are doing', !worn.length, worn.join());
+  await B.evaluate(() => window.__game.computer.api.setPowers(false));
+  check('powers off: it comes off', await until(A, () => !window.gear(window.other())));
   check('no page or shader errors', !errs.length, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

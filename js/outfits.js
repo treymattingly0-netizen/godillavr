@@ -1,63 +1,8 @@
 import * as THREE from 'three';
+import { H, V, box, tube, ball, hoop, cone, sides, TORSO, HEAD, girth, shape, cloth, strap, front, skin, plate, part, ALL, BACK, HANDS, around, row, limb, elbow, band, lames, scales, blade, tilted, handle, gauntlet, pauldron, hang, belt } from './tailor.js?v=261225.1738.61d1';
 
 // The detailed outfits (js/gear.js puts them on): one function per fighter that gives a list of parts. Our own designs.
-// They're being made one fighter at a time; who isn't in here yet wears what's in LOOKS in gear.js.
-//
-// A part: { on, geo, c (color), glow, whole, spin }
-//   on     head, torso, L, R (hands), and UL, UR, FL, FR (upper arms and forearms: along +z from 0 to 1, so they stretch along)
-//   whole  goes away when the chest under it is torn open, so wounds can be seen
-//   lamp   { side, stage }: only there while that hand's fist is at least that far wound up (js/hero.js)
-//   spin   { id, at, tilt, speed, side }: turns around its own axis (y), faster while that side's hand (0, 1, or 2 for both) is charging
-
-const H = Math.PI / 2, V = (...a) => new THREE.Vector3(...a);
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), tube = (a, b, h, n = 12) => new THREE.CylinderGeometry(a, b, h, n), ball = (r, d = 2) => new THREE.IcosahedronGeometry(r, d), hoop = (r, w, n = 32, m = 6) => new THREE.TorusGeometry(r, w, m, n).rotateX(H);
-const cone = (r, h, n = 6) => new THREE.ConeGeometry(r, h, n);
-const sides = (f) => [...f(-1), ...f(1)];
-
-// The outline of a gorilla's body and head from above, facing -z (BODY in js/avatar.js): panel k goes from corner k to k + 1. 9 and 0 are the front.
-const EDGE = [[0, -1], [0.66, -0.9], [1, -0.34], [1, 0.34], [0.66, 0.9], [0, 1], [-0.66, 0.9], [-1, 0.34], [-1, -0.34], [-0.66, -0.9]];
-const TORSO = [[-0.21, 0.108, 0.1], [-0.19, 0.122, 0.112], [-0.03, 0.172, 0.158], [0.03, 0.172, 0.158], [0.16, 0.138, 0.128], [0.195, 0.115, 0.105]];
-const HEAD = [[-0.125, 0.074, 0.076], [-0.115, 0.082, 0.085], [-0.03, 0.11, 0.112], [0.045, 0.11, 0.112], [0.112, 0.086, 0.09], [0.125, 0.07, 0.074]];
-// How wide and deep the body is at this height
-const girth = (rings, y) => {
-  let i = 0; while (i < rings.length - 2 && y > rings[i + 1][0]) i++;
-  const [a, b] = [rings[i], rings[i + 1]], t = Math.max(0, Math.min(1, (y - a[0]) / (b[0] - a[0])));
-  return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-};
-const shape = (pos) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-// Cloth around the body: panels between heights, `off` metres outside the fur. paint(row, panel) gives the color, or null for a gap.
-function cloth(on, rings, heights, panels, off, paint, more = {}) {
-  const by = new Map(), lift = (r) => (typeof off === 'function' ? off(r) : off);
-  const at = (r, k) => { const [w, d] = girth(rings, heights[r]), e = EDGE[k % 10]; return [e[0] * (w + lift(r)), heights[r], e[1] * (d + lift(r))]; };
-  for (let r = 0; r + 1 < heights.length; r++) for (const k of panels) {
-    const c = paint(r, k); if (c === null) continue;
-    if (!by.has(c)) by.set(c, []);
-    const [a, b, d, e] = [at(r, k), at(r, k + 1), at(r + 1, k + 1), at(r + 1, k)];
-    by.get(c).push(...a, ...b, ...d, ...a, ...d, ...e);
-  }
-  return [...by].map(([c, pos]) => ({ on, geo: shape(pos), c, ...more }));
-}
-// A flat strap or a trim through these points; w wide, t thick. out: which way is up from the skin
-function strap(on, pts, w, t, c, out, more = {}) {
-  const parts = [], m = new THREE.Matrix4(), x = V(), y = V(), z = V();
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const a = V(...pts[i]), b = V(...pts[i + 1]); z.subVectors(b, a); const len = z.length(); z.normalize();
-    y.copy(typeof out === 'function' ? out(a) : out); x.crossVectors(y, z).normalize(); y.crossVectors(z, x);
-    parts.push({ on, geo: box(w, t, len + t * 0.8).applyMatrix4(m.makeBasis(x, y, z).setPosition(a.add(b).multiplyScalar(0.5))), c: typeof c === 'function' ? c(i) : c, ...more });
-  }
-  return parts;
-}
-// A place on the front of the chest, `off` in front of the fur
-const front = (x, y, off) => { const [w, d] = girth(TORSO, y); return [x, y, -d * (1 - 0.1 * Math.min(1, Math.abs(x) / (0.66 * w))) - off]; };
-// A place on panel k (u: 0-1 along it), `off` outside the fur
-const skin = (k, u, y, off, rings = TORSO) => { const [w, d] = girth(rings, y), a = EDGE[k % 10], b = EDGE[(k + 1) % 10]; return [(a[0] + (b[0] - a[0]) * u) * (w + off), y, (a[1] + (b[1] - a[1]) * u) * (d + off)]; };
-// A flat plate cut out along these points, t thick; place(u, v, w) says where a point of it goes
-function plate(on, pts, t, c, place = (u, v, w) => [u, v, w], more = {}) {
-  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: t, bevelEnabled: false }), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setXYZ(i, ...place(p.getX(i), p.getY(i), p.getZ(i) - t / 2));
-  return { on, geo: shape([...(g.index ? g.toNonIndexed() : g).attributes.position.array]), c, ...more };
-}
-const part = (on, geo, c, x = 0, y = 0, z = 0, more = {}) => ({ on, geo: geo.translate(x, y, z), c, ...more });
+// The first eight fighters are here, the ones from js/roster.js in js/wardrobe.js; who's in neither yet wears what's in LOOKS in gear.js.
 
 // ---------- 1. Strongest Gorilla of Today: the keeper of two opposite pulls ----------
 // A quilted night-blue coat with brass edges, a sash that goes from blue to red, a brass globe of rings on his back in
@@ -277,4 +222,241 @@ function onehit() {
   return out;
 }
 
-export const OUTFITS = { strongest, king, onehit };
+// ---------- 4. Super Saiyan Gorilla: the sun courier ----------
+// Someone who carries daylight across the sky: an ivory flight jacket with lightning trims, a scarf of storm blue, a copper sun
+// between two folded sails on his back, a crown of rays, and a burning glass on each hand to pull the light together.
+function saiyan() {
+  const IVORY = [0xefe6d0, 0xe2d6bb, 0xf6efdd], COPPER = 0xc9773a, PALE = 0xf0b070, STORM = [0x24507a, 0x1c4066, 0x2f628f], SUN = 0xffd23c, SKY = 0x58d0ff, HIDE = 0x5b3724;
+  const out = [], coat = { whole: true }, zig = (n, x0, y0, dx, dy, w) => Array.from({ length: n + 1 }, (_, i) => [x0 + i * dx + (i % 2 ? w : -w), y0 + i * dy]);
+  // --- The jacket: padded, closed to one side, copper buttons, lightning down both flanks ---
+  const rows = Array.from({ length: 12 }, (_, i) => -0.205 + i * 0.0365);
+  out.push(...cloth('torso', TORSO, rows, ALL, (r) => (r % 2 ? 0.023 : 0.015), (r, k) => IVORY[((r >> 1) + k) % 3], coat));
+  out.push(...strap('torso', rows.map((y) => front(0.045 + y * 0.12, y, 0.026)), 0.016, 0.009, COPPER, V(0, 0, -1), coat), ...row(5, (i) => [part('torso', tube(0.009, 0.009, 0.008, 10).rotateX(H), PALE, ...front(0.02 + i * 0.006, -0.14 + i * 0.065, 0.029), coat), part('torso', box(0.034, 0.005, 0.005), HIDE, ...front(0.034 + i * 0.006, -0.14 + i * 0.065, 0.03), coat)]));
+  out.push(...sides((s) => { const k = s > 0 ? 2 : 6; return strap('torso', zig(7, 0.5, -0.17, 0, 0.044, 0.22).map(([u, y]) => skin(k, u, y, 0.027)), 0.012, 0.006, SUN, (a) => V(a.x, 0, a.z).normalize(), { glow: true, ...coat }); }));
+  // Skirt of four copper-edged panels, a hide belt with pouches
+  out.push(...[[1, 2], [3], [6], [7, 8]].flatMap((p) => cloth('torso', TORSO, [-0.3, -0.286, -0.24, -0.185], p, (r) => [0.062, 0.058, 0.038, 0.018][r], (r, k) => (r === 0 ? COPPER : STORM[(r + k) % 3]), coat)), ...belt(-0.165, HIDE, COPPER, 0.029, coat), ...sides((s) => [part('torso', box(0.042, 0.044, 0.026), HIDE, ...front(s * 0.082, -0.172, 0.042), coat), part('torso', box(0.044, 0.016, 0.029), 0x744a32, ...front(s * 0.082, -0.156, 0.042), coat), part('torso', ball(0.0048, 1), PALE, ...front(s * 0.082, -0.163, 0.059), coat)]),
+    part('torso', tube(0.03, 0.03, 0.012, 16).rotateX(H), COPPER, ...front(0, -0.165, 0.042), coat), ...around(8, (a) => [part('torso', cone(0.007, 0.018, 4).rotateZ(-a), PALE, front(0, -0.165, 0)[0] + Math.sin(a) * 0.032, -0.165 + Math.cos(a) * 0.032, front(0, -0.165, 0.046)[2], coat)]), part('torso', ball(0.014, 2).scale(1, 1, 0.5), SUN, ...front(0, -0.165, 0.049), { glow: true, ...coat }));
+  // --- Storm scarf: three rolls round the neck, two tails that blow back over his shoulder ---
+  out.push(...[0, 1, 2].map((i) => part('torso', new THREE.TorusGeometry(0.118 - i * 0.009, 0.019, 6, 16).scale(1.05, 0.98, 1).rotateX(H + 0.07 * (i - 1)), STORM[i], 0, 0.178 + i * 0.021, 0.0, coat)));
+  out.push(...[[0.06, 0.36, 0.05], [0.115, 0.29, 0.0]].flatMap(([x, len, lift], t) => { const n = 6, pts = Array.from({ length: n }, (_, i) => [x + Math.sin(i * 1.1 + t) * 0.014 + i * 0.009, 0.205 - i * i * 0.0065 + lift * (i / n), 0.1 + i * len / n]); return [...strap('torso', pts, 0.058, 0.008, (i) => STORM[(i + t) % 3], V(0.1, 1, 0.3)), ...strap('torso', [pts.at(-1), [pts.at(-1)[0] + 0.004, pts.at(-1)[1] - 0.012, pts.at(-1)[2] + 0.014]], 0.06, 0.009, COPPER, V(0.1, 1, 0.3))]; }));
+  // --- Copper shoulders, feathered like a wing ---
+  out.push(...sides((s) => pauldron(s, 3, [COPPER, PALE, COPPER], HIDE, { more: coat })));
+  // --- The sun on his back: a disc with rays that turn, and two folded sails on copper ribs ---
+  const G = [0, 0.02, 0.232], spin = { id: 'sun', at: G, tilt: [H, 0, 0], speed: 0.5, side: 2 };
+  out.push(part('torso', box(0.12, 0.17, 0.03), HIDE, 0, 0.02, 0.178), part('torso', tube(0.074, 0.08, 0.02, 24).rotateX(H), COPPER, 0, 0.02, 0.208), part('torso', hoop(0.062, 0.006, 30).rotateX(H), PALE, 0, 0.02, 0.22), part('torso', ball(0.042, 2).scale(1, 1, 0.45), SUN, 0, 0.02, 0.222, { glow: true }));
+  out.push(...around(12, (a, i) => [{ on: 'torso', geo: cone(i % 2 ? 0.01 : 0.014, i % 2 ? 0.04 : 0.062, 4).scale(1, 1, 0.45).rotateX(H).translate(0, 0, i % 2 ? 0.1 : 0.11).rotateY(a), c: i % 2 ? PALE : COPPER, spin }]), { on: 'torso', geo: hoop(0.084, 0.0045, 36), c: PALE, spin }, ...around(12, (a) => [{ on: 'torso', geo: ball(0.0045, 1).translate(0, 0, 0.0845).rotateY(a + 0.262), c: SUN, glow: true, spin }]));
+  out.push(...sides((s) => row(5, (i) => {
+    const a = 0.45 + i * 0.3, len = 0.36 - i * 0.034, root = [s * 0.07, 0.06, 0.2], tip = [root[0] + s * Math.sin(a) * len, root[1] + Math.cos(a) * len, 0.235 + i * 0.022], b = 0.45 + (i + 1) * 0.3, l2 = len * 0.86, next = [root[0] + s * Math.sin(b - 0.06) * l2, root[1] + Math.cos(b - 0.06) * l2, 0.25 + i * 0.022];
+    const web = (k, c, z) => ({ on: 'torso', geo: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...root, ...tip, ...next].map((v, n) => (n % 3 === 2 ? v + z : root[n % 3] + (v - root[n % 3]) * k)), 3)), c });
+    return [...strap('torso', [root, tip], 0.009, 0.009, COPPER, V(0, 0, 1)), part('torso', ball(0.0085, 1), PALE, ...tip), web(0.99, i % 2 ? IVORY[0] : IVORY[1], 0), web(0.62, STORM[i % 3], 0.003), web(0.3, SUN, 0.006)];
+  })));
+  // --- Head: a copper band with rays swept back, a sun stone, side guards, a tuft of golden braids behind ---
+  out.push(...cloth('head', HEAD, [0.054, 0.061, 0.083, 0.09], ALL, (r) => [0.006, 0.012, 0.012, 0.006][r], (r) => (r === 1 ? HIDE : COPPER)), part('head', tube(0.024, 0.027, 0.012, 16).rotateX(H), PALE, 0, 0.073, -0.121), part('head', ball(0.017, 2).scale(1, 1, 0.6), SUN, 0, 0.073, -0.128, { glow: true }));
+  out.push(...row(9, (i) => { const u = (i - 4) / 4, len = 0.17 - Math.abs(u) * 0.055, g = plate('head', [[-0.013, 0], [0.013, 0], [0.017, len * 0.4], [0, len], [-0.017, len * 0.4]], 0.008, i % 2 ? PALE : COPPER), h = plate('head', [[-0.005, 0.012], [0.005, 0.012], [0.006, len * 0.4], [0, len * 0.72], [-0.006, len * 0.4]], 0.011, SUN), set = (q) => q.rotateX(-0.12 - Math.abs(u) * 0.3).translate(0, 0.075, -0.108).rotateY(-u * 1.75); return [{ ...g, geo: set(g.geo) }, { ...h, geo: set(h.geo), glow: true }]; }));
+  out.push(...sides((s) => [part('head', tube(0.03, 0.034, 0.016, 14).rotateZ(H), COPPER, s * 0.119, 0.015, 0.005), part('head', tube(0.017, 0.017, 0.018, 12).rotateZ(H), SKY, s * 0.12, 0.015, 0.005, { glow: true }), ...strap('head', [[s * 0.119, -0.012, -0.005], [s * 0.108, -0.055, -0.03], [s * 0.088, -0.09, -0.058]], 0.022, 0.009, COPPER, V(s, 0, 0)), ...strap('head', [[s * 0.122, -0.012, -0.005], [s * 0.111, -0.055, -0.03], [s * 0.091, -0.088, -0.057]], 0.008, 0.011, PALE, V(s, 0, 0))]),
+    ...[-0.05, 0, 0.05].flatMap((x, t) => row(6, (i) => [part('head', ball(0.017 - i * 0.0013, 1).scale(1, 1.15, 1), i % 2 ? 0xf2b838 : 0xffd766, x * (1 + i * 0.12), 0.035 - i * 0.0235, 0.118 + Math.sin(i * 0.6) * 0.022)]).concat(part('head', hoop(0.0115, 0.004, 10, 5), COPPER, x * 1.7, -0.105, 0.118))));
+  // --- Arms ---
+  for (const s of ['L', 'R']) {
+    out.push(elbow(s, IVORY[1]), limb('U' + s, [[0.08, 0], [0.1, 0.22], [0.097, 0.42], [0.103, 0.6], [0.096, 0.8], [0.09, 1]], IVORY[0]), band('U' + s, 0.4, 0.103, 0.05, STORM[0]), band('U' + s, 0.445, 0.1045, 0.014, COPPER), band('U' + s, 0.355, 0.1045, 0.014, COPPER), ...lames('U' + s, 0.68, 0.104, 9, [0.03, 0.11, 0.008], [COPPER, PALE], 0.2));
+    out.push(limb('F' + s, [[0.086, 0], [0.101, 0.12], [0.098, 0.3], [0.104, 0.42]], IVORY[1]), ...lames('F' + s, 0.3, 0.106, 9, [0.034, 0.17, 0.008], [STORM[0], STORM[2]], 0.12), limb('F' + s, [[0.104, 0.4], [0.103, 0.62], [0.09, 0.95]], HIDE), ...[0.42, 0.66, 0.92].map((z, i) => band('F' + s, z, [0.107, 0.103, 0.093][i], 0.03, COPPER)), ...around(3, (a) => ({ on: 'F' + s, geo: box(0.012, 0.01, 0.4).translate(0, 0.1, 0.66).rotateZ(a), c: PALE })));
+  }
+  // --- The burning glasses: a lens on the back of each hand in a claw setting, and a ring of prongs that winds up with the beam ---
+  for (const [on, b, side] of HANDS) {
+    const cx = -b * 0.024;
+    out.push(...gauntlet(on, b, { c: HIDE, trim: COPPER, back: STORM[0], knuckles: PALE }), ...around(6, (a) => ({ on, geo: box(0.006, 0.02, 0.07).translate(0.069, 0, 0).rotateZ(a).translate(cx, 0, 0.083), c: COPPER })));
+    out.push(part(on, tube(0.028, 0.031, 0.012, 18).rotateZ(H), COPPER, b * 0.011, 0, 0.006), part(on, ball(0.0225, 3).scale(0.55, 1, 1), SKY, b * 0.018, 0, 0.006, { glow: true }), part(on, ball(0.009, 1).scale(0.5, 1, 1), 0xf4fdff, b * 0.03, 0.006, 0, { glow: true }), ...around(6, (a) => part(on, box(0.018, 0.008, 0.007), PALE, b * 0.021, Math.cos(a) * 0.0255, 0.006 + Math.sin(a) * 0.0255)));
+    const turn = { id: 'w', at: [cx, 0, 0.086], tilt: [H, 0, 0], speed: b * 0.9, side: 2 };
+    out.push({ on, geo: hoop(0.088, 0.004, 30, 5), c: COPPER, spin: turn }, ...around(8, (a, i) => [{ on, geo: cone(0.0085, i % 2 ? 0.026 : 0.04, 4).scale(1, 1, 0.5).rotateZ(-H).translate(i % 2 ? 0.1 : 0.107, 0, 0).rotateY(a), c: i % 2 ? PALE : COPPER, spin: turn }, i % 2 ? { on, geo: ball(0.006, 1).translate(0.09, 0.006, 0).rotateY(a), c: SUN, glow: true, spin: turn } : { on, geo: box(0.012, 0.014, 0.016).translate(0.088, 0, 0).rotateY(a), c: HIDE, spin: turn }]));
+  }
+  return out;
+}
+
+// ---------- 5. Slingshot Simian: the harbour acrobat ----------
+// Everything on him stretches: a teal and coral show suit held together by rubber bands, goggles and a rolled cap, coils of bungee
+// at his hip, a huge slingshot on his back with a ball still in it, and bumper gloves with springs at the wrists.
+function simian() {
+  const TEAL = [0x1f8f88, 0x1a7d78, 0x27a39a], CORAL = 0xff6f59, SAND = 0xf3e3c3, INK = 0x243746, RUBBER = 0xe9a23b, WOOD = [0x8a5a34, 0x774b2a, 0x9c6a40], MINT = 0x9ffbe6, STEEL = 0xaab4ba;
+  const out = [], suit = { whole: true };
+  // --- Show suit: one shoulder, stripes that lean, a star, a waistband of laced rubber ---
+  const rows = Array.from({ length: 10 }, (_, i) => -0.21 + i * 0.044);
+  out.push(...cloth('torso', TORSO, rows, ALL, 0.013, (r, k) => ((r + k) % 5 === 0 ? SAND : TEAL[(r + k) % 3]), suit), ...strap('torso', Array.from({ length: 9 }, (_, i) => front(-0.105 + i * 0.024, 0.185 - i * 0.034, 0.021)), 0.056, 0.008, CORAL, V(0, 0, -1), suit), ...[-1, 1].flatMap((e) => strap('torso', Array.from({ length: 9 }, (_, i) => front(-0.105 + i * 0.024 + e * 0.022, 0.185 - i * 0.034 + e * 0.017, 0.0245)), 0.005, 0.006, SAND, V(0, 0, -1), suit)));
+  const star = (r, q) => Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5, d = i % 2 ? r * q : r; return [Math.sin(a) * d, Math.cos(a) * d]; }), at = front(0.072, 0.095, 0.022);
+  out.push(plate('torso', star(0.036, 0.45), 0.01, SAND, (u, v, w) => [at[0] + u, at[1] + v, at[2] + w], suit), plate('torso', star(0.025, 0.45), 0.014, CORAL, (u, v, w) => [at[0] + u, at[1] + v, at[2] + w], suit));
+  out.push(...belt(-0.155, INK, RUBBER, 0.028, suit), ...row(7, (i) => { const x = (i - 3) * 0.022; return strap('torso', [front(x - 0.009, -0.174, 0.036), front(x + 0.009, -0.136, 0.036)], 0.005, 0.005, i % 2 ? CORAL : SAND, V(0, 0, -1), suit); }), ...cloth('torso', TORSO, [-0.235, -0.215, -0.182], ALL, (r) => [0.034, 0.026, 0.018][r], (r, k) => (k % 2 ? CORAL : SAND), suit));
+  // Rubber bands crossed over his back and shoulders, on steel rings
+  out.push(...sides((s) => [...strap('torso', [front(s * 0.09, 0.16, 0.026), [s * 0.112, 0.21, -0.05], [s * 0.1, 0.212, 0.04], skin(s > 0 ? 3 : 5, 0.5, 0.12, 0.03), skin(4, s > 0 ? 0.9 : 0.1, 0.03, 0.03), skin(s > 0 ? 5 : 3, 0.4, -0.08, 0.03), skin(s > 0 ? 6 : 2, 0.5, -0.14, 0.032)], 0.022, 0.01, RUBBER, (a) => V(a.x, Math.max(0, a.y - 0.13) * 6, a.z).normalize(), suit), part('torso', hoop(0.017, 0.005, 14).rotateX(H), STEEL, ...front(s * 0.09, 0.152, 0.032), suit)]), part('torso', hoop(0.026, 0.006, 18).rotateX(H), STEEL, 0, 0.03, 0.195, suit));
+  // Neckerchief with a knot at the side
+  out.push(part('torso', new THREE.TorusGeometry(0.117, 0.017, 6, 16).rotateX(H), CORAL, 0, 0.196, 0, suit), part('torso', new THREE.TorusGeometry(0.108, 0.013, 6, 16).rotateX(H), SAND, 0, 0.212, 0, suit), part('torso', ball(0.024, 1), CORAL, 0.09, 0.19, -0.1, suit), ...[-0.35, 0.3].map((t) => part('torso', cone(0.024, 0.085, 4).scale(1, 1, 0.35).rotateZ(t), CORAL, 0.09 + t * 0.09, 0.145, -0.125, suit)));
+  // Coils of bungee at his hip, with hooks
+  for (const s of [1]) out.push(...[0, 1, 2, 3].map((i) => part('torso', new THREE.TorusGeometry(0.052 - (i % 2) * 0.006, 0.0085, 6, 18).rotateY(H).rotateZ(0.12 * (i - 1.5)), i % 2 ? CORAL : RUBBER, s * (0.186 + i * 0.012), -0.13, 0.03, suit)), part('torso', box(0.06, 0.02, 0.026), INK, s * 0.195, -0.085, 0.03, suit), part('torso', new THREE.TorusGeometry(0.016, 0.0045, 6, 12, 4.4), STEEL, s * 0.212, -0.195, 0.03, suit));
+  // --- The slingshot on his back: carved fork, bands to a leather pocket, a painted ball in it ---
+  const Y = 0.0, Z = 0.225, arm = (s) => [[0, Y - 0.02, Z], [s * 0.05, Y + 0.05, Z], [s * 0.105, Y + 0.12, Z + 0.004], [s * 0.12, Y + 0.21, Z + 0.006], [s * 0.112, Y + 0.275, Z + 0.004]];
+  out.push(...strap('torso', [[0, Y - 0.23, Z], [0.004, Y - 0.14, Z], [0, Y - 0.02, Z]], 0.04, 0.036, (i) => WOOD[i], V(0, 0, 1)), ...sides((s) => [...strap('torso', arm(s), 0.034, 0.032, (i) => WOOD[i % 3], V(0, 0, 1)), ...[0.225, 0.24, 0.255].map((y) => part('torso', hoop(0.021, 0.0045, 12, 5), RUBBER, s * 0.116, Y + y, Z + 0.005)), part('torso', ball(0.021, 1), WOOD[2], s * 0.112, Y + 0.287, Z + 0.004)]), ...row(7, (i) => [part('torso', tube(0.0245, 0.0245, 0.011, 10).rotateZ(i % 2 ? 0.16 : -0.16), i % 2 ? CORAL : INK, 0.002, Y - 0.215 + i * 0.014, Z)]));
+  out.push(...sides((s) => [0, 1].flatMap((n) => strap('torso', [[s * 0.116, Y + 0.232 + n * 0.018, Z + 0.02], [s * 0.074, Y + 0.17 + n * 0.012, Z + 0.075], [s * 0.034, Y + 0.115 + n * 0.008, Z + 0.105]], 0.011, 0.006, RUBBER, V(0, 0, 1)))), part('torso', box(0.074, 0.05, 0.012), 0x5b3724, 0, Y + 0.115, Z + 0.112), part('torso', ball(0.036, 2), INK, 0, Y + 0.118, Z + 0.09), part('torso', hoop(0.0365, 0.005, 18).rotateX(0.5), CORAL, 0, Y + 0.118, Z + 0.09), part('torso', box(0.05, 0.11, 0.05), INK, 0, Y + 0.0, 0.19), part('torso', hoop(0.034, 0.006, 16).rotateX(H), STEEL, 0, Y - 0.02, Z + 0.02));
+  // --- Head: a rolled cap with a button, goggles pushed up, a whistle strap ---
+  const dome = [0.05, 0.06, 0.085, 0.108, 0.128, 0.142];
+  out.push(...cloth('head', HEAD, dome, ALL, (r) => [0.014, 0.022, 0.02, 0.008, -0.014, -0.05][r], (r, k) => (r < 2 ? (k % 2 ? CORAL : 0xe85d49) : TEAL[(k + r) % 3])), part('head', ball(0.017, 1), SAND, 0, 0.147, 0), ...row(10, (i) => { const [x, , z] = skin(i, 0, 0.072, 0.0235, HEAD); return [part('head', box(0.006, 0.02, 0.006), SAND, x, 0.072, z)]; }));
+  out.push(...sides((s) => [part('head', tube(0.0325, 0.036, 0.026, 18).rotateX(H - 0.32), INK, s * 0.04, 0.094, -0.121), part('head', hoop(0.0325, 0.0055, 20).rotateX(H - 0.32), STEEL, s * 0.04, 0.0985, -0.134), part('head', ball(0.028, 2).scale(1, 1, 0.35).rotateX(-0.32), MINT, s * 0.04, 0.098, -0.1325, { glow: true }), part('head', box(0.014, 0.004, 0.004).rotateZ(0.7), 0xffffff, s * 0.04 - 0.008, 0.109, -0.143, { glow: true })]), part('head', box(0.018, 0.01, 0.012), STEEL, 0, 0.095, -0.133), ...cloth('head', HEAD, [0.079, 0.101], BACK, (r) => [0.024, 0.017][r], () => INK));
+  out.push(...sides((s) => strap('head', [[s * 0.118, 0.045, -0.01], [s * 0.114, -0.03, -0.02], [s * 0.09, -0.1, -0.035], [0, -0.128, -0.05]], 0.012, 0.005, INK, V(s, -0.4, 0))));
+  // --- Arms: wound with rubber bands, so they can stretch ---
+  for (const s of ['L', 'R']) {
+    out.push(elbow(s, INK, 0.097), limb('U' + s, [[0.085, 0], [0.1, 0.12], [0.098, 0.4], [0.102, 0.44]], TEAL[1]), band('U' + s, 0.42, 0.1045, 0.05, CORAL), band('U' + s, 0.465, 0.105, 0.016, SAND), limb('U' + s, [[0.094, 0.45], [0.096, 0.7], [0.092, 1]], INK), ...row(5, (i) => [band('U' + s, 0.55 + i * 0.085, 0.099, 0.03, i % 2 ? RUBBER : CORAL)]));
+    out.push(limb('F' + s, [[0.096, 0], [0.095, 0.5], [0.084, 0.96]], INK), ...row(9, (i) => [{ on: 'F' + s, geo: tube(0.1015 - i * 0.0016, 0.1015 - i * 0.0016, 0.034, 9).rotateY(i * 0.35).rotateX(H + (i % 2 ? 0.05 : -0.05)).translate(0, 0, 0.09 + i * 0.1), c: [RUBBER, CORAL, SAND][i % 3] }]));
+  }
+  // --- Bumper gloves: a spring round the wrist, a rubber bumper over the knuckles, a pull ring that turns ---
+  for (const [on, b, side] of HANDS) {
+    const cx = -b * 0.024;
+    out.push(...gauntlet(on, b, { c: INK, trim: STEEL, back: TEAL[0], knuckles: CORAL }), ...row(4, (i) => [part(on, new THREE.TorusGeometry(0.0665 + i * 0.0025, 0.0055, 6, 20).rotateY(i % 2 ? 0.14 : -0.14), i % 2 ? STEEL : RUBBER, cx, 0, 0.054 + i * 0.0185)]));
+    out.push(...row(4, (i) => [part(on, ball(0.0145, 1).scale(0.85, 0.85, 1), CORAL, b * 0.015, -0.0335 + i * 0.0223, -0.034), part(on, ball(0.006, 1).scale(0.6, 1, 1), SAND, b * 0.0265, -0.0335 + i * 0.0223, -0.034)]), plate(on, star(0.021, 0.45), 0.006, SAND, (u, v, w) => [b * 0.0095 + w, v, 0.008 + u]), part(on, tube(0.0085, 0.0085, 0.01, 10).rotateZ(H), MINT, b * 0.012, 0, 0.008, { glow: true }));
+    const turn = { id: 'w', at: [cx, 0, 0.088], tilt: [H, 0, 0], speed: b * 1.1, side };
+    out.push({ on, geo: hoop(0.0875, 0.0045, 26, 5), c: STEEL, spin: turn }, ...around(6, (a, i) => [{ on, geo: ball(0.0115, 1).translate(0.0875, 0, 0).rotateY(a), c: i % 2 ? CORAL : RUBBER, spin: turn }, { on, geo: tube(0.004, 0.004, 0.028, 6).translate(0.0875, 0, 0).rotateY(a + 0.5), c: SAND, spin: turn }]));
+  }
+  return out;
+}
+
+// ---------- 6. Shadow Ninja Gorilla: the night owl ----------
+// Quiet as an owl: a mask with a beak and tufted brows, a cloak of feathers in plum and moss, smoke bombs on a rope belt, three
+// spare logs tied to his back for whoever thinks they caught him, and iron hand guards with climbing claws and a turning spiral.
+function ninja() {
+  const PLUM = [0x2f2a3f, 0x272336, 0x3a344d], MOSS = [0x4d6748, 0x40583d, 0x5c7855], BONE = 0xe6dcc2, BARK = [0x6e4f34, 0x5f432b, 0x7d5b3d], IRON = 0x4a505c, PALE = 0x8b94a3, ROPE = 0xc2a26a, GLOW = 0x6fd4ff, AMBER = 0xffb648;
+  const out = [], wrap = { whole: true };
+  // --- Wrapped jacket, crossed at the front, with a woven under-layer ---
+  out.push(...cloth('torso', TORSO, Array.from({ length: 11 }, (_, i) => -0.21 + i * 0.04), ALL, (r) => (r % 2 ? 0.017 : 0.012), (r, k) => PLUM[(r + k) % 3], wrap));
+  for (const s of [-1, 1]) out.push(...strap('torso', Array.from({ length: 8 }, (_, i) => front(s * (0.092 - i * 0.026), 0.19 - i * 0.044, s > 0 ? 0.03 : 0.022)), 0.05, 0.009, MOSS[s > 0 ? 0 : 1], V(0, 0, -1), wrap), ...strap('torso', Array.from({ length: 8 }, (_, i) => front(s * (0.092 - i * 0.026) - 0.016, 0.19 - i * 0.044 - 0.012, s > 0 ? 0.034 : 0.026)), 0.006, 0.007, BONE, V(0, 0, -1), wrap));
+  // --- Rope belt with smoke bombs, a knot, and a tiny carved log ---
+  out.push(...[0, 1, 2].map((i) => part('torso', new THREE.TorusGeometry(1, 0.075, 6, 40).rotateX(H).scale(0.156, 0.13, 0.144), i === 1 ? 0xa98a55 : ROPE, 0, -0.13 - i * 0.017, 0, wrap)), part('torso', ball(0.026, 1), ROPE, ...front(-0.02, -0.147, 0.042), wrap), ...[-0.25, 0.2].map((t) => part('torso', tube(0.007, 0.011, 0.075, 7).rotateZ(t), ROPE, -0.02 + t * 0.12, -0.195, front(0, -0.19, 0.05)[2], wrap)));
+  out.push(...[-0.095, -0.062, 0.05, 0.085].flatMap((x, i) => { const [, y, z] = front(x, -0.18, 0.042); return [part('torso', ball(0.0195, 2), i % 2 ? 0x3a3f4a : 0x2a2e37, x, y, z, wrap), part('torso', hoop(0.0197, 0.003, 14, 5), BONE, x, y, z, wrap), part('torso', tube(0.006, 0.007, 0.009, 8), PALE, x, y + 0.021, z, wrap), part('torso', tube(0.0022, 0.0022, 0.018, 5).rotateZ(0.5), ROPE, x - 0.004, y + 0.032, z, wrap), part('torso', ball(0.0035, 1), AMBER, x - 0.0085, y + 0.041, z, { glow: true, ...wrap })]; }));
+  // --- Owl feathers over the shoulders and down the back ---
+  out.push(...scales('torso', TORSO, [2, 3, 4, 5, 6, 7], [0.0, 0.034, 0.068, 0.102, 0.136, 0.17], 3, [0.03, 0.072, 0.18], (r) => 0.056 - r * 0.006, (r, i) => ((r + i) % 4 === 0 ? BONE : r % 2 ? MOSS[i % 3] : PLUM[(i + r) % 3]), wrap), ...scales('torso', TORSO, [1, 8], [0.075, 0.105, 0.135, 0.165], 3, [0.026, 0.06, 0.18], (r) => 0.044 - r * 0.005, (r, i) => ((r + i) % 3 === 0 ? BONE : MOSS[(i + r) % 3]), wrap));
+  out.push(...sides((s) => row(3, (r) => row(6, (i) => { const a = -1.25 + i * 0.5; return [{ on: 'torso', geo: new THREE.CylinderGeometry(0.027, 0.006, 0.075, 5).scale(1, 1, 0.2).translate(0, -0.045 - r * 0.026, 0.082 + r * 0.006).rotateX(-0.22).rotateY(s * (H + a * 0.9)).translate(s * 0.15, 0.2, 0), c: (r + i) % 3 ? MOSS[(r + i) % 3] : BONE, ...wrap }]; }))));
+  out.push(part('torso', new THREE.TorusGeometry(0.119, 0.02, 6, 18).rotateX(H), PLUM[2], 0, 0.196, 0, wrap), part('torso', new THREE.TorusGeometry(0.106, 0.017, 6, 18).rotateX(H), MOSS[0], 0, 0.216, 0.002, wrap));
+  // --- Three spare logs, tied up ---
+  out.push(...[[-0.05, -0.1, 0], [0.05, -0.1, 1], [0, -0.018, 2]].flatMap(([x, y, i]) => [part('torso', tube(0.048, 0.05, 0.27, 9).rotateY(i).rotateZ(H), BARK[i], x * 0.2, y, 0.245 + (i === 1 ? 0.082 : i === 2 ? 0.04 : 0)), ...sides((s) => [part('torso', tube(0.044, 0.044, 0.004, 12).rotateZ(H), 0xd8b98a, x * 0.2 + s * 0.136, y, 0.245 + (i === 1 ? 0.082 : i === 2 ? 0.04 : 0)), part('torso', hoop(0.026, 0.003, 14, 4).rotateZ(H), BARK[1], x * 0.2 + s * 0.139, y, 0.245 + (i === 1 ? 0.082 : i === 2 ? 0.04 : 0)), part('torso', hoop(0.011, 0.003, 10, 4).rotateZ(H), BARK[1], x * 0.2 + s * 0.139, y, 0.245 + (i === 1 ? 0.082 : i === 2 ? 0.04 : 0))])]), ...[-0.075, 0.075].flatMap((x) => [0, 1].map((n) => part('torso', new THREE.TorusGeometry(0.098, 0.007, 5, 20).rotateY(H).scale(1, 0.98, 1.02), ROPE, x + n * 0.013, -0.066, 0.284))), part('torso', tube(0.008, 0.013, 0.05, 6).rotateZ(1.1), BARK[2], 0.05, 0.045, 0.285), part('torso', box(0.03, 0.004, 0.018).rotateZ(0.5), MOSS[2], 0.078, 0.062, 0.285));
+  // --- Head: a hood, an owl's mask with a beak, tufts, round amber rims, a face cloth ---
+  out.push(...cloth('head', HEAD, [-0.125, -0.07, -0.02, 0.03, 0.075, 0.115, 0.14], BACK, (r) => [0.024, 0.014, 0.012, 0.012, 0.014, 0.012, -0.03][r], (r, k) => PLUM[(r + k) % 3]), ...cloth('head', HEAD, [0.083, 0.115, 0.14], [9, 0], (r) => [0.012, 0.01, -0.03][r], (r) => PLUM[r]), ...sides((s) => strap('head', [[s * 0.076, 0.1, -0.103], [s * 0.081, 0.04, -0.111], [s * 0.079, -0.05, -0.105], [s * 0.062, -0.122, -0.082]], 0.014, 0.01, MOSS[0], V(0, 0, -1))));
+  out.push(...cloth('head', HEAD, [-0.128, -0.1, -0.06, -0.034], [8, 9, 0, 1], (r) => [0.004, 0.012, 0.016, 0.013][r], (r, k) => MOSS[(r + k) % 2]), ...sides((s) => [part('head', hoop(0.0265, 0.006, 20).rotateX(H).rotateY(-s * 0.14), BONE, s * 0.0355, 0.027, -0.117), part('head', hoop(0.0215, 0.0028, 20).rotateX(H).rotateY(-s * 0.14), AMBER, s * 0.0355, 0.027, -0.12, { glow: true }),
+    ...row(7, (i) => { const a = -0.5 + i * 0.42; return [part('head', cone(0.009, 0.032, 4).scale(1, 1, 0.35).translate(0, 0.034, 0).rotateZ(-s * a), i % 2 ? BONE : MOSS[2], s * 0.0355, 0.027, -0.112)]; }), ...row(4, (i) => [part('head', cone(0.015 - i * 0.002, 0.1 - i * 0.013, 4).scale(1, 1, 0.4).translate(0, 0.05 - i * 0.006, 0).rotateZ(-s * (0.3 + i * 0.3)).rotateX(0.2), [PLUM[2], MOSS[0], BONE, PLUM[0]][i], s * 0.05, 0.075, -0.094 + i * 0.004)])]),
+    part('head', cone(0.017, 0.055, 5).scale(1, 1, 0.8).rotateX(Math.PI - 0.35), 0xd9a441, 0, 0.002, -0.125), part('head', cone(0.011, 0.03, 5).rotateX(Math.PI - 0.35), 0xa97a2c, 0, 0.0, -0.131), part('head', ball(0.02, 1), MOSS[1], 0, -0.03, 0.125), ...[-0.35, 0.25].flatMap((t, i) => strap('head', [[0, -0.03, 0.13], [t * 0.12, -0.075, 0.155 + i * 0.01], [t * 0.2, -0.125, 0.165 + i * 0.02], [t * 0.17, -0.17, 0.155 + i * 0.03]], 0.026, 0.005, MOSS[i], V(0, 0.2, 1))));
+  // --- Arms: tight wraps, throwing spikes in a holder, bark guards ---
+  for (const s of ['L', 'R']) {
+    out.push(elbow(s, PLUM[1], 0.097), limb('U' + s, [[0.082, 0], [0.098, 0.16], [0.096, 1]], PLUM[0]), ...row(4, (i) => [{ on: 'U' + s, geo: tube(0.1005, 0.1005, 0.05, 9).rotateX(H + (i % 2 ? 0.06 : -0.06)).translate(0, 0, 0.48 + i * 0.12), c: i % 2 ? MOSS[1] : PLUM[2] }]), ...lames('U' + s, 0.3, 0.1035, 8, [0.036, 0.2, 0.008], [MOSS[0], BONE, MOSS[2], PLUM[2]], 0.3));
+    out.push(limb('F' + s, [[0.096, 0], [0.095, 0.5], [0.083, 0.96]], PLUM[1]), ...row(4, (i) => [{ on: 'F' + s, geo: tube(0.0985 - i * 0.002, 0.0985 - i * 0.002, 0.05, 9).rotateX(H + (i % 2 ? 0.06 : -0.06)).translate(0, 0, 0.12 + i * 0.11), c: i % 2 ? MOSS[0] : BONE }]), ...around(7, (a, i) => ({ on: 'F' + s, geo: box(0.056, 0.012, 0.32).translate(0, 0.093, 0.74).rotateZ(a), c: BARK[i % 3] })), ...[0.62, 0.86].map((z) => band('F' + s, z, 0.103, 0.022, ROPE)));
+  }
+  // --- Hand guards: three climbing claws over the fingers, and a spiral in the palm that turns with the orb ---
+  for (const [on, b, side] of HANDS) {
+    const cx = -b * 0.024;
+    out.push(...gauntlet(on, b, { c: PLUM[0], trim: IRON, back: IRON, knuckles: PALE }), ...row(3, (i) => { const y = (i - 1) * 0.027; return [...strap(on, [[b * 0.012, y, -0.02], [b * 0.021, y, -0.06], [b * 0.019, y, -0.1], [b * 0.006, y, -0.134]], 0.011, 0.007, PALE, V(b, 0, 0)), part(on, cone(0.0062, 0.036, 4).rotateX(-H).rotateY(-b * 0.55), BONE, -b * 0.002, y, -0.149), part(on, ball(0.0075, 1), IRON, b * 0.014, y, -0.022)]; }));
+    out.push(...row(2, (i) => [part(on, new THREE.TorusGeometry(0.0675 + i * 0.004, 0.005, 5, 20), ROPE, cx, 0, 0.066 + i * 0.03)]), part(on, new THREE.OctahedronGeometry(0.0125).scale(0.6, 1, 1), GLOW, b * 0.012, 0, 0.012, { glow: true }));
+    const turn = { id: 'w', at: [cx, 0, 0.09], tilt: [H, 0, 0], speed: b * 0.8, side };
+    out.push({ on, geo: hoop(0.0845, 0.0035, 28, 5), c: IRON, spin: turn }, ...around(3, (a) => row(7, (i) => [{ on, geo: ball(0.0085 - i * 0.0009, 1).scale(1.4, 0.8, 1).translate(0.0845 + i * 0.0035, 0, 0).rotateY(a + i * 0.13), c: i < 3 ? 0xd9f6ff : GLOW, glow: true, spin: turn }])));
+  }
+  return out;
+}
+
+// ---------- 7. Midnight Toll: the bell-ringer who keeps the hours ----------
+// His hat is a bell. A clock with moving hands on his chest, gears on his shoulders, a case with a pendulum and weights on his back,
+// a ring of keys, and gloves that end in dials: they race when time is about to stop.
+function toll() {
+  const PLUM = [0x43305c, 0x39294f, 0x4f3a6b], BRASS = 0xc99a45, PALE = 0xf0d596, DARK = 0x7a5522, CREAM = 0xf1ead6, INK = 0x231d2e, TEAL = 0x2f6d72, GLOW = 0xb79bff, WOOD = [0x5a3524, 0x4a2b1d];
+  const out = [], coat = { whole: true };
+  const gear = (r, n, t) => [tube(r, r, t, 22), ...around(n, (a) => box(r * 0.42, t, r * 0.3).translate(r * 1.08, 0, 0).rotateY(a))];
+  // --- Bell-ringer's coat: broad cuffs of brass at the edge, tails, and a waistcoat with a chain ---
+  const rows = Array.from({ length: 10 }, (_, i) => -0.2 + i * 0.0435);
+  out.push(...cloth('torso', TORSO, rows, BACK, (r) => 0.016 + (r % 3 === 1 ? 0.004 : 0), (r, k) => PLUM[(r + k) % 3], coat), ...cloth('torso', TORSO, rows, [9, 0], 0.011, (r, k) => (r % 2 ? TEAL : 0x285e63), coat), ...sides((s) => strap('torso', rows.map((y) => front(s * 0.6 * girth(TORSO, y)[0], y, 0.023)), 0.03, 0.011, BRASS, V(0, 0, -1), coat)), ...sides((s) => strap('torso', rows.map((y) => front(s * 0.6 * girth(TORSO, y)[0], y, 0.027)), 0.017, 0.011, PLUM[1], V(0, 0, -1), coat)));
+  for (const p of [[1, 2, 3, 4], [5, 6, 7, 8]]) out.push(...cloth('torso', TORSO, [-0.37, -0.355, -0.29, -0.23, -0.19], p, (r) => [0.09, 0.086, 0.062, 0.035, 0.018][r], (r, k) => (r === 0 ? BRASS : PLUM[(r + k) % 3]), coat));
+  out.push(...belt(-0.17, INK, BRASS, 0.024, coat));
+  // --- The clock on his chest ---
+  const C = front(0, 0.055, 0.03), face = (g, c, dz, more = {}) => part('torso', g.rotateX(H), c, C[0], C[1], C[2] - dz, { ...coat, ...more });
+  out.push(face(tube(0.082, 0.086, 0.018, 32), DARK, 0), face(hoop(0.078, 0.008, 36), BRASS, 0.009), face(tube(0.072, 0.072, 0.006, 32), CREAM, 0.009), face(hoop(0.05, 0.0018, 32, 4), DARK, 0.0135), ...around(12, (a, i) => [part('torso', box(i % 3 ? 0.004 : 0.008, i % 3 ? 0.012 : 0.018, 0.004).translate(0, 0.06, 0).rotateZ(-a), i ? INK : 0xb03048, C[0], C[1], C[2] - 0.0135, coat)]), ...around(60, (a, i) => (i % 5 ? [part('torso', box(0.0018, 0.005, 0.003).translate(0, 0.067, 0).rotateZ(-a), INK, C[0], C[1], C[2] - 0.0125, coat)] : [])));
+  const hand = (id, len, w, speed, c) => ({ on: 'torso', geo: box(w, 0.003, len).translate(0, 0, len * 0.36), c, whole: true, spin: { id, at: [C[0], C[1], C[2] - (id === 'm' ? 0.0195 : 0.016)], tilt: [H, 0, 0], speed, side: 2 } });
+  out.push(hand('m', 0.066, 0.006, 0.5, INK), hand('h', 0.044, 0.009, 0.042, INK), face(tube(0.009, 0.009, 0.012, 12), BRASS, 0.018), part('torso', tube(0.013, 0.013, 0.018, 12), BRASS, C[0], C[1] + 0.097, C[2], coat), part('torso', hoop(0.014, 0.004, 14).rotateX(H), PALE, C[0], C[1] + 0.115, C[2], coat));
+  // Watch chain and a ring of old keys
+  out.push(...row(11, (i) => { const u = i / 10, x = -0.075 + u * 0.15, [, , z] = front(x, -0.07, 0.03); return [part('torso', new THREE.TorusGeometry(0.0075, 0.0025, 5, 10).rotateY(i % 2 ? H : 0), PALE, x, -0.062 - Math.sin(u * Math.PI) * 0.034, z, coat)]; }), part('torso', hoop(0.026, 0.004, 18).rotateX(H).rotateY(0.6), BRASS, 0.12, -0.215, -0.105, coat), ...row(3, (i) => { const a = (i - 1) * 0.42, k = (g, y) => part('torso', g.translate(0, y, 0).rotateZ(a).rotateY(0.6), i % 2 ? PALE : BRASS, 0.12, -0.235, -0.108, coat); return [k(tube(0.0035, 0.0035, 0.065, 6), -0.035), k(hoop(0.0105, 0.0032, 12, 5).rotateX(H), -0.002), k(box(0.016, 0.006, 0.004).translate(0.008, 0, 0), -0.058), k(box(0.012, 0.005, 0.004).translate(0.006, 0, 0), -0.046)]; }));
+  // --- Gears on his shoulders ---
+  out.push(...sides((s) => { const tilt = [0, 0, -s * 0.55], g = (id, at, r, n, c, sp) => gear(r, n, 0.014).map((geo) => ({ on: 'torso', geo, c, spin: { id: id + s, at, tilt, speed: sp * s, side: 2 } })); return [...pauldron(s, 1, PLUM[1], BRASS, { more: coat, r: 0.066 }), ...g('g', [s * 0.205, 0.232, 0.005], 0.05, 12, BRASS, 0.5), ...g('k', [s * 0.158, 0.258, -0.045], 0.026, 8, PALE, -0.95), part('torso', tube(0.013, 0.015, 0.03, 10).rotateZ(-s * 0.55), DARK, s * 0.208, 0.238, 0.005, coat), part('torso', ball(0.0095, 1), GLOW, s * 0.217, 0.253, 0.005, { glow: true, ...coat })]; }));
+  out.push(...cloth('torso', TORSO, [0.17, 0.2, 0.235], BACK, (r) => [0.02, 0.026, 0.05][r], (r, k) => (r ? PLUM[k % 3] : BRASS), coat));
+  // --- The pendulum case on his back ---
+  const B = 0.255;
+  out.push(part('torso', box(0.17, 0.32, 0.018), WOOD[1], 0, 0.0, B - 0.035), ...sides((s) => [part('torso', box(0.02, 0.32, 0.075), WOOD[0], s * 0.082, 0, B), part('torso', box(0.008, 0.29, 0.008), BRASS, s * 0.082, 0, B + 0.039)]), part('torso', box(0.2, 0.026, 0.09), WOOD[0], 0, 0.165, B), part('torso', box(0.2, 0.026, 0.09), WOOD[0], 0, -0.165, B), part('torso', box(0.21, 0.008, 0.096), BRASS, 0, 0.18, B), part('torso', box(0.21, 0.008, 0.096), BRASS, 0, -0.151, B), ...sides((s) => [part('torso', box(0.12, 0.018, 0.07).rotateZ(-s * 0.5), WOOD[0], s * 0.05, 0.208, B), part('torso', box(0.12, 0.006, 0.075).rotateZ(-s * 0.5), BRASS, s * 0.052, 0.22, B)]), part('torso', cone(0.012, 0.05, 6), PALE, 0, 0.26, B));
+  out.push(part('torso', tube(0.0035, 0.0035, 0.19, 6).rotateZ(0.14), PALE, 0.013, 0.045, B + 0.01), part('torso', tube(0.034, 0.034, 0.01, 22).rotateX(H), BRASS, 0.028, -0.055, B + 0.012), part('torso', tube(0.022, 0.022, 0.013, 18).rotateX(H), GLOW, 0.028, -0.055, B + 0.012, { glow: true }), ...sides((s) => [part('torso', tube(0.0018, 0.0018, 0.15 + s * 0.04, 5), PALE, s * 0.052, 0.075 - s * 0.02, B), part('torso', tube(0.012, 0.012, 0.06, 10), BRASS, s * 0.052, -0.03 - s * 0.04, B), part('torso', cone(0.012, 0.014, 10).rotateX(Math.PI), PALE, s * 0.052, -0.067 - s * 0.04, B)]));
+  // --- Head: the bell, a lens over one eye, a collar pin ---
+  out.push(part('head', new THREE.LatheGeometry([[0.156, 0.052], [0.151, 0.06], [0.131, 0.084], [0.114, 0.115], [0.106, 0.165], [0.099, 0.205], [0.077, 0.238], [0.04, 0.255], [0.001, 0.258]].map(([r, y]) => new THREE.Vector2(r, y)), 24), BRASS), ...[[0.154, 0.056, 0.006, PALE], [0.127, 0.093, 0.004, DARK], [0.109, 0.15, 0.0045, PALE], [0.1045, 0.18, 0.003, DARK], [0.09, 0.224, 0.004, PALE]].map(([r, y, w, c]) => part('head', hoop(r, w, 34, 5), c, 0, y, 0)), part('head', hoop(0.021, 0.0065, 16).rotateX(H), DARK, 0, 0.278, 0), part('head', tube(0.017, 0.022, 0.016, 12), DARK, 0, 0.258, 0));
+  out.push(...around(8, (a, i) => [part('head', new THREE.OctahedronGeometry(i % 2 ? 0.0075 : 0.0115).scale(1, 1.3, 0.6).translate(0, 0, -0.1105).rotateY(a), i % 2 ? PALE : GLOW, 0, 0.133, 0, i % 2 ? {} : { glow: true })]), part('head', tube(0.0045, 0.0045, 0.05, 6), DARK, 0, 0.035, 0.13), part('head', ball(0.017, 1), BRASS, 0, 0.006, 0.13));
+  out.push(part('head', hoop(0.0285, 0.0055, 22).rotateX(H), BRASS, 0.0365, 0.024, -0.12), part('head', hoop(0.0235, 0.0025, 22).rotateX(H), GLOW, 0.0365, 0.024, -0.122, { glow: true }), ...around(12, (a) => [part('head', box(0.002, 0.006, 0.003).translate(0, 0.0275, 0).rotateZ(a), INK, 0.0365, 0.024, -0.1255)]), ...strap('head', [[0.064, 0.028, -0.117], [0.103, 0.036, -0.06], [0.119, 0.04, 0.01]], 0.007, 0.005, BRASS, V(0.6, 0, -0.6)), ...row(6, (i) => [part('head', new THREE.TorusGeometry(0.0055, 0.0018, 4, 8).rotateY(i % 2 ? H : 0), PALE, 0.066 + i * 0.0035, 0.005 - i * 0.013, -0.112 + i * 0.002)]));
+  // --- Arms ---
+  for (const s of ['L', 'R']) {
+    out.push(elbow(s, PLUM[1]), limb('U' + s, [[0.085, 0], [0.104, 0.18], [0.099, 0.6], [0.097, 1]], PLUM[0]), band('U' + s, 0.52, 0.1035, 0.05, BRASS), band('U' + s, 0.52, 0.1045, 0.022, INK), ...around(5, (a) => part('U' + s, ball(0.008, 1).scale(1, 1, 2.6), PALE, Math.cos(a) * 0.102, Math.sin(a) * 0.102, 0.72)));
+    out.push(limb('F' + s, [[0.1, 0], [0.098, 0.4], [0.103, 0.52]], PLUM[2]), limb('F' + s, [[0.107, 0.46], [0.112, 0.5], [0.108, 0.84], [0.1, 0.86]], PLUM[1]), band('F' + s, 0.5, 0.1135, 0.04, BRASS), band('F' + s, 0.83, 0.1095, 0.03, BRASS), ...around(4, (a) => part('F' + s, tube(0.0105, 0.0105, 0.01, 10).rotateZ(H).scale(1, 1, 2.8).rotateZ(a), PALE, Math.cos(a) * 0.109, Math.sin(a) * 0.109, 0.67)), limb('F' + s, [[0.095, 0.84], [0.086, 0.99]], CREAM));
+  }
+  // --- Gloves with a dial on each: the hand of it races while time is about to stop ---
+  for (const [on, b, side] of HANDS) {
+    const cx = -b * 0.024;
+    out.push(...gauntlet(on, b, { c: INK, trim: BRASS, back: PLUM[1], knuckles: BRASS }), part(on, tube(0.0285, 0.031, 0.012, 24).rotateZ(H), DARK, b * 0.011, 0, 0.008), part(on, tube(0.025, 0.025, 0.014, 24).rotateZ(H), CREAM, b * 0.012, 0, 0.008), part(on, hoop(0.027, 0.004, 24, 5).rotateZ(H), BRASS, b * 0.018, 0, 0.008), ...around(12, (a, i) => [part(on, box(0.003, i % 3 ? 0.004 : 0.007, 0.002).translate(0, 0.0205, 0).rotateX(a), INK, b * 0.0185, 0, 0.008)]));
+    out.push({ on, geo: box(0.0045, 0.002, 0.021).translate(0, 0, 0.0075), c: 0xb03048, spin: { id: 'd', at: [b * 0.0205, 0, 0.008], tilt: [0, 0, -b * H], speed: 1.2, side: 2 } }, part(on, ball(0.004, 1), BRASS, b * 0.022, 0, 0.008));
+    const turn = { id: 'w', at: [cx, 0, 0.088], tilt: [H, 0, 0], speed: b * 0.7, side: 2 };
+    out.push(...around(14, (a) => box(0.014, 0.012, 0.014).translate(0.094, 0, 0).rotateY(a)).map((geo) => ({ on, geo, c: BRASS, spin: turn })), { on, geo: hoop(0.086, 0.0055, 28, 5), c: DARK, spin: turn }, ...around(7, (a) => [{ on, geo: ball(0.0045, 1).translate(0.0915, 0, 0).rotateY(a + 0.22), c: GLOW, glow: true, spin: turn }]));
+  }
+  return out;
+}
+
+// ---------- 8. Four of a Kind: the card sharp ----------
+// Every quarter of him belongs to one suit. A hat with four horns and four bells, a harlequin coat of lozenges, a pleated ruff, a hand
+// of huge cards spread behind his back, and dealer's cuffs with cards up both sleeves.
+export const SUIT = [
+  (r) => { const p = []; for (let i = 0; i <= 8; i++) { const a = Math.PI * (i / 8); p.push([r * (0.42 + 0.46 * Math.cos(a)), r * (-0.18 - 0.42 * Math.sin(a))]); } return [[0, r], ...[[0.55, 0.35], [0.88, -0.15]].map(([x, y]) => [x * r, y * r]), ...p.slice(1, 8), [r * 0.08, -r * 0.3], [r * 0.32, -r], [-r * 0.32, -r], [-r * 0.08, -r * 0.3], ...p.slice(1, 8).reverse().map(([x, y]) => [-x, y]), [-0.88 * r, -0.15 * r], [-0.55 * r, 0.35 * r]]; }, // spade
+  (r) => Array.from({ length: 22 }, (_, i) => { const t = i / 22 * 6.2832; return [r * 0.96 * Math.sin(t) ** 3, r * (0.81 * Math.cos(t) - 0.31 * Math.cos(2 * t) - 0.12 * Math.cos(3 * t) - 0.06 * Math.cos(4 * t))]; }),                 // heart
+  (r) => [[0, r], [r * 0.7, 0], [0, -r], [-r * 0.7, 0]],                                                                                                                                                                               // diamond
+  (r) => { const c = (x, y, from) => Array.from({ length: 9 }, (_, i) => { const a = from - i / 8 * 4.4; return [x + r * 0.44 * Math.cos(a), y + r * 0.44 * Math.sin(a)]; }); return [...c(0, r * 0.5, 3.77), ...c(r * 0.5, -r * 0.18, 1.9), [r * 0.08, -r * 0.3], [r * 0.3, -r], [-r * 0.3, -r], [-r * 0.08, -r * 0.3], ...c(-r * 0.5, -r * 0.18, -0.35).map((q) => q)]; }, // club
+];
+function jest() {
+  const RED = 0xc4283f, WINE = 0x8d1c30, INK = 0x22202c, COAL = 0x34313f, CREAM = 0xf5efdf, GOLD = 0xe0ad3e, OF = [INK, RED, RED, INK], ROSE = 0xff6f8a;
+  const out = [], coat = { whole: true };
+  // --- Harlequin coat: lozenges over a quartered lining ---
+  const half = (k) => (k < 5 ? 1 : 0);
+  out.push(...cloth('torso', TORSO, [-0.21, -0.14, -0.07, 0, 0.07, 0.14, 0.195], ALL, 0.011, (r, k) => ((r < 3) === !!half(k) ? WINE : COAL), coat));
+  for (let r = 0; r < 9; r++) for (let k = 0; k < 10; k++) for (let u = 0; u < 2; u++) {
+    const y = -0.18 + r * 0.043, [x, , z] = skin(k, (u + (r % 2 ? 0.75 : 0.25)) / 2, y, 0.0135), left = (r < 4) === !!half(k);
+    out.push({ on: 'torso', geo: new THREE.CylinderGeometry(0.0335, 0.0335, 0.006, 4).scale(0.76, 1, 1).rotateX(H).rotateY(Math.atan2(x, z)).translate(x, y, z), c: (r + u + k * 2) % 3 === 0 ? CREAM : left ? INK : RED, ...coat }, { on: 'torso', geo: ball(0.0045, 0).translate(...skin(k, (u + (r % 2 ? 0.25 : 0.75)) / 2, y, 0.02)), c: GOLD, ...coat });
+  }
+  // Points along the bottom, each with a bell; a gold belt with the four suits
+  out.push(...row(10, (k) => { const [x, , z] = skin(k, 0.5, -0.2, 0.034), a = Math.atan2(x, z); return [{ on: 'torso', geo: new THREE.CylinderGeometry(0.046, 0.002, 0.11, 4).scale(0.9, 1, 0.16).rotateX(-0.35).rotateY(a).translate(x * 1.12, -0.225, z * 1.12), c: k % 2 ? RED : INK, ...coat }, part('torso', ball(0.0115, 1), GOLD, x * 1.27, -0.283, z * 1.27, coat)]; }), ...belt(-0.165, INK, GOLD, 0.028, coat));
+  const seal = (i, r, t, put, more = {}) => plate('torso', SUIT[i](r), t, i === 1 || i === 2 ? RED : INK, put, { ...coat, ...more });
+  out.push(...row(4, (i) => { const [x, y, z] = front((i - 1.5) * 0.046, -0.165, 0.038); return [part('torso', tube(0.0185, 0.0185, 0.008, 16).rotateX(H), CREAM, x, y, z, coat), part('torso', hoop(0.0185, 0.003, 16, 5).rotateX(H), GOLD, x, y, z - 0.004, coat), seal(i, 0.0115, 0.006, (u, v, w) => [x + u, y + v, z - 0.006 + w])]; }));
+  // --- The ruff: pleats in two layers ---
+  for (const [y, r0, r1, n, c] of [[0.196, 0.1, 0.182, 40, CREAM], [0.222, 0.095, 0.15, 34, 0xe8dcc4]]) { const pos = [], at = (i, r) => { const a = i / n * 6.2832; return [Math.sin(a) * r, y + (i % 2 ? 0.014 : -0.012) * (r > 0.12 ? 1 : 0.25) + (r > 0.12 ? -0.004 : 0), Math.cos(a) * r * 0.95]; }; for (let i = 0; i < n; i++) { const [a, b, d, e] = [at(i, r0), at(i + 1, r0), at(i + 1, r1), at(i, r1)]; pos.push(...a, ...b, ...d, ...a, ...d, ...e); } out.push({ on: 'torso', geo: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), c, ...coat }); }
+  out.push(part('torso', new THREE.TorusGeometry(0.106, 0.013, 6, 20).rotateX(H), RED, 0, 0.21, 0, coat), part('torso', ball(0.018, 1), GOLD, 0, 0.176, -0.152, coat));
+  // --- Five giant cards behind his back ---
+  out.push(part('torso', box(0.1, 0.07, 0.05), INK, 0, -0.03, 0.2), part('torso', box(0.104, 0.014, 0.054), GOLD, 0, -0.002, 0.2), ...row(5, (i) => {
+    const a = (i - 2) * 0.36, z = 0.235 + i * 0.006, put = (u, v, w) => { const y = v + 0.21, c = Math.cos(-a), s = Math.sin(-a); return [u * c - y * s, -0.05 + u * s + y * c, z + w]; }, k = i < 4 ? i : -1, rect = (w, h) => [[-w, -h], [w, -h], [w, h], [-w, h]], ink = k === 1 || k === 2 ? RED : INK, big = k < 0 ? [[0, 0.05], [0.014, 0.016], [0.048, 0.014], [0.022, -0.008], [0.03, -0.044], [0, -0.022], [-0.03, -0.044], [-0.022, -0.008], [-0.048, 0.014], [-0.014, 0.016]] : SUIT[k](0.044);
+    return [plate('torso', rect(0.076, 0.112), 0.0044, CREAM, put), plate('torso', rect(0.069, 0.105), 0.0052, k < 0 ? GOLD : ink, put), plate('torso', rect(0.066, 0.102), 0.0058, CREAM, put), plate('torso', big, 0.0085, k < 0 ? ROSE : ink, put, k < 0 ? { glow: true } : {}), ...(k < 0 ? [] : [[-0.052, 0.082], [0.052, -0.082]].map(([x, y], n) => plate('torso', SUIT[k](0.012).map(([p, q]) => [p + x, (n ? -q : q) + y]), 0.0078, ink, put)))];
+  }));
+  // --- Hat: a gold band, four horns that curl over, a bell on each ---
+  out.push(...cloth('head', HEAD, [0.06, 0.066, 0.086, 0.092], ALL, (r) => [0.01, 0.017, 0.017, 0.01][r], (r, k) => (r === 1 ? (k % 2 ? INK : 0x3a3646) : GOLD)), ...cloth('head', HEAD, [0.09, 0.115, 0.14], ALL, (r) => [0.013, 0.01, -0.03][r], (r, k) => (k % 5 < 2 ? RED : k % 5 < 4 ? INK : CREAM)), ...row(10, (k) => [part('head', new THREE.OctahedronGeometry(0.0085).scale(0.8, 1.2, 0.8), k % 2 ? ROSE : CREAM, ...skin(k, 0.5, 0.076, 0.019, HEAD), k % 2 ? { glow: true } : {})]));
+  out.push(...row(4, (i) => {
+    const a = [-1.05, 1.05, 2.35, -2.35][i], d = [Math.sin(a), -Math.cos(a)], n = 9, pts = Array.from({ length: n + 1 }, (_, j) => { const u = j / n, r = 0.045 + 0.2 * u, y = 0.1 + Math.sin(u * 2.75) * 0.125 - u * 0.03; return [d[0] * r, y, d[1] * r * 0.9]; });
+    return [...pts.slice(0, -1).flatMap((p, j) => { const q = pts[j + 1], g = tube(0.046 * (1 - (j + 1) / n * 0.82), 0.046 * (1 - j / n * 0.82), Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) * 1.16, 8), dir = V(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize(); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir)); return [part('head', g, j % 3 === 2 ? (i % 2 ? GOLD : CREAM) : j % 2 ? OF[i] : i === 1 || i === 2 ? WINE : COAL, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2)]; }),
+      part('head', ball(0.019, 2), GOLD, pts[n][0], pts[n][1] - 0.012, pts[n][2]), part('head', hoop(0.0192, 0.003, 14, 5), 0xa97a22, pts[n][0], pts[n][1] - 0.012, pts[n][2]), part('head', box(0.004, 0.012, 0.022), INK, pts[n][0], pts[n][1] - 0.028, pts[n][2])];
+  }));
+  // Painted face: a tear and a diamond
+  const mark = (pts, x, y, t, c, more) => plate('head', pts, t, c, (u, v, w) => [x + u, y + v, -0.1145 + w], more);
+  out.push(mark(SUIT[2](0.0175), 0.037, -0.005, 0.006, RED), mark(SUIT[2](0.0125), 0.037, 0.055, 0.006, RED), mark([[0, 0.016], [0.0075, -0.004], [0.005, -0.012], [-0.005, -0.012], [-0.0075, -0.004]], -0.037, -0.004, 0.006, 0x4a86d8));
+  // --- Arms: puffed, each half in its own color ---
+  for (const s of ['L', 'R']) {
+    const c = s === 'L' ? [INK, COAL] : [RED, WINE];
+    out.push(elbow(s, c[1]), ...around(10, (a, i) => { const g = new THREE.LatheGeometry([[0.084, 0], [0.118, 0.17], [0.122, 0.34], [0.099, 0.52]].map(([r, y]) => new THREE.Vector2(r, y)), 1, a, 0.6283).rotateX(H); return { on: 'U' + s, geo: g, c: i % 2 ? c[0] : CREAM }; }), band('U' + s, 0.53, 0.102, 0.045, GOLD), limb('U' + s, [[0.096, 0.54], [0.098, 1]], c[0]), band('U' + s, 0.77, 0.1005, 0.05, c[1]));
+    out.push(limb('F' + s, [[0.099, 0], [0.097, 0.5], [0.09, 0.76]], c[0]), ...lames('F' + s, 0.3, 0.1015, 8, [0.034, 0.2, 0.006], [CREAM, c[1]], 0), band('F' + s, 0.52, 0.0995, 0.03, GOLD), ...around(16, (a, i) => ({ on: 'F' + s, geo: box(0.03, 0.006, 0.16).rotateX(-0.12).translate(0, 0.098, 0.86).rotateZ(a), c: i % 2 ? CREAM : 0xe4d8c0 })), band('F' + s, 0.77, 0.0965, 0.03, GOLD));
+  }
+  // --- Dealer's cuffs: four cards fanned over the back of each hand, a wheel of the suits round the wrist ---
+  for (const [on, b, side] of HANDS) {
+    const cx = -b * 0.024, main = b < 0 ? INK : RED;
+    out.push(...gauntlet(on, b, { c: main, trim: GOLD, back: CREAM, knuckles: GOLD }), ...row(4, (i) => {
+      const a = (i - 1.5) * 0.3, put = (u, v, w) => { const z = v + 0.03, c = Math.cos(a), s = Math.sin(a); return [b * (0.018 + i * 0.0032) + b * w, u * c + z * s, 0.035 - (z * c - u * s)]; }, r = (w, h) => [[-w, -h], [w, -h], [w, h], [-w, h]], ink = i === 1 || i === 2 ? RED : INK;
+      return [plate(on, r(0.0165, 0.0245), 0.0018, CREAM, put), plate(on, r(0.0145, 0.0225), 0.0022, ink, put), plate(on, r(0.0135, 0.0215), 0.0026, 0xfffaf0, put), plate(on, SUIT[i](0.0095), 0.0036, i === 1 || i === 2 ? ROSE : INK, put, i === 1 || i === 2 ? { glow: true } : {})];
+    }), part(on, box(0.02, 0.05, 0.014), GOLD, b * 0.015, 0, 0.036));
+    const turn = { id: 'w', at: [cx, 0, 0.09], tilt: [H, 0, 0], speed: b * 0.8, side: 2 };
+    out.push({ on, geo: hoop(0.088, 0.004, 28, 5), c: GOLD, spin: turn }, ...around(8, (a, i) => { const g = plate(on, SUIT[i % 4](0.0145), 0.006, i % 4 === 1 || i % 4 === 2 ? RED : INK); return [{ ...g, geo: g.geo.rotateX(H).translate(0, 0, 0).rotateX(H).rotateY(H).translate(0.0965, 0, 0).rotateY(a), spin: turn }, { on, geo: ball(0.006, 1).translate(0.089, 0, 0).rotateY(a + 0.39), c: GOLD, spin: turn }]; }));
+  }
+  return out;
+}
+
+export const OUTFITS = { strongest, king, onehit, saiyan, simian, ninja, toll, jest };

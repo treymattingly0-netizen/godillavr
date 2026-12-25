@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { OUTFITS } from './outfits.js?v=261225.1715.0641';
-import { MODE } from './roster.js?v=261225.1715.0641';
+import { OUTFITS } from './outfits.js?v=261225.1738.61d1';
+import { WARDROBE } from './wardrobe.js?v=261225.1738.61d1';
+import { MODE } from './roster.js?v=261225.1738.61d1';
 
 // What the fighters in js/roster.js wear and carry: a few simple shapes on the head, the back and the hands. Our own designs.
 // Each place is one mesh with colors in its corners, and one more for what glows.
@@ -67,7 +68,7 @@ const cache = new Map(), mats = {};
 function built(id) {
   if (cache.has(id)) return cache.get(id);
   const sets = new Map(), c = new THREE.Color();
-  for (const o of (OUTFITS[id] ?? LOOKS[id])()) {
+  for (const o of (OUTFITS[id] ?? WARDROBE[id] ?? LOOKS[id])()) {
     const when = o.mode ? 'mode' : o.normal ? 'normal' : 'always', key = [o.on, when, o.glow ? 1 : 0, o.whole ? 1 : 0, o.spin ? o.spin.id ?? 1 : 0, o.lamp?.stage ?? 0].join(), g = o.geo.index ? o.geo.toNonIndexed() : o.geo;
     let s = sets.get(key); if (!s) sets.set(key, s = { on: o.on, when, glow: !!o.glow, whole: !!o.whole, spin: o.spin ?? null, lamp: o.lamp ?? null, pos: [], col: [] });
     c.set(o.c); s.pos.push(...g.attributes.position.array); for (let i = 0; i < g.attributes.position.count; i++) s.col.push(c.r, c.g, c.b);
@@ -108,7 +109,7 @@ export class Gear {
     const open = a.holes.length > 0 || a._hurt > 2;
     for (const m of this.meshes) {
       const u = m.userData; m.visible = (u.when === 'always' || (u.when === 'mode') === (doing === MODE)) && !(u.whole && open) && !(u.lamp && !(stages?.[u.lamp.side] >= u.lamp.stage));
-      if (u.spin?.at) { const p = u.spin.side < 2 ? this.power[u.spin.side] : Math.max(...this.power); m.rotation.y = (m.rotation.y + dt * u.spin.speed * (1 + 11 * p)) % (Math.PI * 2); m.scale.setScalar(1 + 0.12 * p); } else if (u.spin) m.rotation.y = this.turn;
+      if (u.spin?.at && !u.spin.wheel) { const p = u.spin.side < 2 ? this.power[u.spin.side] : Math.max(...this.power); m.rotation.y = (m.rotation.y + dt * u.spin.speed * (1 + 11 * p)) % (Math.PI * 2); m.scale.setScalar(1 + 0.12 * p); } else if (u.spin) m.rotation.y = this.turn;
     }
   }
 

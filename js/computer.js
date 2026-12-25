@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ROSTER } from './roster.js?v=261225.1715.0641';
-import { CONFIG } from './config.js?v=261225.1715.0641';
-import { MAX_PLAYERS } from './net.js?v=261225.1715.0641';
+import { ROSTER } from './roster.js?v=261225.1738.61d1';
+import { CONFIG } from './config.js?v=261225.1738.61d1';
+import { MAX_PLAYERS } from './net.js?v=261225.1738.61d1';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -14,11 +14,11 @@ export const FIGHTERS = [
   ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip, then trigger: left BLUE, right RED. RED into your BLUE: collapse', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
   ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: grip and swing. Again the other way within 3 s: twice as deep', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
   ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys everything, and shrugs off one hit']],
-  ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hands together, squeeze, open. 3 s on target kills', 'TELEPORT: hand to side of head, look at a spot, then grip', 'FLY: tap A twice, steer with the left stick']],
-  ['simian', 'SLINGSHOT SIMIAN', '#4fe3c1', ['SNAP PUNCH: fist + swing, long arm. The third hit kills', 'SLINGSHOT: point at a spot, hold A or X, let go to fly there', 'WRECKING FIST: hold a fist to your mouth, then smash for 5 s']],
-  ['ninja', 'SHADOW NINJA GORILLA', '#ff9f43', ['SPIRAL ORB: hold one grip, circle your other hand around it, hit!', 'SMOKE BOMB: squeeze both grips at once, unseen for 5 seconds', 'WALL CLING: hands stick to walls, pull one off quickly to let go']],
-  ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip, your stand pummels what you look at', 'TIME STOP: hold A or X until the clock is full, 4 seconds only you move', 'Everyone sees the clock coming, and a wound breaks it off']],
-  ['jest', 'FOUR OF A KIND', '#ff7d93', ['CARDS: trigger. Spade cuts, heart heals, diamond blasts, club stuns', 'Hit one gorilla with all four: dead.   STAND RUSH: hold a grip', '52 PICKUP: hold A or X, the whole deck flies out and back']],
+  ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hands together, squeeze, open. 3 s on target kills', 'TELEPORT: hand to side of head, look, grip. You arrive with a bang', 'FLY: tap A twice, steer with the left stick']],
+  ['simian', 'SLINGSHOT SIMIAN', '#4fe3c1', ['SNAP PUNCH: fist + swing. The third hit kills. Bounces off walls!', 'SLINGSHOT: point at a spot, hold A or X, let go to fly there', 'WRECKING FIST: hold a fist to your mouth, then smash for 5 s']],
+  ['ninja', 'SHADOW NINJA GORILLA', '#ff9f43', ['SPIRAL ORB: hold one grip, circle your other hand around it, hit!', 'SMOKE BOMB: both grips at once, unseen for 5 s. Orbs fill twice as fast', 'WALL CLING: hands stick to walls, pull one off quickly to let go']],
+  ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip. Its last punch hits again 1.2 seconds later', 'TIME STOP: hold A or X until the clock is full, 4 seconds only you move', 'Everyone sees the clock coming, and a wound breaks it off']],
+  ['jest', 'FOUR OF A KIND', '#ff7d93', ['CARDS: trigger. Spade cuts, heart heals, diamond blasts, club stuns', 'All four on one: dead. From afar cards cut deeper.   STAND RUSH: grip', '52 PICKUP: hold A or X, the whole deck flies out and back']],
   ...ROSTER.map((f) => [f.id, f.name, f.color, f.moves]),
 ];
 const MAX_TEXT = 12;

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.1715.0641';
-import { CONFIG } from './config.js?v=261225.1715.0641';
-import { rubberSound } from './sfx.js?v=261225.1715.0641';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.1715.0641';
-import { balloonHand } from './avatar.js?v=261225.1715.0641';
-import { PunchSwing } from './swing.js?v=261225.1715.0641';
+import { clock } from './clock.js?v=261225.1738.61d1';
+import { CONFIG } from './config.js?v=261225.1738.61d1';
+import { rubberSound } from './sfx.js?v=261225.1738.61d1';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.1738.61d1';
+import { balloonHand } from './avatar.js?v=261225.1738.61d1';
+import { PunchSwing } from './swing.js?v=261225.1738.61d1';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back
+//               Ricochet: off a wall it bounces once, at whoever is closest to there.
 //   Slingshot   hold A or X: that hand flies to the spot it points at and holds on; the arm pulls tight.
 //               Let go and you're flung there. The longer you held on, the further you get.
 //   Wrecking Fist  a fist held at your mouth: you blow your own hand up like a balloon, in three breaths. Once it's huge you keep it
@@ -231,7 +232,7 @@ export class Simian {
         if (was < a.len && a.reached >= a.len) {
           if (a.wall) { rubberSound(a.kind === SNAP ? 'thud' : 'grab', a.tip); this.puffs.blast(DUST, 7, a.tip, this._q.copy(a.dir).negate(), { speed: 3, spread: 0.6, size: 0.4, life: 0.7, drag: 3 }); }
           if (a.owner === 'me') this.api.pulse(a.i, 0.9, 80);
-          if (a.kind === SNAP) this._letGo(a);
+          if (a.kind === SNAP && !this._ricochet(a)) this._letGo(a);
         }
         // Someone else let go: their flag says so.
         if (a.kind === SLING && a.owner !== 'me') { a.quiet = ((s.orbFlags >> DOING) & 7) === 1 + a.i ? 0 : a.quiet + dt; if (a.quiet > 0.25 && a.t > 0.5) this._letGo(a); }
@@ -245,6 +246,22 @@ export class Simian {
       x.at.copy(a.tip); x.shake = a.back ? 0.16 * (1 - a.back) : a.kind === SLING && a.reached >= a.len ? 0.015 + 0.03 * Math.min(1, a.t) : 0;
       return true;
     });
+  }
+
+  // Off a wall, and on to whoever is closest to there. (Everyone works it out alike: it goes by where that wall is.)
+  _ricochet(a) {
+    const S = G.snap.ricochet; if (!a.wall || a.bounced) return false;
+    let best = null, most = S.reach;
+    for (const who of [...this.remotes.locals, ...this.remotes.others()]) {
+      const s = who.state; if (who === a.owner || (who.me && a.owner === 'me') || s.torn || s.orbFlags & 8192 || a.hit.has(who)) continue;
+      const d = s.torsoPos.distanceTo(a.tip); if (d < most) { most = d; best = who; }
+    }
+    a.bounced = true; if (!best) return false;
+    const dir = V().subVectors(best.state.torsoPos, a.tip).normalize(), o = a.tip.clone().addScaledVector(dir, 0.08), len = this._reach(o, dir, S.reach + 0.6);
+    if (len < most - 0.35) return false; // (something in between)
+    rubberSound('ricochet', a.tip); this._shock(a.tip, dir, 1.4, 0.25); this.puffs.blast(SPARK, 10, a.tip, dir, { speed: 8, spread: 0.4, size: 0.015, life: 0.4, drag: 1 });
+    Object.assign(a, { o, dir, len, t: 0, reached: 0, wall: false });
+    return true;
   }
 
   // The fist passes everyone between where it was and where it is now.

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.1715.0641';
-import { CONFIG } from './config.js?v=261225.1715.0641';
-import { kiSound } from './sfx.js?v=261225.1715.0641';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261225.1715.0641';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.1715.0641';
+import { clock } from './clock.js?v=261225.1738.61d1';
+import { CONFIG } from './config.js?v=261225.1738.61d1';
+import { kiSound } from './sfx.js?v=261225.1738.61d1';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261225.1738.61d1';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.1738.61d1';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  squeeze both grips and both triggers with your hands close together: a ball of energy grows
@@ -11,6 +11,7 @@ import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.1715.0641';
 //               where your hands point, until you move them apart or it runs out. It follows your hands and
 //               burns a trail; aimed down it lifts you up.
 //   Teleport    hold a hand to the side of your head: a mark shows the spot you look at. Grip, and you're there.
+//               Daybreak: you arrive in a flash that throws back whoever stands within 2.6 metres.
 //   Flight      tap A twice; again to stop. The left stick flies you where you look. (A first version.)
 //
 // Like the other fighters' moves each is one message (see SHOT_GAP in net.js), every device works
@@ -113,6 +114,7 @@ export class Saiyan {
     this.mark = new Mark(scene);
     this.spot = null;         // where a teleport would take you
     this.recent = [];         // { at, dir, t }: for wayAt
+    this.dawns = new Map();   // whose teleport last threw people back, and when
     this._port = 0; this._ported = false; this._pulseT = 0;
     this._fly = V(); this._p = V(); this._q = V(); this._d = V(); this._n = V(); this._spot = V(); this._turn = new THREE.Quaternion();
   }
@@ -321,15 +323,24 @@ export class Saiyan {
     p.rig.position.add(by); p.rig.updateMatrixWorld();
     p.velocity.set(0, 0, 0); this._fly.set(0, 0, 0);
     p.resetHands();
-    this._flash(from, dir, d);
+    this._flash(from, dir, d, 'me');
   }
 
-  _flash(from, dir, d) {
+  _flash(from, dir, d, owner) {
     const to = from.clone().addScaledVector(dir, d);
     for (const at of [from, to]) {
       this.shocks.push(new Shock(this.scene, at.clone(), null, 1.1, 0.25, 0xfff0b0));
       this.puffs.blast(AIR, 16, at, UP, { speed: 6, spread: 0.6, size: 0.4, life: 0.35, drag: 2, from: 0.2 });
       kiSound('port', at);
+    }
+    // Daybreak: it doesn't wound, it only makes room
+    const D = G.port.burst, now = clock(); if (now - (this.dawns.get(owner) ?? -1e9) < D.again * 1000) return;
+    this.dawns.set(owner, now); kiSound('dawn', to); this.bursts.push(new Burst(this.scene, KI, to, D.reach * 0.7, 0.35)); this.shocks.push(new Shock(this.scene, to.clone(), null, D.reach, 0.35, 0xffd23c));
+    for (const who of this.remotes.targets(owner)) {
+      const s = who.state, v = this._q.subVectors(s.torsoPos, to); if (s.torn || v.length() > D.reach + s.girth) continue;
+      if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 200);
+      v.setY(0); if (v.lengthSq() < 0.01) v.copy(dir).setY(0); this.api.attacked(who, {});
+      s.knock(V().copy(v).normalize().multiplyScalar(D.push).setY(D.up));
     }
   }
 
@@ -340,7 +351,7 @@ export class Saiyan {
   // Someone else's move (the network layer has checked the numbers).
   receive(kind, o, v, peerId, r) {
     const owner = this.remotes.byPeer(peerId), from = V().fromArray(o), dir = V().fromArray(v).normalize();
-    if (kind === KAME) { if (this.beams.length < 6) this._fire(from, dir, owner); } else if (kind === SWEEP) this._burn(from, dir, false); else if (r > 0 && r <= G.port.reach + 10) this._flash(from, dir, r);
+    if (kind === KAME) { if (this.beams.length < 6) this._fire(from, dir, owner); } else if (kind === SWEEP) this._burn(from, dir, false); else if (r > 0 && r <= G.port.reach + 10) this._flash(from, dir, r, owner);
   }
 
   // ---------- Flight (a first version; the owner wants to work on how it feels later) ----------

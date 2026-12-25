@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261225.1715.0641', // set by tools/stamp.py, shown on the computer screen
+  version: '261225.1738.61d1', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -90,13 +90,13 @@ export const CONFIG = {
     // together: how close your hands must be; kill: seconds in a row in the beam that kill someone; slip: how long they can be out of it without starting over; hold: how firmly it keeps them in; push: how fast it carries people off
     // time: longest it lasts (moving your hands apart ends it sooner); every: seconds between the holes it burns as you sweep it
     kame: { together: 0.3, apart: 0.42, charge: 1.2, time: 4, speed: 55, reach: 45, radius: 0.22, push: 5, hold: 2.5, kill: 3, slip: 0.3, cooldown: 7, every: 0.3, recoil: 24 },
-    port: { reach: 40, wait: 0.2, cooldown: 0.8 }, // wait: how long you grip with your hand at your head
+    port: { reach: 40, wait: 0.2, cooldown: 0.8, burst: { reach: 2.6, push: 10, up: 4, again: 3 } }, // wait: how long you grip with your hand at your head; burst: arriving throws back who's near, at most every `again` seconds
     fly: { speed: 9, lift: 2.5 },
   },
   // The fifth fighter, Slingshot Simian (js/simian.js)
   simian: {
     // speed: of the hand flying out; back: seconds for the arm to spring back; wide: how close counts as a hit; kills: which hit kills (counted until they've healed)
-    snap: { kills: 3, reach: 12, speed: 48, back: 0.22, wide: 0.35, push: 13, up: 5, cooldown: 0.35 },
+    snap: { kills: 3, reach: 12, speed: 48, back: 0.22, wide: 0.35, push: 13, up: 5, cooldown: 0.35, ricochet: { reach: 6 } }, // ricochet: how far it looks for someone when it bounces off a wall
     // full: seconds of pulling for the whole way; fling: how fast you go
     sling: { reach: 26, speed: 60, back: 0.3, full: 0.8, fling: 19, cooldown: 0.6 },
     // charge: seconds of blowing; near / keep: how close to your mouth to start / go on; time: seconds you keep it; fast: how quickly it has to
@@ -107,7 +107,8 @@ export const CONFIG = {
   ninja: {
     // small / big: radius of the ball when it forms and when it's full; turns: circles of the other hand to fill it; near: how close that hand has to be;
     // fastest: of those circles (radians a second); fast: how quickly the ball has to move to hit; drills / kills: how strong it must be for that; wait: seconds of grip
-    orb: { small: 0.045, big: 0.115, turns: 7, near: 0.5, fastest: 24, fast: 1.3, drills: 0.3, kills: 0.8, hole: 0.13, push: 22, up: 7, wait: 0.15, cooldown: 1.5 },
+    // ambush: how much faster it fills while nobody can see you
+    orb: { small: 0.045, big: 0.115, turns: 7, near: 0.5, fastest: 24, fast: 1.3, drills: 0.3, kills: 0.8, ambush: 2, hole: 0.13, push: 22, up: 7, wait: 0.15, cooldown: 1.5 },
     // together: both grips within this many seconds; time: how long nobody sees you; cooldown: after you're back
     smoke: { together: 0.35, time: 5, cooldown: 5 },
     // flick: how quickly (m/s) you pull a hand away to let go; pull: or how far (m); push: pushing yourself off this fast (m/s) lets go too; again: seconds until it can hold again
@@ -117,13 +118,15 @@ export const CONFIG = {
   stand: {
     // The rush of punches. time: longest it lasts; rest: seconds to recover from all of that; reach / wide: how far ahead, and how far off that line;
     // every: seconds of being hit per wound; kill: seconds that kill (these and rest: Midnight Toll, Four of a Kind); finish: seconds after which the last punch sends them flying (push / up)
-    rush: { time: 3, rest: [3.5, 2.2], reach: 2.7, wide: 0.8, every: [1, 0.65], kill: [2.8, 2], finish: 0.5, push: 17, up: 6 },
+    // echo: with Midnight Toll the last punch lands a second time, this many seconds later: a throw, no wound
+    rush: { time: 3, rest: [3.5, 2.2], reach: 2.7, wide: 0.8, every: [1, 0.65], kill: [2.8, 2], finish: 0.5, push: 17, up: 6, echo: 1.2 },
     // hold: seconds on A or X, while everyone gets a warning; time: how long it stands still; broken: cooldown when a wound breaks it off;
     // most: wounds from everything that hits you in it (it only kills who had two already, after `every` x 2 seconds of it); area: everyone closer than this (all of the map)
     stop: { hold: 2.5, time: 4, cooldown: 35, broken: 10, most: 2, area: 150 },
     // Cards: between: seconds between two; shuffle: until there are four new ones; radius: how close is a hit; four: seconds in which all four suits have to hit
     // someone to kill them; heal: steps a heart heals you; stun: how long a club keeps your hands from holding on; blast / push: of a diamond
-    card: { speed: 24, fly: 1.3, between: 0.25, shuffle: 1.2, radius: 0.18, four: 20, heal: 2, stun: 1.8, blast: 2, push: 13, stay: 6 },
+    // far: a card that flew further than this cuts one wound deeper
+    card: { speed: 24, fly: 1.3, between: 0.25, shuffle: 1.2, radius: 0.18, four: 20, heal: 2, stun: 1.8, blast: 2, push: 13, stay: 6, far: 8 },
     // 52 Pickup: hold: seconds on A or X; out / wait / back: seconds; reach: metres
     pickup: { hold: 0.7, cards: 52, reach: 6, out: 0.6, wait: 0.55, back: 0.6, cooldown: 10, push: 9 },
   },

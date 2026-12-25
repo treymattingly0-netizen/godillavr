@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.1715.0641';
-import { CONFIG } from './config.js?v=261225.1715.0641';
-import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, packWear, readWear, sizeOf, moveOf } from './roster.js?v=261225.1715.0641';
-import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.1715.0641';
-import { Gear, gearSamples } from './gear.js?v=261225.1715.0641';
-import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.1715.0641';
-import { kitSound } from './sfx.js?v=261225.1715.0641';
+import { clock } from './clock.js?v=261225.1738.61d1';
+import { CONFIG } from './config.js?v=261225.1738.61d1';
+import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, TRICK, indexOf, packKit, readKit, packWear, readWear, sizeOf, moveOf } from './roster.js?v=261225.1738.61d1';
+import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.1738.61d1';
+import { Gear, gearSamples } from './gear.js?v=261225.1738.61d1';
+import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.1738.61d1';
+import { readNinja } from './ninja.js?v=261225.1738.61d1';
+import { readStand } from './stands.js?v=261225.1738.61d1';
+import { kitSound } from './sfx.js?v=261225.1738.61d1';
 
 // Does what js/roster.js says. Like the other fighters' moves each is one message (KIT + which of the three), every device
 // works out the same, and applies it only to the gorillas it moves itself. Who's which fighter, and whether they're
@@ -29,9 +31,10 @@ export class Arsenal {
     this.recent = [];        // for wayAt
     this.thirds = new WeakMap(); // gorilla here -> weak punches it has taken
     this.cancels = [];       // (at, reach): other flying things a blade can cut away (set by main.js)
+    this.counts = [0, 0, 0]; this.since = [99, 99, 99]; this.still = 0; this.stored = 0; this.ready = false; // (for the tricks in js/roster.js)
     this._s = [0, 1].map(() => ({ last: V(), v: V(), path: V(), peak: 0, ready: false, known: false, still: 0 }));
     this._held = [false, false]; this._trigger = [true, true]; this._spent = false; this._pulseT = 0; this._drag = null;
-    this._p = V(); this._q = V(); this._d = V();
+    this._p = V(); this._q = V(); this._d = V(); this._n = V();
   }
 
   get i() { return this.powers.enabled ? indexOf(this.powers.fighter) : -1; }
@@ -48,9 +51,9 @@ export class Arsenal {
   // input: what the hands do in the play space. thumbs: A / X held
   update(dt, input, { desktop = false, thumbs = [false, false] } = {}) {
     const i = this.i, p = this.player, f = ROSTER[i], g = p.gore;
-    if (i !== this.was) { this.was = i; this.mode = this.tired = this.charge = this.guardT = 0; this._drag = null; this.felt.clear(); }
-    if (p.torn) { this.mode = this.charge = this.guardT = 0; this._drag = null; }
-    if (dt > 0) this._time(dt, f, g);
+    if (i !== this.was) { this.was = i; this.mode = this.tired = this.charge = this.guardT = 0; this._drag = null; this.felt.clear(); this.counts.fill(0); this.since.fill(99); this.stored = this.still = 0; this.ready = false; }
+    if (p.torn) { this.mode = this.charge = this.guardT = 0; this._drag = null; if (f?.id === 'retry') this.store(); } // (he remembers what happened)
+    if (dt > 0) { this._time(dt, f, g); this._tricks(dt, f); }
     if ((this._pulseT -= dt) <= 0) this._pulseT = 0.08;
     if (dt > 0) this._gestures(dt, input, desktop, thumbs, i, f);
     p.boost = !f ? 1 : this.mode > 0 ? f.special.boost ?? f.boost : this.tired > 0 ? 0.5 : f.boost;
@@ -76,6 +79,35 @@ export class Arsenal {
     this.tired = Math.max(0, this.tired - dt); this.armorT = Math.max(0, this.armorT - dt); this.guardT = Math.max(0, this.guardT - dt);
     if (this.mode > 0 && (this.mode -= dt) <= 0) this._endMode(f);
     if (f?.heal && g && !g.torn && g.wounds > 0) g.healT -= dt * (f.heal - 1);
+  }
+
+  // ---------- Tricks: what makes one of your moves better for a moment ----------
+  store() { this.stored = ROSTER[this.i]?.trick?.need ?? 0; }
+  // Would this move get it now?
+  _trick(f, slot) {
+    const t = f?.trick, g = this.player.gore, w = g?.wounds ?? 0; if (!t || t.slot !== slot) return false;
+    switch (t.when) {
+      case 'fast': return this.mode === 0 && this.player.velocity.length() >= t.need;
+      case 'air': return this.world.signedDistance(this.player.torsoPos) > t.need;
+      case 'still': return this.still >= t.need;
+      case 'third': return this.counts[slot] % t.need === t.need - 1;
+      case 'hurt': return w >= t.need;
+      case 'whole': return !w;
+      case 'after': return this.since[1] < t.need;
+      case 'stored': return this.stored > 0;
+      case 'adapted': { const now = clock(); for (const a of this.felt.values()) if (a.n >= f.adapt && a.until > now) return true; return false; }
+    }
+    return false;
+  }
+  _tricks(dt, f) {
+    const p = this.player, was = this.ready;
+    for (let s = 0; s < 3; s++) { this.since[s] += dt; if (this.since[s] > 6) this.counts[s] = 0; }
+    this.stored = Math.max(0, this.stored - (p.torn ? 0 : dt));
+    this.still = p.velocity.length() < 0.6 ? this.still + dt : 0;
+    this.ready = !p.torn && this._trick(f, f?.trick?.slot);
+    if (!this.ready) return;
+    if (!was) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.35, 70); // (you feel it)
+    if (R() < dt * 9) { const h = p.hands[R() < 0.5 ? 0 : 1]; if (h.tracked) { const at = h.view ?? h.pos; this.puffs.add(SPARK, at.x + (R() - 0.5) * 0.12, at.y, at.z + (R() - 0.5) * 0.12, (R() - 0.5) * 0.8, 1 + R(), (R() - 0.5) * 0.8, 0.007, 0.4, 0.5); } }
   }
 
   _endMode(f) {
@@ -122,8 +154,9 @@ export class Arsenal {
   }
 
   _fire(i, slot, hand, tilt = 0) {
-    const p = this.player, on = this.mode > 0, f = ROSTER[i], m = moveOf(i, slot, on), look = V().set(0, 0, -1).applyQuaternion(p.headQuat), body = ['nova', 'cheer', 'counter', 'mode', 'mend'].includes(m.do);
+    const p = this.player, on = this.mode > 0, f = ROSTER[i], trick = this._trick(f, slot), m = moveOf(i, slot, on, trick), look = V().set(0, 0, -1).applyQuaternion(p.headQuat), body = ['nova', 'cheer', 'counter', 'mode', 'mend'].includes(m.do);
     this.cool[i][slot] = m.cd / (on && f.special.haste || 1);
+    this.counts[slot]++; this.since[slot] = 0; if (trick) { this.stored = 0; if (f.trick.when === 'after') this.since[1] = 99; }
     if (m.do === 'counter') { this.guardT = m.time; kitSound('guard', p.torsoPos); return; } // (only once something hits you)
     if (m.do === 'mode') { this.mode = m.time; return; } // (everyone sees it in the pose)
     if (m.do === 'mend') { this._mend(i); return; }
@@ -132,9 +165,10 @@ export class Arsenal {
     const dir = slot === 0 || body || m.do === 'punch' ? look : p.pointing(hand, V());
     if (m.do === 'punch' && slot) o.copy(p.headPos);
     if (slot === 0) o.y -= 0.12 * p.size;
-    const r = hand | i << 1 | (on ? 64 : 0) | (Math.round((tilt / Math.PI + 1) * 7.5) & 15) << 7;
+    const r = hand | i << 1 | (on ? 64 : 0) | (Math.round((tilt / Math.PI + 1) * 7.5) & 15) << 7 | (trick ? TRICK : 0);
     this.api.pulse(hand, 1, slot === 2 ? 400 : 120);
     if (m.tired) this.tired = m.tired;
+    if (m.recoil) { p.velocity.addScaledVector(dir, -m.recoil); p.velocity.clampLength(0, 10); }
     if (f.special.feed && on && slot === 0) this._feed(o, dir, m);
     this._do('me', r, slot, o, dir);
     this.api.send(KIT + slot, o.toArray(), dir.toArray(), r);
@@ -166,7 +200,7 @@ export class Arsenal {
       const v = this.looks.get(this.remotes.locals[0]); if (v?.gear) v.gear.goal += Math.PI / 4;
       kitSound('wheel', p.headPos);
     }
-    if (f.armor && this.armorT <= 0 && !hit.atoms) { this.armorT = f.armor; kitSound('clank', p.torsoPos); this.puffs.blast(SPARK, 16, p.torsoPos, UP, { speed: 5, spread: 0.9, size: 0.015, life: 0.4 }); for (let k = 0; k < 2; k++) this.api.pulse(k, 0.7, 120); return false; }
+    if (f.armor && this.armorT <= 0 && !hit.atoms) { this.armorT = f.armor; kitSound('clank', p.torsoPos); if (f.trick?.when === 'stored') this.store(); this.puffs.blast(SPARK, 16, p.torsoPos, UP, { speed: 5, spread: 0.9, size: 0.015, life: 0.4 }); for (let k = 0; k < 2; k++) this.api.pulse(k, 0.7, 120); return false; }
     if (this.mode > 0 && f.special.size && hit.torn) { // a beaten giant drops out of it
       hit.torn = hit.atoms = false; hit.cut = hit.bite = null; hit.heavy = true; this.tired = 3; this.mode = 0; kitSound('down', p.torsoPos);
       this.puffs.blast(SMOKE, 30, p.torsoPos, UP, { speed: 5, spread: 0.9, size: 1.1, life: 1.6, from: 0.8 });
@@ -188,13 +222,15 @@ export class Arsenal {
   _brief(view, seconds, step) { if (this.fx.length < 70) this.fx.push(new Brief(view, seconds, step)); else view.dispose(); }
 
   _do(owner, r, slot, o, dir) {
-    const f = ROSTER[(r >> 1) & 31], on = !!(r & 64), m = moveOf((r >> 1) & 31, slot, on), s = this._stateOf(owner), hand = r & 1, me = owner === 'me', color = m.color, edge = m.edge ?? 0xffffff, tilt = (((r >> 7) & 15) / 7.5 - 1) * Math.PI;
+    const f = ROSTER[(r >> 1) & 31], on = !!(r & 64), m = moveOf((r >> 1) & 31, slot, on, !!(r & TRICK)), s = this._stateOf(owner), hand = r & 1, me = owner === 'me', color = m.color, edge = m.edge ?? 0xffffff, tilt = (((r >> 7) & 15) / 7.5 - 1) * Math.PI;
     const right = V().crossVectors(dir, UP); if (right.lengthSq() < 1e-4) right.set(1, 0, 0); right.normalize();
     const along = right.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(V().crossVectors(right, dir), Math.sin(tilt));
     const front = o.clone().addScaledVector(dir, (m.reach ?? 1) * 0.6), who = { m, f, owner, by: {} }; // (by: this one attack)
+    if (r & TRICK) { kitSound('trick', o); this._ringOf(o, 0.9, color); this.puffs.blast(SPARK, 14, o, dir, { speed: 7, spread: 0.5, size: 0.014, life: 0.45 }); }
     kitSound(m.sound ?? { cut: 'cut', punch: 'punch', whip: 'whip', bolt: 'shot', beam: 'beam', nova: 'boom', cone: 'boom', spikes: 'spikes', dash: 'dash', hook: 'hook', storm: 'wind', counter: 'boom', cheer: 'cheer' }[m.do], o);
     if (m.do === 'cut') {
       this._brief(new Glow(this.scene, ARC, color, edge).aim(o, dir, along).size(m.reach), 0.32);
+      for (let k = 1; k < (m.arcs ?? 1); k++) { const a = k * Math.PI / m.arcs, turned = along.clone().multiplyScalar(Math.cos(a)).addScaledVector(V().crossVectors(along, dir), Math.sin(a)); this._brief(new Glow(this.scene, ARC, color, edge).aim(o, dir, turned).size(m.reach), 0.32 + 0.07 * k); }
       if (m.cancel) this._cancel(owner, o, m.cancel);
       if (f.id === 'ember') this.puffs.blast(AIR, 16, front, along, { speed: 6, spread: 0.5, size: 0.12, life: 0.4 });
       this._everyone(who, o, dir, m.reach, m.wide);
@@ -260,7 +296,18 @@ export class Arsenal {
     for (const q of [who.state.torsoPos, who.state.headPos]) { const d = this._d.subVectors(q, o), l = d.length(); if (l < 0.5 * big || (l < reach + 0.2 * big && d.dot(dir) / l > wide)) return true; }
     return false;
   }
-  _everyone(a, o, dir, reach, wide) { for (const who of this.remotes.targets(a.owner)) if (this._ahead(who, o, dir, reach, wide)) this._hit(who, a, dir); }
+  _everyone(a, o, dir, reach, wide) { for (const who of this.remotes.targets(a.owner)) {
+    if (this._ahead(who, o, dir, reach, wide)) this._hit(who, a, dir); else if (a.m.chain) this._chain(who, a, o, dir, reach, wide);
+  } }
+  // Lightning that jumps from someone who was hit to whoever stands next to them. Everyone here only looks after their own.
+  _chain(who, a, o, dir, reach, wide) {
+    for (const x of [...this.remotes.locals, ...this.remotes.others()]) {
+      if (x === who || x === a.owner || (x.me && a.owner === 'me') || x.state.torn || x.state.orbFlags & 8192 || !this._ahead(x, o, dir, reach, wide)) continue;
+      const from = x.state.torsoPos, d = V().subVectors(who.state.torsoPos, from), l = d.length(); if (l > a.m.chain) continue;
+      d.divideScalar(Math.max(l, 0.01)); this._brief(new Glow(this.scene, BEAM, a.m.color, 0xffffff).aim(from, d).size(0.03, 0.03, l), 0.25); this.puffs.blast(SPARK, 12, who.state.torsoPos, d, { speed: 5, spread: 0.8, size: 0.014, life: 0.35 }); kitSound('spark', who.state.torsoPos);
+      this._hit(who, a, d); return;
+    }
+  }
 
   _blast(a, at, reach, { ring = false, quiet = false, hit = null } = {}) {
     const m = a.m;
@@ -276,6 +323,7 @@ export class Arsenal {
   _hit(who, { m, f, by }, dir, again = false) {
     const s = who.state, w = s.gore?.wounds ?? 0;
     let n = again ? 0 : m.wounds ?? 0;
+    if (n && m.shatter && ((s.iced ?? 0) > clock() || s.slowT > 0)) { n += m.shatter; kitSound('glass', s.torsoPos); this.puffs.blast(SPARK, 24, s.torsoPos, dir, { speed: 6, spread: 0.9, size: 0.02, life: 0.6 }); }
     if (n && m.third) { const c = this.thirds.get(who) ?? 0; this.thirds.set(who, c + 1); if (c % 3 < 2) n = 0; } // (gore.js forgets its count once someone is well)
     const now = clock(); this.recent = this.recent.filter((r) => now - r.t < 900); this.recent.push({ at: s.torsoPos.clone(), dir: dir.clone(), t: now });
     if (n) {
@@ -298,6 +346,7 @@ export class Arsenal {
     this.bolts = this.bolts.filter((b) => { if (b.owner === owner || b.at.distanceTo(at) > reach) return true; b.view.dispose(); this.puffs.blast(SPARK, 6, b.at, UP, { speed: 4, spread: 1, size: 0.015, life: 0.3 }); any = true; return false; });
     for (const f of this.cancels) any = f(owner, at, reach) || any;
     if (any) kitSound('clank', at);
+    if (any && owner === 'me') this.store();
   }
 
   // ---------- What flies ----------
@@ -338,6 +387,9 @@ export class Arsenal {
         }
         if (!wave && !over) for (const who of this.remotes.others()) if (who !== b.owner && !(who.state.orbFlags & 8192) && who.state.torsoPos.distanceTo(b.at) < m.size + 0.2 * this._big(who)) over = true;
         if (over) break;
+        if (m.bounce && !b.bounced && this.world.signedDistance(b.at, this._n) < Math.min(0.12, m.size)) { // off the wall, once
+          b.bounced = true; b.dir.addScaledVector(this._n, -2 * b.dir.dot(this._n)).normalize(); b.at.addScaledVector(this._n, 0.12); kitSound('glass', b.at); continue;
+        }
         if (this.world.signedDistance(b.at) < Math.min(0.12, m.size)) {
           const x = this.world.nearest;
           if (wave && m.carve && x?.breakable) { if (!b.cut.has(x)) { b.cut.add(x); this.ruin.carver.slice(x, b.at.clone(), V().crossVectors(b.dir, b.view.along).normalize(), b.dir); } } else over = true;
@@ -399,7 +451,7 @@ export class Arsenal {
 
   _dress(dt) {
     for (const who of [this.remotes.locals[0], ...this.remotes.players.values()]) {
-      const s = who.state, k = readWear((who.me ? this.player.kit : s.kit) || 0), gone = s.torn || !!(s.orbFlags & 8192);
+      const s = who.state, k = readWear((who.me ? this.player.kit : s.kit || s.stand || s.ninja) || 0), gone = s.torn || !!(s.orbFlags & 8192);
       let v = this.looks.get(who);
       if (!v) { if (!k) continue; this.looks.set(who, v = { gear: null, doing: 0, shell: null }); }
       if (v.gear && v.gear.id !== k?.id && !(gone && !k)) { v.gear.dispose(); v.gear = null; }
@@ -410,7 +462,7 @@ export class Arsenal {
         if (doing === MODE) { kitSound(m.sound ?? 'power', s.torsoPos); this._ringOf(s.torsoPos, m.size ? 5 : 2.2, m.color); this.puffs.blast(m.size ? SMOKE : AIR, 26, s.torsoPos, UP, { speed: 6, spread: 0.9, size: m.size ? 1.2 : 0.4, life: 1.2 }); }
       }
       v.doing = doing;
-      { const c = (who.me ? this.player.orbFlags : s.orbFlags) || 0; const fl = (c >> 15) & 3, fr = (c >> 17) & 3; v.gear?.update(dt, doing, [c & 0x40d0 || fl, c & 0x40e0 || fr], [fl, fr]); } // (js/purple.js: ORB_*, js/king.js: ORB_CUTS, js/hero.js: FIST_BIT)
+      { const c = (who.me ? this.player.orbFlags : s.orbFlags) || 0; const fl = (c >> 15) & 3, fr = (c >> 17) & 3, arm = (c >> 28) & 7, orb = readNinja(s.ninja || 0).hand, both = c & 0x80000 || (readStand(s.stand || 0) ?? {}).wind; v.gear?.update(dt, doing, [both || c & 0x40d0 || fl || arm % 2 || orb === 0, both || c & 0x40e0 || fr || (arm && arm % 2 === 0) || orb === 1], [fl, fr]); } // (js/purple.js: ORB_*, js/king.js: ORB_CUTS, js/hero.js: FIST_BIT, js/saiyan.js: CHARGING, js/simian.js: DOING)
       // A shell of light while something is going on
       const giant = doing === MODE && m.size, lit = !giant && (doing === CHARGING || doing === MODE || doing === GUARD);
       if (lit && !v.shell) v.shell = new Glow(this.scene, SHELL, m.color); else if (!lit && v.shell) { v.shell.dispose(); v.shell = null; }

@@ -61,6 +61,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await key(B, 'KeyX', true); await until(A, () => window.hits.length === 1); await key(B, 'KeyX', false);
   check('a shorter one ends with a punch that sends them flying', await until(A, () => window.__game.player.torsoPos.z < 0 && !window.__game.player.torn));
 
+  await until(A, () => !window.__game.stands.echoes.length, null, 8000); await A.waitForTimeout(500); // (Late Bell: that last punch comes back once)
   await fresh(); await rested();
   const z = await A.evaluate(() => { const g = window.__game; g.herd.add(); const n = g.herd.list.at(-1); n.rig.position.set(24, -0.9, 4); n.brain._think = () => {}; return g.player.torsoPos.z; });
   // A wound breaks it off

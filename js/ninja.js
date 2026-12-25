@@ -1,17 +1,18 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.1715.0641';
-import { CONFIG } from './config.js?v=261225.1715.0641';
-import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261225.1715.0641';
-import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261225.1715.0641';
-import { CHEST, holeAt, touched } from './bite.js?v=261225.1715.0641';
-import { Log, logMesh } from './log.js?v=261225.1715.0641';
-import { OrbHum, ninjaSound } from './sfx.js?v=261225.1715.0641';
+import { clock } from './clock.js?v=261225.1738.61d1';
+import { CONFIG } from './config.js?v=261225.1738.61d1';
+import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261225.1738.61d1';
+import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261225.1738.61d1';
+import { CHEST, holeAt, touched } from './bite.js?v=261225.1738.61d1';
+import { Log, logMesh } from './log.js?v=261225.1738.61d1';
+import { OrbHum, ninjaSound } from './sfx.js?v=261225.1738.61d1';
 
 // Shadow Ninja Gorilla, the sixth fighter.
 //   Spiral Orb: hold one grip and a ball of spinning energy forms on that palm (one at a time). Circle
 //     the other hand around it to feed it, then drive it into someone. Full, it goes right through them.
 //   Smoke Bomb: squeeze both grips at the same moment: a cloud of smoke, a log drops where you
 //     were (js/log.js), and nobody can see you for five seconds.
+//     Ambush: while you're unseen the orb fills twice as fast.
 //   Wall Cling: always on. Hands stay on any wall or ceiling until you pull them off quickly (js/player.js).
 // What others need to know travels in one number at the end of the pose (packNinja); smoke is
 // drawn by everyone when that number says someone went away or came back.
@@ -180,7 +181,7 @@ export class Ninja {
     o.spin.lerp(axis, 1 - Math.exp(-dt / 0.25));
     const speed = Math.min(G.orb.fastest, o.spin.length());
     if (speed > 2 && o.power < 1) {
-      const turns = speed * dt / (Math.PI * 2), was = o.turned; o.turned += turns;
+      const turns = speed * dt / (Math.PI * 2) * (this.left > 0 ? G.orb.ambush : 1), was = o.turned; o.turned += turns;
       o.power = Math.min(1, o.power + turns / G.orb.turns);
       if (Math.floor(o.turned * 2) !== Math.floor(was * 2)) ninjaSound('whirl', p.hands[o.i].view, o.power);
       if (o.power === 1) { ninjaSound('full', p.hands[o.i].view); for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 300); this._shock(this._p, null, 0.7, 0.3); }

@@ -21,8 +21,8 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { KIT, gapOf } from './roster.js?v=261225.1715.0641';
-import { CONFIG } from './config.js?v=261225.1715.0641';
+import { KIT, gapOf } from './roster.js?v=261225.1738.61d1';
+import { CONFIG } from './config.js?v=261225.1738.61d1';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -211,7 +211,7 @@ export class Net {
           if (msg.k === 15 && ((p.state.d[16] >> 28) & 7) < 3) return; // only with a blown-up fist
           if (msg.k === 16 && !(p.orb && now - p.orb.at < 1500 && msg.r >= 0 && msg.r / 100 < p.orb.power + 0.25)) return; // no stronger than the ball they were holding
           const st = p.state.d.length % 2 ? 0 : p.state.d.at(-1);
-          if (msg.k >= KIT) { const last = (p.lastKit ??= {}), s = msg.k - KIT, own = (msg.r & 127) * 3 + s; if (!Number.isInteger(msg.r) || msg.r < 0 || msg.r > 2047 || st < 1024 || (st & 31) !== ((msg.r >> 1) & 31) || now - (last[own] ?? -1e9) < gapOf(msg.r, s)) return; last[own] = now; } // (own: every fighter's moves load by themselves)
+          if (msg.k >= KIT) { const last = (p.lastKit ??= {}), s = msg.k - KIT, own = (msg.r & 127) * 3 + s; if (!Number.isInteger(msg.r) || msg.r < 0 || msg.r > 4095 || st < 1024 || (st & 31) !== ((msg.r >> 1) & 31) || now - (last[own] ?? -1e9) < gapOf(msg.r, s)) return; last[own] = now; } // (own: every fighter's moves load by themselves)
           else if (msg.k > 16 && (st < 512 || st >= 1024 || (st & 1) !== (msg.k === 17 ? 0 : 1) || (msg.k === 18 && ![0, 1, 2, 3].includes(msg.r)))) return; // only with that stand
           if (msg.k === 17 && !(now - p.windAt < 1500 && p.windAt - p.windFrom > CONFIG.stand.stop.hold * 600)) return; // nobody stops time without the warning
           if (msg.k === 12 || (msg.k === 11 && now - p.lastShot[8] > (CONFIG.saiyan.kame.time + 1) * 1000)) return;
