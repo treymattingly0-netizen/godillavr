@@ -76,6 +76,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/roster.js` | Fighters nine to twenty-eight, all as data: name, colour, three moves (`swing`, `shot`, `special`), speed, size, armor and so on. **To change the balance, or add a fighter, edit this** (and add its looks to `js/gear.js`). |
 | `js/arsenal.js` | Does what the roster says: gestures, cuts, bolts, beams, dashes, spikes, whirlwinds, changing form, armor, adapting. Shot kinds 20-22 (`r`: hand, fighter, changed form, tilt). What someone is doing travels in the extra number at the end of the pose, from 1024 up (`packKit`). The host checks how often with `gapOf`. |
 | `js/kitfx.js`, `js/gear.js` | How those moves look (one shader), and what the fighters wear and carry. |
+| `js/mirror.js` | The mirror, to the right of the gorilla machine: draws the scene again from behind the glass. Only when someone is within 5.5 m and looks at it; in VR the eyes take turns, one picture a frame, to spare the headset. |
 | `js/standmodel.js` | How the stands look: geometry in code, one skinned mesh and one picture each (`kit`), a simpler version for far away, the see-through ghost for their owner, all cards, after-image fists. |
 | `js/timestop.js` | How stopped time looks: the bubble, the dusk, the clock on the ground. |
 | `js/clock.js` | `clock()`: the time attacks and effects go by. It stands still while time is stopped. New attacks must use it instead of `performance.now()`, and the `flow` instead of `dt` in `main.js`. |
@@ -150,6 +151,7 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `arsenaltest.js` | The first ten fighters of `js/roster.js`: every move hits someone on another device, with the right number of wounds | 12/12 |
 | `arsenaltest2.js` | The other ten | 12/12 |
 | `arsenaltest3.js` | What's special: hands and buttons, host limits, the giant, getting straight back up, armor, adapting, the counter, cutting shots away, freezing | 27/27 |
+| `mirrortest.js` | The mirror (yourself in it, only drawn when needed, both eyes in VR), and that a giant's arms, hands and head stay together while growing | 11/11 |
 | `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 28/28 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
@@ -197,6 +199,8 @@ Test notes:
 - **Four of a Kind was buffed** in the same go: faster and wider cards, quicker reshuffle, 20 seconds for all four, hearts heal 2 steps, a rush that kills after 2 seconds (Midnight Toll: 2.8).
 - **No voice lines:** the stands had spoken lines for a day; the owner had them taken out. Don't bring them back unasked.
 - **The twenty fighters in `js/roster.js`:** the owner gave a list of characters from anime and games and asked for them "but make them balanced". Names, looks and moves are our own. All share one set of controls, so nobody has to learn twenty. Balance: one wound a hit; whoever has three dies from the next; strong moves are slow, close by or cost something. Try-again Gorilla is a joke on purpose (weak punches, back up at once), and so is Totally Real Psychic. A giant (`Player.setSize`, 2.5x) is slow and easier to hit (`Player.girth`), and falls out of it instead of dying.
+- **Sizes:** a big gorilla's avatar is worked out small and scaled at its root, so anything inside `avatar.root` is in its own measure, not the world's. Use `Avatar.plain` (taking it apart), `touched`/`holeAt` (hits), and never `mesh.lookAt` in there: that made giants' arms float off.
+- **The mirror** is the owner's wish. It stands far enough from the start on purpose: drawing the world twice for everyone who has just joined was too slow. If it ever feels slow on the headset, lower `far` or `pixels` in `js/mirror.js` first.
 - **Cutting the map:** the owner asked for slashes to cut the smaller piece off whatever block they hit, and for Hollow Purple to carve holes. Only blocks marked `breakable` in `main.js`, and the ground. The loose piece is only for looks (you can't stand on it); what stays is solid in its new shape and grows back.
 - **No limited-time notice on the computer** (owner's wish).
 - **Nobody is muted when they die** (owner's wish). Dead players come back at the start, where distance made them all but silent. While someone is dead and for 12 s after, they and the others hear each other well at any distance (`DEAD` in `js/voice.js`). 

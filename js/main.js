@@ -1,31 +1,32 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0634.d6c3';
-import { World } from './world.js?v=261225.0634.d6c3';
-import { Player } from './player.js?v=261225.0634.d6c3';
-import { Avatar } from './avatar.js?v=261225.0634.d6c3';
-import { DesktopSim } from './desktop.js?v=261225.0634.d6c3';
-import { Net, MAX_PLAYERS } from './net.js?v=261225.0634.d6c3';
-import { RemotePlayers, packPlayer } from './remote.js?v=261225.0634.d6c3';
-import { Voice } from './voice.js?v=261225.0634.d6c3';
-import { Computer } from './computer.js?v=261225.0634.d6c3';
-import { HollowPurple } from './purple.js?v=261225.0634.d6c3';
-import { King } from './king.js?v=261225.0634.d6c3';
-import { Saiyan } from './saiyan.js?v=261225.0634.d6c3';
-import { Regrow } from './regrow.js?v=261225.0634.d6c3';
-import { Simian } from './simian.js?v=261225.0634.d6c3';
-import { Ninja } from './ninja.js?v=261225.0634.d6c3';
-import { OneHit } from './hero.js?v=261225.0634.d6c3';
-import { ShrineView } from './shrine.js?v=261225.0634.d6c3';
-import { Domain } from './domain.js?v=261225.0634.d6c3';
-import { Gore } from './gore.js?v=261225.0634.d6c3';
-import { Herd, Spawner } from './npc.js?v=261225.0634.d6c3';
-import { Stands } from './stands.js?v=261225.0634.d6c3';
-import { Arsenal } from './arsenal.js?v=261225.0634.d6c3';
-import { ROSTER, KIT } from './roster.js?v=261225.0634.d6c3';
-import { stopped } from './clock.js?v=261225.0634.d6c3';
-import { tickFx } from './orbfx.js?v=261225.0634.d6c3';
-import { XRInput } from './xrinput.js?v=261225.0634.d6c3';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0743.cce9';
+import { World } from './world.js?v=261225.0743.cce9';
+import { Player } from './player.js?v=261225.0743.cce9';
+import { Avatar } from './avatar.js?v=261225.0743.cce9';
+import { DesktopSim } from './desktop.js?v=261225.0743.cce9';
+import { Net, MAX_PLAYERS } from './net.js?v=261225.0743.cce9';
+import { RemotePlayers, packPlayer } from './remote.js?v=261225.0743.cce9';
+import { Voice } from './voice.js?v=261225.0743.cce9';
+import { Computer } from './computer.js?v=261225.0743.cce9';
+import { HollowPurple } from './purple.js?v=261225.0743.cce9';
+import { King } from './king.js?v=261225.0743.cce9';
+import { Saiyan } from './saiyan.js?v=261225.0743.cce9';
+import { Regrow } from './regrow.js?v=261225.0743.cce9';
+import { Simian } from './simian.js?v=261225.0743.cce9';
+import { Ninja } from './ninja.js?v=261225.0743.cce9';
+import { OneHit } from './hero.js?v=261225.0743.cce9';
+import { ShrineView } from './shrine.js?v=261225.0743.cce9';
+import { Domain } from './domain.js?v=261225.0743.cce9';
+import { Gore } from './gore.js?v=261225.0743.cce9';
+import { Herd, Spawner } from './npc.js?v=261225.0743.cce9';
+import { Stands } from './stands.js?v=261225.0743.cce9';
+import { Arsenal } from './arsenal.js?v=261225.0743.cce9';
+import { Mirror } from './mirror.js?v=261225.0743.cce9';
+import { ROSTER, KIT } from './roster.js?v=261225.0743.cce9';
+import { stopped } from './clock.js?v=261225.0743.cce9';
+import { tickFx } from './orbfx.js?v=261225.0743.cce9';
+import { XRInput } from './xrinput.js?v=261225.0743.cce9';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261225.0743.cce9';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -257,6 +258,12 @@ arsenal.cancels.push((owner, at, reach) => { let any = false; for (let i = purpl
 const regrow = new Regrow(player, remotes, purple, hero.puffs, powerApi);
 let backAt = 0; // when you're back in one piece (real time: slow devices don't stay dead longer)
 const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
+// In the mirror you see all of yourself, also your head (and a hat), which you don't see from inside it.
+const mirror = new Mirror(scene, world, (on) => {
+  const all = [avatar.head, arsenal.looks.get(remotes.locals[0])?.gear?.on.head];
+  if (on) mirror.seen = all.map((o) => o?.visible);
+  all.forEach((o, i) => { if (o) o.visible = on || mirror.seen[i]; });
+});
 const domain = new Domain(scene, player, remotes, purple, king, apiOf('domain'));
 saiyan.allowed = (spot) => domain.allows(spot);
 domain.decides = () => herd.mine; domain.puffs = hero.puffs;
@@ -377,6 +384,7 @@ renderer.setAnimationLoop((time, frame) => {
   if (player.torn && performance.now() >= backAt) respawn();
   const vr = renderer.xr.isPresenting;
   saiyan.fly(dt, vr ? xrInput.stick : desktop.stick);
+  arsenal.grow(flow);
   player.update(dt, input);
   herd.update(dt);
   domain.contain(); // nobody walks out of a domain
@@ -399,6 +407,7 @@ renderer.setAnimationLoop((time, frame) => {
   // You hear from where you really look, also while your body is frozen.
   voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion), player.torn);
   computer.update(dt, player);
+  mirror.update();
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
@@ -438,4 +447,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, stands, arsenal, regrow, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };
+window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, stands, arsenal, mirror, regrow, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };

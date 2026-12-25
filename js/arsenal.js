@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0634.d6c3';
-import { CONFIG } from './config.js?v=261225.0634.d6c3';
-import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, sizeOf, moveOf } from './roster.js?v=261225.0634.d6c3';
-import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.0634.d6c3';
-import { Gear, gearSamples } from './gear.js?v=261225.0634.d6c3';
-import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.0634.d6c3';
-import { kitSound } from './sfx.js?v=261225.0634.d6c3';
+import { clock } from './clock.js?v=261225.0743.cce9';
+import { CONFIG } from './config.js?v=261225.0743.cce9';
+import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, sizeOf, moveOf } from './roster.js?v=261225.0743.cce9';
+import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.0743.cce9';
+import { Gear, gearSamples } from './gear.js?v=261225.0743.cce9';
+import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.0743.cce9';
+import { kitSound } from './sfx.js?v=261225.0743.cce9';
 
 // Does what js/roster.js says. Like the other fighters' moves each is one message (KIT + which of the three), every device
 // works out the same, and applies it only to the gorillas it moves itself. Who's which fighter, and whether they're
@@ -25,7 +25,7 @@ export class Arsenal {
     this.was = -1;           // the fighter you were last frame
     this.felt = new Map();   // fighter who hit you -> { n, until } (for who gets used to it)
     this.bolts = []; this.beams = []; this.storms = []; this.runs = []; this.fx = [];
-    this.looks = new Map();  // gorilla -> { gear, size, doing, shell }
+    this.looks = new Map();  // gorilla -> { gear, doing, shell }
     this.recent = [];        // for wayAt
     this.thirds = new WeakMap(); // gorilla here -> weak punches it has taken
     this.cancels = [];       // (at, reach): other flying things a blade can cut away (set by main.js)
@@ -55,9 +55,6 @@ export class Arsenal {
     if (dt > 0) this._gestures(dt, input, desktop, thumbs, i, f);
     p.boost = !f ? 1 : this.mode > 0 ? f.special.boost ?? f.boost : this.tired > 0 ? 0.5 : f.boost;
     p.kit = f && !p.torn ? packKit(i, this.doing) : 0;
-    // Growing and shrinking
-    const want = f ? sizeOf({ i, doing: this.doing }) : 1, step = dt * 3.2;
-    if (p.size !== want && !p.helpless) p.setSize(Math.abs(want - p.size) <= step ? want : p.size + Math.sign(want - p.size) * step);
     if (this._drag && dt > 0) {
       const d = this._drag; d.t -= dt;
       if (p.helpless || d.t <= 0 || (d.to && d.to.distanceTo(p.headPos) < 1.3)) { this._drag = null; if (!p.helpless) p.knock(d.v.clone().multiplyScalar(d.to ? 0.45 : 0.3)); } else p.drag(d.v);
@@ -65,6 +62,13 @@ export class Arsenal {
     this._fly(dt); this._shine(dt);
     this.fx = this.fx.filter((x) => x.update());
     this._dress(dt);
+  }
+
+  // Growing and shrinking. Before you're moved and drawn, so your body, hands and eyes always fit together.
+  grow(dt) {
+    const p = this.player, i = this.i, want = i >= 0 ? sizeOf({ i, doing: this.doing }) : 1, step = dt * 3.2;
+    if (p.size !== want && !p.helpless) p.setSize(Math.abs(want - p.size) <= step ? want : p.size + Math.sign(want - p.size) * step);
+    this.remotes.locals[0].avatar.size = p.size;
   }
 
   _time(dt, f, g) {
@@ -397,12 +401,10 @@ export class Arsenal {
     for (const who of [this.remotes.locals[0], ...this.remotes.players.values()]) {
       const s = who.state, k = readKit((who.me ? this.player.kit : s.kit) || 0), gone = s.torn || !!(s.orbFlags & 8192);
       let v = this.looks.get(who);
-      if (!v) { if (!k) continue; this.looks.set(who, v = { gear: null, doing: 0, size: 1, shell: null }); }
+      if (!v) { if (!k) continue; this.looks.set(who, v = { gear: null, doing: 0, shell: null }); }
       if (v.gear && v.gear.i !== k?.i && !(gone && !k)) { v.gear.dispose(); v.gear = null; }
       if (k && !v.gear) v.gear = new Gear(who.avatar, k.i);
-      const doing = gone ? 0 : k?.doing ?? 0, m = k && ROSTER[k.i].special, want = gone ? 1 : sizeOf(k);
-      v.size = Math.abs(want - v.size) < dt * 3.2 ? want : v.size + Math.sign(want - v.size) * dt * 3.2;
-      who.avatar.size = who.me ? this.player.size : v.size;
+      const doing = gone ? 0 : k?.doing ?? 0, m = k && ROSTER[k.i].special;
       if (m && doing !== v.doing) {
         if (doing === CHARGING) kitSound('charge', s.torsoPos);
         if (doing === MODE) { kitSound(m.sound ?? 'power', s.torsoPos); this._ringOf(s.torsoPos, m.size ? 5 : 2.2, m.color); this.puffs.blast(m.size ? SMOKE : AIR, 26, s.torsoPos, UP, { speed: 6, spread: 0.9, size: m.size ? 1.2 : 0.4, life: 1.2 }); }
@@ -410,12 +412,13 @@ export class Arsenal {
       v.doing = doing;
       v.gear?.update(dt, doing);
       // A shell of light while something is going on
-      const lit = doing === CHARGING || doing === MODE || doing === GUARD;
+      const giant = doing === MODE && m.size, lit = !giant && (doing === CHARGING || doing === MODE || doing === GUARD);
       if (lit && !v.shell) v.shell = new Glow(this.scene, SHELL, m.color); else if (!lit && v.shell) { v.shell.dispose(); v.shell = null; }
+      if (giant && dt > 0 && R() < dt * 9) { const a = R() * 6.28, z = who.avatar.size; this.puffs.add(SMOKE, s.torsoPos.x + Math.cos(a) * 0.3 * z, s.torsoPos.y - 0.1 * z, s.torsoPos.z + Math.sin(a) * 0.3 * z, Math.cos(a) * 0.5, 0.5, Math.sin(a) * 0.5, 0.16 * z, 0.8, 0.8); } // (a bit of steam, low, so nobody's face disappears)
       if (!lit) continue;
       v.shell.u.color.value.set(m.color); const mid = this._p.copy(s.torsoPos).lerp(s.headPos, 0.4), z = who.avatar.size;
       v.shell.mesh.position.copy(mid); v.shell.size((doing === CHARGING ? 0.62 + 0.08 * Math.sin(clock() / 70) : 0.5) * z).show(0.5, (who.me ? 0.35 : 1) * (doing === MODE ? 0.6 : 1));
-      if (dt > 0 && R() < dt * 26) { const a = R() * 6.28, q = 0.5 * z; if (doing === CHARGING) this.puffs.add(SPARK, mid.x + Math.cos(a) * q, mid.y - 0.3, mid.z + Math.sin(a) * q, -Math.cos(a), 3, -Math.sin(a), 0.014, 0.5, 0.5); else this.puffs.add(m.size ? SMOKE : AIR, mid.x + Math.cos(a) * q * 0.6, mid.y, mid.z + Math.sin(a) * q * 0.6, 0, 1.6, 0, 0.3 * z, 0.7, 0.5); }
+      if (dt > 0 && R() < dt * 26) { const a = R() * 6.28, q = 0.5 * z; if (doing === CHARGING) this.puffs.add(SPARK, mid.x + Math.cos(a) * q, mid.y - 0.3, mid.z + Math.sin(a) * q, -Math.cos(a), 3, -Math.sin(a), 0.014, 0.5, 0.5); else this.puffs.add(AIR, mid.x + Math.cos(a) * q * 0.6, mid.y, mid.z + Math.sin(a) * q * 0.6, 0, 1.6, 0, 0.3 * z, 0.7, 0.5); }
     }
     for (const [who, v] of this.looks) if (!who.me && !this.remotes.has(who)) { v.shell?.dispose(); this.looks.delete(who); }
   }

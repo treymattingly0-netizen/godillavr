@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261225.0634.d6c3';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261225.0634.d6c3';
-import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261225.0634.d6c3';
-import { SURFACES } from './world.js?v=261225.0634.d6c3';
-import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { fleshMat, longBone } from './flesh.js?v=261225.0743.cce9';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261225.0743.cce9';
+import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261225.0743.cce9';
+import { SURFACES } from './world.js?v=261225.0743.cce9';
+import { CONFIG } from './config.js?v=261225.0743.cce9';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -364,7 +364,7 @@ export class Avatar {
 
     this._yaw = new THREE.Quaternion();
     this._up = new THREE.Vector3(0, 1, 0);
-    this._v = new THREE.Vector3();
+    this._v = new THREE.Vector3(); this._aim = new THREE.Matrix4();
     this._shoulder = new THREE.Vector3();
     this._wrist = new THREE.Vector3();
     this._elbow = new THREE.Vector3();
@@ -536,7 +536,7 @@ export class Avatar {
   _place(mesh, from, to) {
     mesh.position.copy(from);
     mesh.scale.set(1, 1, Math.max(0.01, from.distanceTo(to)));
-    mesh.lookAt(to);
+    mesh.quaternion.setFromRotationMatrix(this._aim.lookAt(to, from, this._up)); // (not mesh.lookAt: that takes places in the world, and a giant's are scaled)
   }
 
   // A charged fist (see hero.js). heat: on fire, red: glowing red (0-1 each)
@@ -570,6 +570,14 @@ export class Avatar {
     const tip = this.handMeshes[i].userData.joints[0][1];
     tip.updateWorldMatrix(true, false);
     return out.set(0, 0, -INDEX_TIP - beyond).applyMatrix4(tip.matrixWorld);
+  }
+
+  // For whoever takes the body apart (js/gore.js): a big one's parts as a normal one's, right where it is, while `f` runs
+  plain(f) {
+    const k = this.size ?? 1; if (k === 1) return f();
+    const by = this.torso.position.clone().multiplyScalar(k - 1), move = (s) => { for (const o of this.root.children) o.position.addScaledVector(by, s); };
+    move(1); this.root.scale.setScalar(1); this.size = 1; this.root.updateMatrixWorld(true);
+    try { return f(); } finally { move(-1); this.root.scale.setScalar(k); this.size = k; }
   }
 
   update(player, showHead, dt) {

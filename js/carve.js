@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0634.d6c3';
-import { CONFIG } from './config.js?v=261225.0634.d6c3';
-import { slashSound } from './sfx.js?v=261225.0634.d6c3';
-import { sharedFx } from './orbfx.js?v=261225.0634.d6c3';
+import { clock } from './clock.js?v=261225.0743.cce9';
+import { CONFIG } from './config.js?v=261225.0743.cce9';
+import { slashSound } from './sfx.js?v=261225.0743.cce9';
+import { sharedFx } from './orbfx.js?v=261225.0743.cce9';
 
 // Cutting blocks: a slash slices one clean in two and the smaller piece falls off; Hollow Purple
 // drills a tunnel right through. Hands and bodies feel the new shape (World.distanceTo).

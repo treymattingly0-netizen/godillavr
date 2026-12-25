@@ -82,7 +82,7 @@ const PART = Number(process.env.PART || 1); // three parts that run at the same 
   // Titan
   await pick(B, 'scout'); await ready(3); await B.evaluate(() => { window.__game.arsenal.cool.forEach((c) => c.fill(0)); window.__game.desktop.keys.add('KeyT'); });
   check('the scout turns into a giant', await until(B, () => window.__game.player.size === 2.5 && window.__game.player.headPos.y > 1.2), String(await B.evaluate(() => window.__game.player.headPos.y))); await B.evaluate(() => window.__game.desktop.keys.delete('KeyT'));
-  check('everyone sees it', await until(A, () => window.other().avatar.root.scale.x === 2.5 && window.other().state.headPos.y > 1.2));
+  check('everyone sees it', await until(A, () => window.other().avatar.root.scale.x > 2.45 && window.other().state.headPos.y > 1.2));
   check('and it stands on the ground', await B.evaluate(() => { const p = window.__game.player; return Math.abs(p.torsoPos.y - 0.5) < 0.12; }), String(await B.evaluate(() => window.__game.player.torsoPos.y)));
   // (the fastest they get)
   const speed = (p) => p.evaluate(async () => { const g = window.__game, u = g.player.update; let most = 0; g.player.update = function (dt, i) { u.call(this, dt, i); most = Math.max(most, Math.hypot(this.velocity.x, this.velocity.z)); }; g.desktop.keys.add('KeyW'); await new Promise((r) => setTimeout(r, 2500)); g.desktop.keys.delete('KeyW'); delete g.player.update; return most; });

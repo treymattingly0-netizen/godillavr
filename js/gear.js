@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROSTER, MODE } from './roster.js?v=261225.0634.d6c3';
+import { ROSTER, MODE } from './roster.js?v=261225.0743.cce9';
 
 // What the fighters in js/roster.js wear and carry: a few simple shapes on the head, the back and the hands. Our own designs.
 // Each place is one mesh with colors in its corners, and one more for what glows.

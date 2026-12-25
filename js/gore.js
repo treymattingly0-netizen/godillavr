@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0634.d6c3';
-import { goreSound, regrowSound } from './sfx.js?v=261225.0634.d6c3';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261225.0634.d6c3';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261225.0634.d6c3';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261225.0634.d6c3';
-import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261225.0634.d6c3';
-import { TornBodies } from './ragdoll.js?v=261225.0634.d6c3';
-import { Atoms } from './atoms.js?v=261225.0634.d6c3';
-import { SHAPES } from './avatar.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0743.cce9';
+import { goreSound, regrowSound } from './sfx.js?v=261225.0743.cce9';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261225.0743.cce9';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261225.0743.cce9';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261225.0743.cce9';
+import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261225.0743.cce9';
+import { TornBodies } from './ragdoll.js?v=261225.0743.cce9';
+import { Atoms } from './atoms.js?v=261225.0743.cce9';
+import { SHAPES } from './avatar.js?v=261225.0743.cce9';
 
 // What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -156,7 +156,7 @@ export class Gore {
       this.blood.drop(this._p, this._q.set((R() - 0.5) * 0.5, -0.3, (R() - 0.5) * 0.5), 0.007 + R() * 0.006, 0.07 + R() * 0.1);
     }
     if (g.wounds === 3 && avatar.wounds?.beat(this.blood.now)) { // the open chest spurts with every heartbeat
-      const front = this._d.set(-0.02, 0.04, -0.17).applyQuaternion(avatar.torso.quaternion), at = this._p.copy(avatar.torso.position).add(front), way = front.setY(0.5).normalize().multiplyScalar(1.6);
+      const front = this._d.set(-0.02, 0.04, -0.17).applyQuaternion(avatar.torso.quaternion), at = this._p.copy(state.torsoPos).addScaledVector(front, avatar.size ?? 1), way = front.setY(0.5).normalize().multiplyScalar(1.6);
       this.blood.spray(at.clone(), way.clone(), { n: 7, speed: 0.5, up: 0.7, size: 0.013, mark: 0.12, threads: 1 });
     }
     for (let i = 0; i < 2; i++) {
@@ -181,11 +181,11 @@ export class Gore {
     for (let i = 0; i < 2; i++) {
       const is = g.arms[i], was = s.left[i], left = armLeft(is, g.cut[i]);
       if (left < was - 0.01) {
-        const at = avatar.arms[i].upper.position.lengthSq() > 0 && this.torn.shed(avatar, i, was, left, this.api.wayAt(who.state.torsoPos), !!who.me);
+        const at = avatar.arms[i].upper.position.lengthSq() > 0 && avatar.plain(() => this.torn.shed(avatar, i, was, left, this.api.wayAt(who.state.torsoPos), !!who.me));
         s.spurt[i] = 0; s.grow[i] = 0;
         goreSound('limb', who.state.torsoPos);
         if (at) { this.blood.spray(at, this._d.set(0, 0, 0), { n: 45, speed: 3, up: 3.2, size: 0.02, mark: 0.4, threads: 10, mist: 6 }); this._lumps([0, 1, 3, 2, 2, 0, 0, 0, 0], at, this._d.set(0, 0, 0), false, avatar.fur.color); }
-      } else if (left > was + 0.01) { s.grow[i] = 0; s.spurt[i] = 9; if (state.mending || state.orbFlags < 0) regrowSound('snap', avatar.arms[i].upper.position); }
+      } else if (left > was + 0.01) { s.grow[i] = 0; s.spurt[i] = 9; if (state.mending || state.orbFlags < 0) regrowSound('snap', state.torsoPos); }
       avatar.setArm(i, is, left);
       s.arms[i] = is; s.left[i] = left;
       // Growing back while they heal themselves (js/regrow.js): half an arm at a time. If they stop, it withers.
@@ -211,7 +211,7 @@ export class Gore {
   _cleave(who, waist, dir) {
     const at = who.state.torsoPos, way = V();
     if (dir) way.set(dir.x, 0, dir.z).normalize();
-    this.torn.cleave(who.avatar, waist, way, !!who.me);
+    who.avatar.plain(() => this.torn.cleave(who.avatar, waist, way, !!who.me));
     who.avatar.setTorn(true);
     goreSound('limb', at); goreSound('burst', at);
     this.blood.spray(waist ? at : who.state.headPos, way.clone().multiplyScalar(2.5), { n: 130, speed: 3.6, up: 4.6, size: 0.022, mark: 0.5, threads: 22, mist: 14 });
@@ -225,7 +225,7 @@ export class Gore {
   _holed(who, holes, dir) {
     const at = holes.at(-1)?.part ? who.state.headPos : who.state.torsoPos, way = V();
     if (dir) way.set(dir.x, 0, dir.z).normalize(); else way.set(R() - 0.5, 0, R() - 0.5).normalize();
-    this.torn.hole(who.avatar, holes, way, !!who.me);
+    who.avatar.plain(() => this.torn.hole(who.avatar, holes, way, !!who.me));
     who.avatar.setTorn(true);
     goreSound('limb', at); goreSound('burst', at);
     this.blood.spray(at, way.clone().multiplyScalar(6), { n: 170, speed: 3, up: 3.2, size: 0.022, mark: 0.55, threads: 24, mist: 20 });
@@ -250,7 +250,7 @@ export class Gore {
   _atomise(who, dir) {
     const at = who.state.torsoPos, way = V();
     if (dir) way.set(dir.x, 0, dir.z).normalize();
-    this.atoms.scatter(who.avatar, way);
+    who.avatar.plain(() => this.atoms.scatter(who.avatar, way));
     who.avatar.setTorn(true);
     goreSound('atoms', at);
     this.blood.spray(at, way, { n: 90, speed: 3.5, up: 3.5, size: 0.008, mark: 0.22, mist: 30 });
@@ -274,7 +274,7 @@ export class Gore {
     const at = who.state.torsoPos, way = V();
     if (dir) way.set(dir.x, 0, dir.z).normalize(); else way.set(R() - 0.5, 0, R() - 0.5).normalize();
     way.multiplyScalar(5.5);
-    this.torn.rip(who.avatar, way, !!who.me);
+    who.avatar.plain(() => this.torn.rip(who.avatar, way, !!who.me));
     who.avatar.setTorn(true);
     goreSound('rip', at);
     this.blood.spray(at, way, { n: 230, speed: 6.5, up: 5.5, size: 0.025, mark: 0.65, threads: 30, mist: 26 });

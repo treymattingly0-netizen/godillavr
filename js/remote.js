@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261225.0634.d6c3';
-import { packBody, readBody } from './bite.js?v=261225.0634.d6c3';
-import { MAX_PLAYERS, validPose } from './net.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0743.cce9';
+import { Avatar } from './avatar.js?v=261225.0743.cce9';
+import { packBody, readBody } from './bite.js?v=261225.0743.cce9';
+import { MAX_PLAYERS, validPose } from './net.js?v=261225.0743.cce9';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -115,6 +116,9 @@ class RemotePlayer {
       s.hands[i].quat?.slerp(t.handQuats[i], k);
     }
     s.headYaw = this._euler.setFromQuaternion(s.headQuat, 'YXZ').y;
+    // How big they are shows in how far their head is above their body (js/arsenal.js)
+    const size = s.kit && !s.torn ? Math.max(1, Math.min(3, (s.headPos.y - s.torsoPos.y) / CONFIG.torsoOffset)) : 1;
+    this.avatar.size = size < 1.03 ? 1 : size;
     this.avatar.update(s, true, dt);
   }
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { make, step, fbm, lerp3, musclePaint, MUSCLE } from './flesh.js?v=261225.0634.d6c3';
-import { SHAPES } from './avatar.js?v=261225.0634.d6c3';
+import { make, step, fbm, lerp3, musclePaint, MUSCLE } from './flesh.js?v=261225.0743.cce9';
+import { SHAPES } from './avatar.js?v=261225.0743.cce9';
 
 // Round holes that Red and Purple punch through a body, exactly where they hit, and arms cut through anywhere.
 //
@@ -44,10 +44,12 @@ function through(part, o, d) {
 export const armLeft = (gone, cut) => (!gone ? 2 : gone === 1 ? (cut >= 1 && cut < 2 ? cut : 1) : cut > 0 && cut < 1 ? cut : 0);
 
 const _p = V(), _q = new THREE.Quaternion(), _a = V(), _z = V();
+const _at = new THREE.Vector3();
 const inside = (group, at, out) => out.copy(at).sub(group.position).applyQuaternion(_q.copy(group.quaternion).invert());
 // Which part of a gorilla a ball at `at` touches: { part } or { arm, cut: how far along (see armLeft) }, or null.
 export function touched(avatar, at, radius) {
-  let best = null, near = radius;
+  const size = avatar.size ?? 1; at = _at.copy(at).divideScalar(size); // (in a giant's own measure, see Avatar.update)
+  let best = null, near = radius / size;
   if (avatar.torso.position.distanceTo(at) > 14) return null;
   for (const [part, group] of [[CHEST, avatar.torso], [SKULL, avatar.head]]) { const d = outside(part, inside(group, at, _p)); if (d < near) { near = d; best = { part }; } }
   for (let i = 0; i < 2; i++) {
@@ -66,7 +68,7 @@ export function touched(avatar, at, radius) {
 
 // A hole where a ball flying along `dir` met this part. most: how far from the middle it can be
 export function holeAt(avatar, part, at, dir, r, most = 1) {
-  const group = part ? avatar.head : avatar.torso, o = inside(group, at, V()), d = dir.clone().normalize().applyQuaternion(_q.copy(group.quaternion).invert());
+  const group = part ? avatar.head : avatar.torso, o = inside(group, _at.copy(at).divideScalar(avatar.size ?? 1), V()), d = dir.clone().normalize().applyQuaternion(_q.copy(group.quaternion).invert());
   o.addScaledVector(d, -o.dot(d)); // sideways from the middle
   const off = o.length();
   if (off > 0.001) o.setLength(Math.min(most, Math.max(0, off - 0.03))); // (well into the body, not just a scratch)
