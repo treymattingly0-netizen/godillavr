@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0511.165e';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261225.0511.165e';
-import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261225.0511.165e';
-import { CHEST, holeAt, touched } from './bite.js?v=261225.0511.165e';
-import { Log, logMesh } from './log.js?v=261225.0511.165e';
-import { OrbHum, ninjaSound } from './sfx.js?v=261225.0511.165e';
+import { clock } from './clock.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261225.0634.d6c3';
+import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261225.0634.d6c3';
+import { CHEST, holeAt, touched } from './bite.js?v=261225.0634.d6c3';
+import { Log, logMesh } from './log.js?v=261225.0634.d6c3';
+import { OrbHum, ninjaSound } from './sfx.js?v=261225.0634.d6c3';
 
 // Shadow Ninja Gorilla, the sixth fighter.
 //   Spiral Orb: hold one grip and a ball of spinning energy forms on that palm (one at a time). Circle
@@ -227,7 +227,7 @@ export class Ninja {
     if (power >= O.drills) for (const b of [...this.world.boxes]) if (b.breakable && b.distanceToPoint(o) < sizeOf(power) + 0.12) { if (full) this.ruin.shatter(b, dir); else this.ruin.carver.drill(b, o, dir, 0.12 + 0.4 * power); }
     for (const who of this.remotes.targets(owner)) {
       const s = who.state;
-      if (Math.min(o.distanceTo(s.torsoPos), o.distanceTo(s.headPos)) > reach) continue;
+      if (Math.min(o.distanceTo(s.torsoPos), o.distanceTo(s.headPos)) > reach + s.girth) continue;
       this.recent = this.recent.filter((r) => now - r.t < 900); this.recent.push({ at: s.torsoPos.clone(), dir: dir.clone(), t: now });
       if (who.me) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 350);
       const by = { spiral: now };

@@ -73,6 +73,9 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
 | `js/ninja.js` | The sixth fighter, Shadow Ninja Gorilla: Spiral Orb (shot kind 16, `r` = strength 0-100), Smoke Bomb, Wall Cling. His ball and smoke travel in one extra number at the end of the pose (`packNinja`). `avatar.hidden` makes a gorilla vanish. Settings in `CONFIG.ninja`. |
 | `js/log.js` | The log a vanishing ninja leaves behind. |
 | `js/stands.js` | The seventh and eighth fighters, Midnight Toll and Four of a Kind: Stand Rush (both), Time Stop (shot kind 17), cards (18, `r` = suit 0-3), 52 Pickup (19). Which stand, if it's rushing and how many cards are left travel in the extra number at the end of the pose, from 512 up (`packStand`). Settings in `CONFIG.stand`. |
+| `js/roster.js` | Fighters nine to twenty-eight, all as data: name, colour, three moves (`swing`, `shot`, `special`), speed, size, armor and so on. **To change the balance, or add a fighter, edit this** (and add its looks to `js/gear.js`). |
+| `js/arsenal.js` | Does what the roster says: gestures, cuts, bolts, beams, dashes, spikes, whirlwinds, changing form, armor, adapting. Shot kinds 20-22 (`r`: hand, fighter, changed form, tilt). What someone is doing travels in the extra number at the end of the pose, from 1024 up (`packKit`). The host checks how often with `gapOf`. |
+| `js/kitfx.js`, `js/gear.js` | How those moves look (one shader), and what the fighters wear and carry. |
 | `js/standmodel.js` | How the stands look: geometry in code, one skinned mesh and one picture each (`kit`), a simpler version for far away, the see-through ghost for their owner, all cards, after-image fists. |
 | `js/timestop.js` | How stopped time looks: the bubble, the dusk, the clock on the ground. |
 | `js/clock.js` | `clock()`: the time attacks and effects go by. It stands still while time is stopped. New attacks must use it instead of `performance.now()`, and the `flow` instead of `dt` in `main.js`. |
@@ -126,7 +129,7 @@ You need Node and Python 3. Playwright with Chromium must be installed. Claude c
 bash tests/run-all.sh
 ```
 
-This checks the version stamp, and runs `npm install` in `tests/` the first time. It takes about 8 minutes and exits with an error if anything fails. To run only some tests: `bash tests/run-all.sh comptest nettest`. GitHub also runs it on every push (`.github/workflows/test.yml`). It starts a static server on 127.0.0.1:8123 and a local PeerJS server on 127.0.0.1:9000, then runs:
+This checks the version stamp, and runs `npm install` in `tests/` the first time. It takes about 25 minutes and exits with an error if anything fails. To run only some tests: `bash tests/run-all.sh comptest nettest`. GitHub also runs it on every push (`.github/workflows/test.yml`). It starts a static server on 127.0.0.1:8123 and a local PeerJS server on 127.0.0.1:9000, then runs:
 
 | Test | Checks | Result |
 |---|---|---|
@@ -144,6 +147,9 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `ninjatest.js` | Shadow Ninja Gorilla: the ball, circling, what it does at each strength, vanishing, the log, holding on to walls | 25/25 |
 | `standtest.js` | Midnight Toll: the stand, seeing through it while it fights, the rush, stopped time and what's felt after it, the warning | 18/18 |
 | `cardtest.js` | Four of a Kind (the second half of `standtest.js`): every suit, all four, 52 Pickup | 13/13 |
+| `arsenaltest.js` | The first ten fighters of `js/roster.js`: every move hits someone on another device, with the right number of wounds | 12/12 |
+| `arsenaltest2.js` | The other ten | 12/12 |
+| `arsenaltest3.js` | What's special: hands and buttons, host limits, the giant, getting straight back up, armor, adapting, the counter, cutting shots away, freezing | 27/27 |
 | `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 28/28 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
@@ -190,6 +196,7 @@ Test notes:
 - **Time Stop:** the owner asked to balance it with a longer start and a warning. Holding A or X takes 2.5 seconds; meanwhile everyone sees a filling clock (`Warning` in `js/timestop.js`, also through walls and at the edge of the view), hears it tick faster, and any wound breaks it off (`flinch`, 10 seconds to recover). Then 4 seconds of stopped time, 35 to recover. The host ignores a stop without that wind-up in the pose. Everyone on the map freezes except the one who did it and other Midnight Tolls. Hits meanwhile are kept (`owed`) and land when time moves on: 2 wounds at most, deadly only for someone who already had 2. Freezing goes through `state.halted`, because domains set `freeze` every frame.
 - **Four of a Kind was buffed** in the same go: faster and wider cards, quicker reshuffle, 20 seconds for all four, hearts heal 2 steps, a rush that kills after 2 seconds (Midnight Toll: 2.8).
 - **No voice lines:** the stands had spoken lines for a day; the owner had them taken out. Don't bring them back unasked.
+- **The twenty fighters in `js/roster.js`:** the owner gave a list of characters from anime and games and asked for them "but make them balanced". Names, looks and moves are our own. All share one set of controls, so nobody has to learn twenty. Balance: one wound a hit; whoever has three dies from the next; strong moves are slow, close by or cost something. Try-again Gorilla is a joke on purpose (weak punches, back up at once), and so is Totally Real Psychic. A giant (`Player.setSize`, 2.5x) is slow and easier to hit (`Player.girth`), and falls out of it instead of dying.
 - **Cutting the map:** the owner asked for slashes to cut the smaller piece off whatever block they hit, and for Hollow Purple to carve holes. Only blocks marked `breakable` in `main.js`, and the ground. The loose piece is only for looks (you can't stand on it); what stays is solid in its new shape and grows back.
 - **No limited-time notice on the computer** (owner's wish).
 - **Nobody is muted when they die** (owner's wish). Dead players come back at the start, where distance made them all but silent. While someone is dead and for 12 s after, they and the others hear each other well at any distance (`DEAD` in `js/voice.js`). 

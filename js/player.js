@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0511.165e';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
 
 // Gorilla-style locomotion, ported from Gorilla Tag's open-source GorillaLocomotion
 // (github.com/Another-Axiom/GorillaLocomotion, MIT), the same system most fan games use.
@@ -29,6 +29,10 @@ const KNUCKLES_TO_HAND = 0.042;
 
 export class Player {
   constructor(world, rig) {
+    this.C = CONFIG;           // (other sizes: see setSize)
+    this.size = 1;
+    this.boost = 1;            // how hard the hands throw you, next to normal (js/arsenal.js)
+    this.slowT = 0;            // seconds left of being slowed down
     this.world = world;
     this.rig = rig;
     this.velocity = new THREE.Vector3();
@@ -67,7 +71,7 @@ export class Player {
     this.fallen = () => this.respawn(); // off the edge of the world
     this.onHandContact = null; // (handIndex, impactSpeed, contactPoint) => void
 
-    this.history = Array.from({ length: CONFIG.velocityHistorySize }, () => new THREE.Vector3());
+    this.history = Array.from({ length: this.C.velocityHistorySize }, () => new THREE.Vector3());
     this.historyIndex = 0;
     this.averageVelocity = new THREE.Vector3(); // GT: denormalizedVelocityAverage
     this.lastRigPos = new THREE.Vector3();
@@ -105,7 +109,7 @@ export class Player {
 
   respawn() {
     if (this.frozen) return;
-    this.rig.position.fromArray(CONFIG.spawn);
+    this.rig.position.fromArray(this.C.spawn);
     // Spread players out a little so friends don't spawn inside each other.
     this.rig.position.x += (Math.random() - 0.5) * 3;
     this.rig.position.z += (Math.random() - 0.5) * 3;
@@ -118,6 +122,9 @@ export class Player {
 
   // Has this arm come off? (js/gore.js) Then the hand can't touch, push or fight until it has grown back.
   lost(i) { return !!this.gore?.arms[i]; }
+
+  // How much further out a giant's body reaches than anyone else's: everything that can hit you adds this
+  get girth() { return Math.max(0, this.size - 1) * 0.24; }
 
   // Can't do anything right now
   get helpless() { return this.frozen || this.torn; }
@@ -161,6 +168,18 @@ export class Player {
     this.knockT = Math.max(this.knockT, 0.1);
   }
 
+  // Bigger or smaller (js/arsenal.js): the play space is scaled, and with it your reach and your body. Your feet stay where they are.
+  setSize(k) {
+    if (k === this.size) return;
+    const by = k / this.size, rig = this.rig, y = this.torsoPos.y - this.C.torsoRadius;
+    rig.position.set(this.headPos.x + (rig.position.x - this.headPos.x) * by, y + (rig.position.y - y) * by, this.headPos.z + (rig.position.z - this.headPos.z) * by);
+    rig.scale.setScalar(k); rig.updateMatrixWorld();
+    for (const p of [this.headPos, this.torsoPos]) p.y = y + (p.y - y) * by;
+    this.size = k; this.C = k === 1 ? CONFIG : { ...CONFIG };
+    if (k !== 1) for (const n of ['handRadius', 'torsoRadius', 'headRadius', 'torsoOffset', 'torsoBack', 'maxArmLength', 'unStickDistance']) this.C[n] = CONFIG[n] * k;
+    this.resetHands();
+  }
+
   // Put the player somewhere else, `by` from here, without changing anything about how they move.
   shift(by) {
     this.rig.position.add(by); this.rig.updateMatrixWorld();
@@ -190,14 +209,14 @@ export class Player {
 
   // Torso center for a given head position (below and behind it, facing the head's yaw).
   _torsoFrom(head, out) {
-    return out.set(0, 0, CONFIG.torsoBack).applyAxisAngle(UP, this.headYaw).add(head).setY(head.y - CONFIG.torsoOffset);
+    return out.set(0, 0, this.C.torsoBack).applyAxisAngle(UP, this.headYaw).add(head).setY(head.y - this.C.torsoOffset);
   }
 
   // GT CurrentHandPosition: the controller position, kept within arm's reach of the head.
   _currentHand(hand, local, head) {
     const t = this._toWorld(local, hand.target);
     const d = this._tmp.subVectors(t, head);
-    if (d.length() >= CONFIG.maxArmLength) t.copy(head).addScaledVector(d.normalize(), CONFIG.maxArmLength);
+    if (d.length() >= this.C.maxArmLength) t.copy(head).addScaledVector(d.normalize(), this.C.maxArmLength);
     return t;
   }
 
@@ -214,10 +233,10 @@ export class Player {
 
   // GT IterativeCollisionSphereCast: sweep, then slide a little along the surface.
   _iterativeCast(start, r, move, singleHand, out) {
-    const P = CONFIG.precision;
+    const P = this.C.precision;
     if (this._cast(start, move, r, P, this._first)) {
       const box = this._hitBox;
-      const slip = box && box.slip != null ? box.slip : (singleHand ? 0.001 : CONFIG.slideFactor);
+      const slip = box && box.slip != null ? box.slip : (singleHand ? 0.001 : this.C.slideFactor);
       const n = this._n2.copy(this._hitN);
       // Remaining movement past the contact, projected onto the surface, scaled by slip.
       this._proj.addVectors(start, move).sub(this._first);
@@ -254,16 +273,16 @@ export class Player {
 
   _bodyCollision(input, head) {
     this._toWorld(input.head, head);
-    this._collideBody(this._torsoFrom(head, this._tmp2), CONFIG.torsoRadius, head);
-    this._collideBody(this._tmp2.copy(head), CONFIG.headRadius, head);
+    this._collideBody(this._torsoFrom(head, this._tmp2), this.C.torsoRadius, head);
+    this._collideBody(this._tmp2.copy(head), this.C.headRadius, head);
     this.rig.updateMatrixWorld();
   }
 
   // input: { head: Vector3 (rig-local), headQuat: Quaternion (rig-local), hands: [Vector3|null, Vector3|null] }
   update(dt, input) {
     if (this.helpless) return;
-    const C = CONFIG;
-    const rig = this.rig;
+    const C = this.C;
+    const rig = this.rig, boost = this.boost * (this.slowT > 0 ? 0.45 : 1); this.slowT = Math.max(0, this.slowT - dt);
     const r = C.handRadius;
     this.headQuat.copy(input.headQuat).premultiply(rig.quaternion);
     this.headYaw = this._euler.setFromQuaternion(this.headQuat, 'YXZ').y;
@@ -337,6 +356,7 @@ export class Player {
     const movement = this._tmp2.copy(L.first).add(R.first);
     if (both) movement.multiplyScalar(0.5);
 
+    if (boost < 1) movement.clampLength(0, C.maxJumpSpeed * boost * dt); // (heavy or slowed: you can't pull yourself along quickly either)
     // Don't let the head pass through anything.
     if (movement.lengthSq() > 0) {
       const to = this._push.addVectors(head, movement);
@@ -373,8 +393,8 @@ export class Player {
     if (colliding[0] || colliding[1]) {
       const speed = this.averageVelocity.length();
       if (speed > C.velocityLimit) {
-        if (speed * C.jumpMultiplier > C.maxJumpSpeed) this.velocity.copy(this.averageVelocity).setLength(C.maxJumpSpeed);
-        else this.velocity.copy(this.averageVelocity).multiplyScalar(C.jumpMultiplier);
+        if (speed * C.jumpMultiplier > C.maxJumpSpeed) this.velocity.copy(this.averageVelocity).setLength(C.maxJumpSpeed * boost);
+        else this.velocity.copy(this.averageVelocity).multiplyScalar(C.jumpMultiplier * boost);
       }
     }
 
@@ -419,13 +439,13 @@ export class Player {
   // quickly (or far), or push yourself away.
   _clings(hand, local, cur, dt) {
     if (!this.sticky) { hand.stuck = false; hand.free = 0; return false; }
-    const K = CONFIG.ninja.cling, n = hand.normal;
+    const K = this.C.ninja.cling, n = hand.normal;
     // How fast the real hand moves away from the wall, in the room you're standing in
     const v = this._tmp.subVectors(local, hand.was).divideScalar(Math.max(dt, 1e-3)).applyQuaternion(this.rig.quaternion).dot(n);
     hand.was.copy(local); hand.free = Math.max(0, hand.free - dt);
     if (!hand.stuck) { hand.lift = 0; return false; }
     hand.lift += (v - hand.lift) * 0.6;
-    if (hand.lift > K.flick || this._tmp.subVectors(cur, hand.pos).dot(n) > K.pull || this.averageVelocity.dot(n) > K.push || this.world.signedDistance(hand.pos) > CONFIG.handRadius + 0.05) {
+    if (hand.lift > K.flick || this._tmp.subVectors(cur, hand.pos).dot(n) > K.pull || this.averageVelocity.dot(n) > K.push || this.world.signedDistance(hand.pos) > this.C.handRadius + 0.05) {
       hand.stuck = false; hand.free = K.again; hand.touching = false;
       return false;
     }
@@ -433,7 +453,7 @@ export class Player {
   }
 
   _hold(hand) {
-    if (hand.free > 0 || this.averageVelocity.dot(hand.normal) > CONFIG.ninja.cling.push || this.world.signedDistance(hand.pos, this._n2) > CONFIG.handRadius + 0.03) return;
+    if (hand.free > 0 || this.averageVelocity.dot(hand.normal) > this.C.ninja.cling.push || this.world.signedDistance(hand.pos, this._n2) > this.C.handRadius + 0.03) return;
     const b = this.world.nearest;
     if (this._n2.y > 0.6 || !(b?.breakable || b?.slip != null || b === this.world.ground)) return; // (not the floor, nor the computer's keys)
     hand.stuck = true; hand.lift = 0; hand.normal.copy(this._n2);
@@ -464,7 +484,7 @@ export class Player {
           hand.quat.premultiply(this._noQ.identity().slerp(this._layQ, hand.lay));
         }
       }
-      hand.view.add(this._tmp.set(0, 0, KNUCKLES_TO_HAND).applyQuaternion(hand.quat));
+      hand.view.add(this._tmp.set(0, 0, KNUCKLES_TO_HAND * this.size).applyQuaternion(hand.quat));
     }
   }
 }

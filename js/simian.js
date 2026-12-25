@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0511.165e';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { rubberSound } from './sfx.js?v=261225.0511.165e';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.0511.165e';
-import { balloonHand } from './avatar.js?v=261225.0511.165e';
-import { PunchSwing } from './swing.js?v=261225.0511.165e';
+import { clock } from './clock.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { rubberSound } from './sfx.js?v=261225.0634.d6c3';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.0634.d6c3';
+import { balloonHand } from './avatar.js?v=261225.0634.d6c3';
+import { PunchSwing } from './swing.js?v=261225.0634.d6c3';
 
 // The fifth fighter, Slingshot Simian: an ape made of rubber.
 //   Snap Punch  a fist (grip + trigger) and a punch: the arm shoots out across the map and springs back
@@ -253,7 +253,7 @@ export class Simian {
     for (const who of this.remotes.targets(a.owner)) {
       if (a.hit.has(who)) continue;
       const s = who.state, off = (q) => { const d = this._q.subVectors(q, a.o); return d.addScaledVector(a.dir, -Math.max(was, Math.min(a.reached, d.dot(a.dir)))).length(); };
-      if (Math.min(off(s.torsoPos) - 0.2, off(s.headPos) - 0.1) > S.wide) continue;
+      if (Math.min(off(s.torsoPos) - 0.2, off(s.headPos) - 0.1) - s.girth > S.wide) continue;
       a.hit.add(who);
       const kill = this.api.tally(who, 'snap') >= S.kills;
       this._hit(who, a.dir, { wounds: 1, heavy: kill, torn: kill }, S.push, S.up, a);
@@ -355,7 +355,7 @@ export class Simian {
       for (let i = 0; i < 12; i++) this.ruin.rock(this._p.set(o.x + (R() - 0.5) * 1.6, 0.2, o.z + (R() - 0.5) * 1.6), V().set((R() - 0.5) * 7, 2.5 + R() * 5, (R() - 0.5) * 7), 0.07 + R() * 0.2);
     }
     for (const who of this.remotes.targets(owner)) {
-      const s = who.state, d = Math.min(o.distanceTo(s.torsoPos), o.distanceTo(s.headPos)), hit = d < F.radius + 0.45, near = ground && dir.y < -0.3 && d < F.quake;
+      const s = who.state, d = Math.min(o.distanceTo(s.torsoPos), o.distanceTo(s.headPos)) - s.girth, hit = d < F.radius + 0.45, near = ground && dir.y < -0.3 && d < F.quake;
       if (!hit && !near || now - (this.struck.get(who) ?? -1e9) < 400) continue;
       this.struck.set(who, now);
       if (hit) { // from above: flat as a pancake

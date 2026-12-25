@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261225.0511.165e';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261225.0511.165e';
-import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261225.0511.165e';
-import { SURFACES } from './world.js?v=261225.0511.165e';
-import { CONFIG } from './config.js?v=261225.0511.165e';
+import { fleshMat, longBone } from './flesh.js?v=261225.0634.d6c3';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261225.0634.d6c3';
+import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261225.0634.d6c3';
+import { SURFACES } from './world.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
@@ -445,7 +445,7 @@ export class Avatar {
   stump(i, at, way) {
     const g = this.gone[i], m = this.stumps[i][0];
     if (armLeft(g, this.cut[i]) > 0) { way.set(0, 0, 1).applyQuaternion(m.quaternion); at.copy(m.position); } else { way.set(i ? 1 : -1, 0.15, 0).applyQuaternion(this.torso.quaternion); at.set(i ? 0.18 : -0.18, 0.08, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position); }
-    return at.addScaledVector(way, 0.05);
+    return at.addScaledVector(way, 0.05).multiplyScalar(this.size ?? 1);
   }
 
   // k: 0 clean - 1 red and wet
@@ -573,6 +573,12 @@ export class Avatar {
   }
 
   update(player, showHead, dt) {
+    const size = this.size ?? 1; // (giants, js/arsenal.js: all of it is worked out small and drawn big)
+    if (this.root.scale.x !== size) this.root.scale.setScalar(size);
+    if (size !== 1) {
+      const s = (p) => p && p.clone().divideScalar(size);
+      player = Object.assign(Object.create(player), { headPos: s(player.headPos), torsoPos: s(player.torsoPos), hands: player.hands.map((h) => Object.assign(Object.create(h), { pos: s(h.pos), view: s(h.view) })) });
+    }
     // Body faces where the head faces (yaw only).
     this._yaw.setFromAxisAngle(this._up, player.headYaw);
 

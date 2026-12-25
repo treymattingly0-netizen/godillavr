@@ -1,29 +1,31 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { World } from './world.js?v=261225.0511.165e';
-import { Player } from './player.js?v=261225.0511.165e';
-import { Avatar } from './avatar.js?v=261225.0511.165e';
-import { DesktopSim } from './desktop.js?v=261225.0511.165e';
-import { Net, MAX_PLAYERS } from './net.js?v=261225.0511.165e';
-import { RemotePlayers, packPlayer } from './remote.js?v=261225.0511.165e';
-import { Voice } from './voice.js?v=261225.0511.165e';
-import { Computer } from './computer.js?v=261225.0511.165e';
-import { HollowPurple } from './purple.js?v=261225.0511.165e';
-import { King } from './king.js?v=261225.0511.165e';
-import { Saiyan } from './saiyan.js?v=261225.0511.165e';
-import { Regrow } from './regrow.js?v=261225.0511.165e';
-import { Simian } from './simian.js?v=261225.0511.165e';
-import { Ninja } from './ninja.js?v=261225.0511.165e';
-import { OneHit } from './hero.js?v=261225.0511.165e';
-import { ShrineView } from './shrine.js?v=261225.0511.165e';
-import { Domain } from './domain.js?v=261225.0511.165e';
-import { Gore } from './gore.js?v=261225.0511.165e';
-import { Herd, Spawner } from './npc.js?v=261225.0511.165e';
-import { Stands } from './stands.js?v=261225.0511.165e';
-import { stopped } from './clock.js?v=261225.0511.165e';
-import { tickFx } from './orbfx.js?v=261225.0511.165e';
-import { XRInput } from './xrinput.js?v=261225.0511.165e';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261225.0511.165e';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { World } from './world.js?v=261225.0634.d6c3';
+import { Player } from './player.js?v=261225.0634.d6c3';
+import { Avatar } from './avatar.js?v=261225.0634.d6c3';
+import { DesktopSim } from './desktop.js?v=261225.0634.d6c3';
+import { Net, MAX_PLAYERS } from './net.js?v=261225.0634.d6c3';
+import { RemotePlayers, packPlayer } from './remote.js?v=261225.0634.d6c3';
+import { Voice } from './voice.js?v=261225.0634.d6c3';
+import { Computer } from './computer.js?v=261225.0634.d6c3';
+import { HollowPurple } from './purple.js?v=261225.0634.d6c3';
+import { King } from './king.js?v=261225.0634.d6c3';
+import { Saiyan } from './saiyan.js?v=261225.0634.d6c3';
+import { Regrow } from './regrow.js?v=261225.0634.d6c3';
+import { Simian } from './simian.js?v=261225.0634.d6c3';
+import { Ninja } from './ninja.js?v=261225.0634.d6c3';
+import { OneHit } from './hero.js?v=261225.0634.d6c3';
+import { ShrineView } from './shrine.js?v=261225.0634.d6c3';
+import { Domain } from './domain.js?v=261225.0634.d6c3';
+import { Gore } from './gore.js?v=261225.0634.d6c3';
+import { Herd, Spawner } from './npc.js?v=261225.0634.d6c3';
+import { Stands } from './stands.js?v=261225.0634.d6c3';
+import { Arsenal } from './arsenal.js?v=261225.0634.d6c3';
+import { ROSTER, KIT } from './roster.js?v=261225.0634.d6c3';
+import { stopped } from './clock.js?v=261225.0634.d6c3';
+import { tickFx } from './orbfx.js?v=261225.0634.d6c3';
+import { XRInput } from './xrinput.js?v=261225.0634.d6c3';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261225.0634.d6c3';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -204,7 +206,12 @@ const computer = new Computer(scene, world, [0, -3], {
   },
 });
 // After dying: back at the start with a fresh body. (There's no button for it, the owner's wish.)
-function respawn() { if (!player.frozen) { player.mend(); gore.clean(player); } }
+function respawn() {
+  if (player.frozen) return;
+  const at = arsenal.again !== null && player.rig.position.y > CONFIG.killY + 5 ? player.rig.position.clone() : null; // (someone who gets up where they fell)
+  player.mend(); gore.clean(player);
+  if (at) { player.rig.position.copy(at); player.resetHands(); }
+}
 const desktop = new DesktopSim(renderer.domElement);
 
 // ---------- XR controllers ----------
@@ -214,49 +221,57 @@ const xrInput = new XRInput(renderer, rig, {
 }, settings);
 
 // ---------- Blue, Red and Hollow Purple ----------
-const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.purpleWay(at) ?? king.wayAt(at) ?? hero.wayAt(at) ?? saiyan.wayAt(at) ?? simian.wayAt(at) ?? ninja.wayAt(at) });
+const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.purpleWay(at) ?? king.wayAt(at) ?? hero.wayAt(at) ?? saiyan.wayAt(at) ?? simian.wayAt(at) ?? ninja.wayAt(at) ?? arsenal.wayAt(at) });
 const powerApi = {
   // hit.by: the attack. Many cuts of the same barrage are one attack.
   hurt: (who, hit) => {
-    if (who.state.torn) return;
+    if (who.state.torn) return false;
+    if (who.me && !arsenal.guard(hit)) return false; // (it bounced off)
     if (who.me) stands.flinch();
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
-    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) backAt = performance.now() + CONFIG.gore.dead * 1000; }
+    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) backAt = performance.now() + (arsenal.again ?? CONFIG.gore.dead) * 1000; }
     if (who.npc) herd.attacked(who, hit.by);
+    return true;
   },
   tally: (who, what) => gore.tally(who, what),
   attacked: (who, by) => { if (who.npc) herd.attacked(who, by); }, // without a wound
   send: (k, o, v, tilt) => net.sendShot(k, o, v, tilt),
   pulse: (hand, strength, ms) => xrInput.pulse(hand, strength, ms),
 };
-const purple = new HollowPurple(scene, world, player, avatar, remotes, powerApi);
+const apiOf = (src) => ({ ...powerApi, hurt: (who, hit) => powerApi.hurt(who, { src, ...hit }) }); // (src: whose move it was, for who gets used to it)
+const purple = new HollowPurple(scene, world, player, avatar, remotes, apiOf('strongest'));
 purple.enabled = store.get('powers', '0') === '1'; // off until you switch it on
-{ const f = store.get('fighter', 'strongest'); if (['king', 'onehit', 'saiyan', 'simian', 'ninja', 'toll', 'jest'].includes(f)) purple.fighter = f; }
-const king = new King(scene, world, player, remotes, purple, powerApi);
-const hero = new OneHit(scene, world, player, avatar, remotes, purple, powerApi, (gone) => { gore.gone(gone); king.marks.quads.forget(gone); });
+{ const f = store.get('fighter', 'strongest'); if (['king', 'onehit', 'saiyan', 'simian', 'ninja', 'toll', 'jest', ...ROSTER.map((r) => r.id)].includes(f)) purple.fighter = f; }
+const king = new King(scene, world, player, remotes, purple, apiOf('king'));
+const hero = new OneHit(scene, world, player, avatar, remotes, purple, apiOf('onehit'), (gone) => { gore.gone(gone); king.marks.quads.forget(gone); });
 king.ruin = purple.ruin = hero.ruin;
-const saiyan = new Saiyan(scene, world, player, remotes, purple, hero.ruin, hero.puffs, powerApi);
-const simian = new Simian(scene, world, player, remotes, purple, hero.ruin, hero.puffs, powerApi);
-const ninja = new Ninja(scene, world, player, remotes, purple, hero.ruin, hero.puffs, powerApi);
-const stands = new Stands(scene, world, player, remotes, purple, hero.ruin, hero.puffs, [[sun, 0.3], [skyLight, 0.75]], powerApi);
+const saiyan = new Saiyan(scene, world, player, remotes, purple, hero.ruin, hero.puffs, apiOf('saiyan'));
+const simian = new Simian(scene, world, player, remotes, purple, hero.ruin, hero.puffs, apiOf('simian'));
+const ninja = new Ninja(scene, world, player, remotes, purple, hero.ruin, hero.puffs, apiOf('ninja'));
+const stands = new Stands(scene, world, player, remotes, purple, hero.ruin, hero.puffs, [[sun, 0.3], [skyLight, 0.75]], apiOf('stand'));
+const arsenal = new Arsenal(scene, world, player, remotes, purple, hero.ruin, hero.puffs, apiOf('kit'));
+// What a blade can cut out of the air: Blue and Red, slashes, and thrown cards
+arsenal.cancels.push((owner, at, reach) => { let any = false; for (let i = purple.shots.length - 1; i >= 0; i--) { const s = purple.shots[i]; if (s.owner !== owner && s.kind < 2 && s.origin.clone().addScaledVector(s.dir, s.dist).distanceTo(at) < reach) { purple._end(i); any = true; } } return any; },
+  (owner, at, reach) => { const n = king.waves.length; king.waves = king.waves.filter((w) => { const gone = w.owner !== owner && w.origin.clone().addScaledVector(w.dir, w.dist).distanceTo(at) < reach; if (gone) w.view.dispose(); return !gone; }); return king.waves.length < n; });
 const regrow = new Regrow(player, remotes, purple, hero.puffs, powerApi);
 let backAt = 0; // when you're back in one piece (real time: slow devices don't stay dead longer)
 const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
-const domain = new Domain(scene, player, remotes, purple, king, powerApi);
+const domain = new Domain(scene, player, remotes, purple, king, apiOf('domain'));
 saiyan.allowed = (spot) => domain.allows(spot);
 domain.decides = () => herd.mine; domain.puffs = hero.puffs;
 herd.onDomain = (npc) => domain.castFor(npc);
 { // Prepare how all of that looks now, so it doesn't stutter the first time (see Gore.warmUp).
   const shrine = new ShrineView(scene, new THREE.Vector3(), new THREE.Vector3(0, 0, -1), avatar.fur.color);
   shrine.storm.show(new THREE.Vector3(), new THREE.Vector3(), 0);
-  const all = [shrine.root, shrine.lake, shrine.dome, ...king.samples(), ...hero.samples(), ...saiyan.samples(), ...simian.samples(), ...ninja.samples(), ...stands.samples()];
+  const all = [shrine.root, shrine.lake, shrine.dome, ...king.samples(), ...hero.samples(), ...saiyan.samples(), ...simian.samples(), ...ninja.samples(), ...stands.samples(), ...arsenal.samples()];
   for (const o of all) o.traverse((m) => { m.frustumCulled = false; });
   gore.warmGroup.add(...all);
   king.warm = hero.warm = hero.ruin.warm = 20;
 }
 net.onShot = (k, o, v, id, tilt) => {
-  if (k > 16) stands.receive(k, o, v, id, tilt);
+  if (k >= KIT) arsenal.receive(k, o, v, id, tilt);
+  else if (k > 16) stands.receive(k, o, v, id, tilt);
   else if (k === 12) domain.verdict(o, tilt === 1);
   else if (k === 3 || k === 6) domain.receive(k, o, v, id, tilt);
   else if (k === 7) hero.receive(o, v, id, tilt);
@@ -344,7 +359,7 @@ renderer.setAnimationLoop((time, frame) => {
     input = xrInput.read(frame, dt);
   } else {
     desktop.fists = hero.on || simian.on;
-    desktop.ninja = ninja.on; desktop.stand = stands.on; desktop.orb = ninja.orb?.i ?? -1;
+    desktop.ninja = ninja.on; desktop.stand = stands.on || arsenal.on; desktop.orb = ninja.orb?.i ?? -1;
     desktop.raise = simian.on; desktop.club = simian.big?.i ?? -1;
     input = desktop.update(dt);
     camera.position.copy(input.head);
@@ -379,6 +394,7 @@ renderer.setAnimationLoop((time, frame) => {
   simian.update(flow, able, { desktop: !vr, thumbs: vr ? xrInput.thumbs : [false, desktop.keys.has('KeyT')], blow: !vr && desktop.keys.has('KeyF') });
   ninja.update(flow);
   stands.update(dt, { thumbs: vr ? xrInput.thumbs : [false, desktop.keys.has('KeyT')], eye, fp: firstPerson });
+  arsenal.update(flow, able, { desktop: !vr, thumbs: vr ? xrInput.thumbs : [false, desktop.keys.has('KeyT')] });
   spawner.update(dt, player);
   // You hear from where you really look, also while your body is frozen.
   voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion), player.torn);
@@ -422,4 +438,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, stands, regrow, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };
+window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, stands, arsenal, regrow, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };

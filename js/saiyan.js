@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0511.165e';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { kiSound } from './sfx.js?v=261225.0511.165e';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261225.0511.165e';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.0511.165e';
+import { clock } from './clock.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { kiSound } from './sfx.js?v=261225.0634.d6c3';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261225.0634.d6c3';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261225.0634.d6c3';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  squeeze both grips and both triggers with your hands close together: a ball of energy grows
@@ -232,7 +232,7 @@ export class Saiyan {
       }
       for (const who of this.remotes.targets(b.owner)) {
         const at = who.state.torsoPos, along = this._q.subVectors(at, b.o).dot(b.dir);
-        if (along < 0 || along > b.len + 0.5 || this._q.addScaledVector(b.dir, -along).length() > K.radius + CONFIG.torsoRadius) continue;
+        if (along < 0 || along > b.len + 0.5 || this._q.addScaledVector(b.dir, -along).length() > K.radius + CONFIG.torsoRadius + who.state.girth) continue;
         // It burns deeper every second they're in it, and after three seconds in a row nothing is left of them. Out of it for more
         // than a moment, and it starts over. (Real time, so it's the same on slow devices)
         let x = b.inside.get(who);

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0511.165e';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { slashSound } from './sfx.js?v=261225.0511.165e';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261225.0511.165e';
+import { clock } from './clock.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { slashSound } from './sfx.js?v=261225.0634.d6c3';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261225.0634.d6c3';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -168,7 +168,7 @@ export class King {
           this.marks.add(at, w.dir, 1.05, 0.045, 0.04);
         }
       }
-      for (const who of this.remotes.targets(w.owner)) if (!w.hit.has(who) && (this._cuts(w, from, w.dist, size, who.state.torsoPos, 0.2) || this._cuts(w, from, w.dist, size, who.state.headPos, 0.12))) {
+      for (const who of this.remotes.targets(w.owner)) if (!w.hit.has(who) && (this._cuts(w, from, w.dist, size, who.state.torsoPos, 0.2 + who.state.girth) || this._cuts(w, from, w.dist, size, who.state.headPos, 0.12 + who.state.girth))) {
         w.hit.add(who);
         slashSound('hit', who.state.torsoPos);
         // The fourth cut goes right through: the neck if it passes there, or the waist.

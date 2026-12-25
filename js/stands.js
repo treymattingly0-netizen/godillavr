@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { clock, stopClock, stopped } from './clock.js?v=261225.0511.165e';
-import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261225.0511.165e';
-import { StopView, Warning } from './timestop.js?v=261225.0511.165e';
-import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261225.0511.165e';
-import { touched } from './bite.js?v=261225.0511.165e';
-import { standSound } from './sfx.js?v=261225.0511.165e';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { clock, stopClock, stopped } from './clock.js?v=261225.0634.d6c3';
+import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261225.0634.d6c3';
+import { StopView, Warning } from './timestop.js?v=261225.0634.d6c3';
+import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261225.0634.d6c3';
+import { touched } from './bite.js?v=261225.0634.d6c3';
+import { standSound } from './sfx.js?v=261225.0634.d6c3';
 
 // Two fighters with a stand: a spirit that floats behind their shoulder and fights for them.
 //   Both      Stand Rush: hold a grip and it storms ahead of you and pummels whoever is there.
@@ -196,7 +196,7 @@ export class Stands {
         if ((v.hitT -= dt) <= 0) { v.hitT = 0.085; this._punches(v, s, dir, n.which); }
         for (const t of this.remotes.targets(owner)) {
           const d = this._d.subVectors(t.state.torsoPos, s.headPos), z = d.dot(dir);
-          if (z < -0.2 || z > S.rush.reach || Math.min(d.addScaledVector(dir, -z).length(), this._d.subVectors(t.state.headPos, s.headPos).addScaledVector(dir, -z).length()) > S.rush.wide) continue;
+          if (z < -0.2 || z > S.rush.reach || Math.min(d.addScaledVector(dir, -z).length(), this._d.subVectors(t.state.headPos, s.headPos).addScaledVector(dir, -z).length()) > S.rush.wide + t.state.girth) continue;
           this._struck(t, owner, who, dt, dir, n.which);
         }
       }

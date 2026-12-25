@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0511.165e';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { fistSound } from './sfx.js?v=261225.0511.165e';
-import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261225.0511.165e';
-import { PunchSwing } from './swing.js?v=261225.0511.165e';
-import { Ruin } from './ruin.js?v=261225.0511.165e';
+import { clock } from './clock.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { fistSound } from './sfx.js?v=261225.0634.d6c3';
+import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261225.0634.d6c3';
+import { PunchSwing } from './swing.js?v=261225.0634.d6c3';
+import { Ruin } from './ruin.js?v=261225.0634.d6c3';
 
 // One Hit Kill, the third fighter. There is only one move: a punch. Make a fist (grip + trigger)
 // and keep it closed; the longer, the stronger. Each hand charges on its own.
@@ -121,7 +121,7 @@ export class OneHit {
     }
 
     for (const who of this.remotes.targets(owner)) {
-      const s = who.state, at = s.torsoPos, straight = Math.min(this._off(o, dir, S.fist, at) - 0.2, this._off(o, dir, S.fist, s.headPos) - 0.1);
+      const s = who.state, at = s.torsoPos, straight = Math.min(this._off(o, dir, S.fist, at) - 0.2, this._off(o, dir, S.fist, s.headPos) - 0.1) - s.girth;
       const to = this._p.subVectors(at, o), d = to.length(), ahead = to.dot(dir) / Math.max(d, 0.01);
       const punched = straight < S.wide, near = stage === 2 ? d < S.reach && ahead > S.cone : stage === 3 && (at.distanceTo(middle) < S.reach || (d < 14 && ahead > 0.88));
       if (!punched && !near) continue;

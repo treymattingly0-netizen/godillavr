@@ -1,14 +1,16 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { MAX_PLAYERS } from './net.js?v=261225.0511.165e';
+import { ROSTER } from './roster.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { MAX_PLAYERS } from './net.js?v=261225.0634.d6c3';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
 // (Room, Color, Name, Settings, Fighter); each page says which keys do what.
 
+const LIST = 8; // fighters on one page of the list
 const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER'];
 // The fighters: [id, name, color, how to use it]
-const FIGHTERS = [
+export const FIGHTERS = [
   ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip to charge, trigger to fire. Left BLUE, right RED', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
   ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: hold a grip and swing that hand', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
   ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys the ground and whatever you punch']],
@@ -17,6 +19,7 @@ const FIGHTERS = [
   ['ninja', 'SHADOW NINJA GORILLA', '#ff9f43', ['SPIRAL ORB: hold one grip, circle your other hand around it, hit!', 'SMOKE BOMB: squeeze both grips at once, unseen for 5 seconds', 'WALL CLING: hands stick to walls, pull one off quickly to let go']],
   ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip, your stand pummels what you look at', 'TIME STOP: hold A or X until the clock is full, 4 seconds only you move', 'Everyone sees the clock coming, and a wound breaks it off']],
   ['jest', 'FOUR OF A KIND', '#ff7d93', ['CARDS: trigger. Spade cuts, heart heals, diamond blasts, club stuns', 'Hit one gorilla with all four: dead.   STAND RUSH: hold a grip', '52 PICKUP: hold A or X, the whole deck flies out and back']],
+  ...ROSTER.map((f) => [f.id, f.name, f.color, f.moves]),
 ];
 const MAX_TEXT = 12;
 const TURN_MODES = ['snap', 'smooth', 'off'];
@@ -116,6 +119,7 @@ export class Computer {
     this.rgb = [4, 3, 3];
     this.message = '';
     this.dirty = true;
+    this.list = 0;       // which page of the fighters
     this._statusKey = '';
     this._handKey = [null, null]; // key currently under each hand
     this._handDown = [false, false];
@@ -248,8 +252,10 @@ export class Computer {
         if (info.voiceOn) this.api.toggleMic(); else this.message = 'Turn voice chat on first (OPT 1)';
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     } else if (page === 'FIGHTER') {
-      const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys; the others use the number keys)
-      if (f) this.api.setFighter(f[0]);
+      const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[this.list * LIST + Number(label.slice(-1)) - 1]; // (there are only four OPT keys; the others use the number keys)
+      if (f && Number(label.slice(-1)) <= LIST) this.api.setFighter(f[0]);
+      const n = Math.ceil(FIGHTERS.length / LIST), to = label === 'ENTER' ? 1 : label === 'DEL' ? n - 1 : 0; // turn the page
+      if (to) this.list = (this.list + to) % n;
     }
   }
 
@@ -325,8 +331,8 @@ export class Computer {
       opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
       if (!this.message) line('Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
     } else if (page === 'FIGHTER') {
-      line('PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
-      FIGHTERS.forEach(([id, name, color], i) => {
+      line(`PRESS A NUMBER    ENTER: more fighters  (${this.list + 1} / ${Math.ceil(FIGHTERS.length / LIST)})`, 94, 30, '#ffd166', true);
+      FIGHTERS.slice(this.list * LIST, (this.list + 1) * LIST).forEach(([id, name, color], i) => {
         const y = 110 + i * 26, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
         g.beginPath(); g.roundRect(x, y, W - x - 30, 24, 8); g.fill();

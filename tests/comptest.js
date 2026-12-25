@@ -101,8 +101,10 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   require('fs').writeFileSync(__dirname + '/out/fighter5.png', Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
   for (const k of ['7', '8']) { await tap(k); picked.push(await fighter()); await p.waitForTimeout(400); }
   require('fs').writeFileSync(__dirname + '/out/fighter8.png', Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64'));
+  await tap('9'); picked.push(await fighter());
+  for (const [k, n] of [['ENTER', 0], ['1', 1], ['ENTER', 0], ['2', 1], ['ENTER', 0], ['3', 1], ['5', 1], ['ENTER', 0]]) { await tap(k); if (n) picked.push(await fighter()); await p.waitForTimeout(400); if (k === '2') require('fs').writeFileSync(__dirname + '/out/fighter-more.png', Buffer.from((await p.evaluate(() => window.__game.computer.canvas.toDataURL())).split(',')[1], 'base64')); }
   await tap('OPT 1'); picked.push(await fighter());
-  check('FIGHTER page switches between the eight fighters', picked.join() === '4,strongest,king,onehit,saiyan,simian,ninja,toll,jest,strongest', picked.join());
+  check('FIGHTER page switches between all the fighters, page by page', picked.join() === '4,strongest,king,onehit,saiyan,simian,ninja,toll,jest,jest,scout,conman,prince,prince,strongest', picked.join());
 
   await tap('▼');
   check('▼ wraps back to ROOM', (await st()).page === 0);

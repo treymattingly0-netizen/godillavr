@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0511.165e';
-import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261225.0511.165e';
-import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261225.0511.165e';
-import { SHAPES } from './avatar.js?v=261225.0511.165e';
-import { bitten, noHoles, setHoles, holeWall, armLeft, takesArm } from './bite.js?v=261225.0511.165e';
-import { STREAK } from './blood.js?v=261225.0511.165e';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
+import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261225.0634.d6c3';
+import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261225.0634.d6c3';
+import { SHAPES } from './avatar.js?v=261225.0634.d6c3';
+import { bitten, noHoles, setHoles, holeWall, armLeft, takesArm } from './bite.js?v=261225.0634.d6c3';
+import { STREAK } from './blood.js?v=261225.0634.d6c3';
 
 // A gorilla torn to pieces: head with the spine hanging out, chest, belly and arms fly apart, held
 // together for a moment by gut and sinew that stretch and snap. Each piece is a stick with a ball

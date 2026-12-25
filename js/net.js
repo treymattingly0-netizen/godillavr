@@ -21,7 +21,8 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { CONFIG } from './config.js?v=261225.0511.165e';
+import { KIT, gapOf } from './roster.js?v=261225.0634.d6c3';
+import { CONFIG } from './config.js?v=261225.0634.d6c3';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -54,7 +55,7 @@ export function validPose(d) {
   // An even length: one more number at the end, for the ninja (see packNinja in ninja.js) or a stand (packStand in stands.js)
   if (!Array.isArray(d) || !d.every(Number.isFinite)) return false;
   const odd = d.length - (d.length % 2 ? 0 : 1);
-  if (![31, 17, 33, 41, 49, 57].includes(odd) || d.slice(31, odd).some((x) => Math.abs(x) > 2) || (odd < d.length && !(Number.isInteger(d[odd]) && d[odd] >= 0 && d[odd] < 1024))) return false;
+  if (![31, 17, 33, 41, 49, 57].includes(odd) || d.slice(31, odd).some((x) => Math.abs(x) > 2) || (odd < d.length && !(Number.isInteger(d[odd]) && d[odd] >= 0 && d[odd] < 2048))) return false;
   const near = (i) => Math.abs(d[i] - d[0]) < 10 && Math.abs(d[i + 1] - d[1]) < 10 && Math.abs(d[i + 2] - d[2]) < 10;
   if (Math.abs(d[0]) > 1000 || Math.abs(d[1]) > 1000 || Math.abs(d[2]) > 1000 || !near(7)) return false;
   // An untracked hand stays where it was last seen, so it may be far away (it isn't drawn).
@@ -69,6 +70,7 @@ SHOT_GAP[11] = CONFIG.saiyan.kame.every * 500; SHOT_GAP[12] = 0; // the beam swe
 SHOT_GAP[13] = CONFIG.simian.snap.cooldown * 350; SHOT_GAP[14] = CONFIG.simian.sling.cooldown * 750; SHOT_GAP[15] = CONFIG.simian.fist.every * 600; // (js/simian.js; two fists)
 SHOT_GAP[16] = CONFIG.ninja.orb.cooldown * 750; // (js/ninja.js)
 SHOT_GAP[17] = CONFIG.stand.stop.cooldown * 750; SHOT_GAP[18] = CONFIG.stand.card.between * 500; SHOT_GAP[19] = CONFIG.stand.pickup.cooldown * 750; // (js/stands.js)
+for (let k = 0; k < 3; k++) SHOT_GAP[KIT + k] = 0; // (js/arsenal.js: how often depends on the fighter, see gapOf)
 SHOT_GAP[7] = CONFIG.hero.punch.between * 500; // punches also have to be paid for, see punchOk
 
 // A punch takes 2.5, 5 or 7.5 seconds of holding a fist, and people have two: everyone saves up two
@@ -209,7 +211,8 @@ export class Net {
           if (msg.k === 15 && ((p.state.d[16] >> 28) & 7) < 3) return; // only with a blown-up fist
           if (msg.k === 16 && !(p.orb && now - p.orb.at < 1500 && msg.r >= 0 && msg.r / 100 < p.orb.power + 0.25)) return; // no stronger than the ball they were holding
           const st = p.state.d.length % 2 ? 0 : p.state.d.at(-1);
-          if (msg.k > 16 && (st < 512 || (st & 1) !== (msg.k === 17 ? 0 : 1) || (msg.k === 18 && ![0, 1, 2, 3].includes(msg.r)))) return; // only with that stand
+          if (msg.k >= KIT) { const last = (p.lastKit ??= {}), s = msg.k - KIT, own = (msg.r & 127) * 3 + s; if (!Number.isInteger(msg.r) || msg.r < 0 || msg.r > 2047 || st < 1024 || (st & 31) !== ((msg.r >> 1) & 31) || now - (last[own] ?? -1e9) < gapOf(msg.r, s)) return; last[own] = now; } // (own: every fighter's moves load by themselves)
+          else if (msg.k > 16 && (st < 512 || st >= 1024 || (st & 1) !== (msg.k === 17 ? 0 : 1) || (msg.k === 18 && ![0, 1, 2, 3].includes(msg.r)))) return; // only with that stand
           if (msg.k === 17 && !(now - p.windAt < 1500 && p.windAt - p.windFrom > CONFIG.stand.stop.hold * 600)) return; // nobody stops time without the warning
           if (msg.k === 12 || (msg.k === 11 && now - p.lastShot[8] > (CONFIG.saiyan.kame.time + 1) * 1000)) return;
           p.lastShot[msg.k] = now;
@@ -236,7 +239,7 @@ export class Net {
         if (p.state && Number.isFinite(msg.q) && msg.q <= p.state.q) return;
         p.state = { t: 's', id: conn.peer, u: p.uid || undefined, n: text(msg.n, 16), c: text(msg.c, 7), q: Number.isFinite(msg.q) ? msg.q : undefined, d: msg.d };
         if (msg.d.length % 2 === 0 && msg.d.at(-1) < 512 && msg.d.at(-1) & 3) p.orb = { power: (msg.d.at(-1) >> 3) / 60, at: performance.now() };
-        { const l = msg.d.length % 2 ? 0 : msg.d.at(-1), on = l >= 512 && !(l & 1) && !!(l & 4), now = performance.now(); if (on) { if (!p.winding) p.windFrom = now; p.windAt = now; } p.winding = on; } // Midnight Toll about to stop time
+        { const l = msg.d.length % 2 ? 0 : msg.d.at(-1), on = l >= 512 && l < 1024 && !(l & 1) && !!(l & 4), now = performance.now(); if (on) { if (!p.winding) p.windFrom = now; p.windAt = now; } p.winding = on; } // Midnight Toll about to stop time
         p.fresh = true; // relayed on the next tick
         this.onState?.(conn.peer, p.state);
       });
