@@ -11,7 +11,7 @@ const PART = Number(process.env.PART || 1); // three parts that run at the same 
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message + e.stack.split('\n')[1]));
     p.on('console', (m) => { if (/shader|program/i.test(m.text()) && m.type() === 'error') errs.push(m.text().slice(0, 300)); });
     await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=kits' + PART);
-    await p.fill('#name', name); await p.press('#name', 'Enter');
+    await p.fill('#name', name, { timeout: 90000 }); await p.press('#name', 'Enter');
     return p;
   };
   const until = (p, f, arg = null, ms = 25000) => p.waitForFunction(f, arg, { timeout: ms }).then(() => true, () => false);

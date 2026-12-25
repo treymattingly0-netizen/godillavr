@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { H, V, box, tube, ball, hoop, cone, sides, TORSO, HEAD, girth, shape, cloth, strap, front, skin, plate, part, ALL, BACK, HANDS, around, row, limb, elbow, band, lames, scales, blade, tilted, handle, gauntlet, pauldron, hang, belt } from './tailor.js?v=261225.1738.61d1';
+import { H, V, box, tube, ball, hoop, cone, sides, TORSO, HEAD, girth, shape, cloth, strap, front, skin, plate, part, ALL, BACK, HANDS, around, row, limb, elbow, band, lames, scales, blade, tilted, handle, gauntlet, pauldron, hang, belt } from './tailor.js?v=261225.1810.79c8';
 
 // The detailed outfits (js/gear.js puts them on): one function per fighter that gives a list of parts. Our own designs.
-// The first eight fighters are here, the ones from js/roster.js in js/wardrobe.js; who's in neither yet wears what's in LOOKS in gear.js.
+// The first eight fighters are here, the ones from js/roster.js in js/wardrobe.js; js/gear.js puts them on.
 
 // ---------- 1. Strongest Gorilla of Today: the keeper of two opposite pulls ----------
 // A quilted night-blue coat with brass edges, a sash that goes from blue to red, a brass globe of rings on his back in

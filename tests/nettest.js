@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     p.setDefaultTimeout(90000); // (GitHub's computers can be very slow to open a page)
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto(BASE + extra + '&room=' + room);
-    await p.fill('#name', name); await p.press('#name', 'Enter');
+    await p.fill('#name', name, { timeout: 90000 }); await p.press('#name', 'Enter');
     return p;
   };
   const sees = (p) => p.evaluate(() => [...window.__game.remotes.players.values()].map((r) => r.avatar._name).sort().join());

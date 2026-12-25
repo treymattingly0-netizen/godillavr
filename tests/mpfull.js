@@ -11,7 +11,7 @@ const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log((ok
     p.setDefaultTimeout(90000); // (GitHub's computers can be very slow to open a page)
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     await p.goto(BASE + '&room=' + room);
-    await p.fill('#name', name); await p.press('#name', 'Enter');
+    await p.fill('#name', name, { timeout: 90000 }); await p.press('#name', 'Enter');
     await p.evaluate((c) => { const i = document.getElementById('color'); i.value = c; i.dispatchEvent(new Event('input')); }, color);
     p._name = name;
     return p;
@@ -52,7 +52,7 @@ const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log((ok
   check('hand touching state syncs', handSync);
 
   // 4. Rename + recolor
-  await C.fill('#name', 'Cal2'); await C.press('#name', 'Enter');
+  await C.fill('#name', 'Cal2', { timeout: 90000 }); await C.press('#name', 'Enter');
   await C.evaluate(() => { const i = document.getElementById('color'); i.value = '#ff0000'; i.dispatchEvent(new Event('input')); });
   const renamed = await waitFor(async () => (await sees(A)).includes('Cal2'));
   const colorOf = () => A.evaluate(() => { const r = [...window.__game.remotes.players.values()].find((x) => x.avatar._name === 'Cal2'); return r && r.avatar.fur.color.getHexString(); });

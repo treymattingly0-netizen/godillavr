@@ -13,7 +13,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     p.on('console', (m) => { if (/shader|program/i.test(m.text()) && m.type() === 'error') errs.push(m.text().slice(0, 300)); });
     await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=npcs');
-    await p.fill('#name', name); await p.press('#name', 'Enter');
+    await p.fill('#name', name, { timeout: 90000 }); await p.press('#name', 'Enter');
     await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; });
     usual = await p.evaluate(() => { const h = window.__game.herd, c = h.chance; h.chance = 0; return c; });
     return p;

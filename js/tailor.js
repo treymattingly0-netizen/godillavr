@@ -7,6 +7,8 @@ import * as THREE from 'three';
 //   whole  goes away when the chest under it is torn open, so wounds can be seen
 //   lamp   { side, stage }: only there while that hand's fist is at least that far wound up (js/hero.js)
 //   spin   { id, at, tilt, speed, side }: turns around its own axis (y), faster while that side's hand (0, 1, or 2 for both) is charging
+//          { id, at, tilt, notch: true }: turns a notch each time its owner gets used to someone (js/arsenal.js)
+//   mode, normal   only there in their special mode, or only outside it
 
 
 export const H = Math.PI / 2, V = (...a) => new THREE.Vector3(...a);
@@ -122,3 +124,19 @@ export const collar = (c, r = 0.118, w = 0.018, y = 0.197, more = { whole: true 
 export const rope = (on, pts, r, c, more = {}) => strap(on, pts, r * 2, r * 1.6, c, V(0.1, 1, 0.2), more);
 // The ring around a wrist that turns, faster while something charges
 export const racer = (on, b, side, c, beads, r = 0.087, speed = 0.8) => { const spin = { id: 'w', at: [-b * 0.024, 0, 0.088], tilt: [H, 0, 0], speed: b * speed, side }; return [{ on, geo: hoop(r, 0.004, 28, 5), c, spin }, ...beads(spin, r)]; };
+// Something long and bent, like a tail, a root or a hose: from `at` towards `turn`, bending a bit at every piece. c: one color or several
+export function tail(on, at, turn, bend, n, r, step, c, more = {}, end = 0.2) {
+  const out = [], p = V(...at), d = V(...turn).normalize(), up = V(0, 1, 0), q = new THREE.Quaternion();
+  for (let i = 0; i < n; i++) {
+    const a = r * (1 - i / n * (1 - end)), b = i === n - 1 && end < 1 ? a * 0.15 : r * (1 - (i + 1) / n * (1 - end));
+    out.push({ on, geo: tube(b, a, step * 1.14, 7).applyQuaternion(q.setFromUnitVectors(up, d)).translate(p.x + d.x * step / 2, p.y + d.y * step / 2, p.z + d.z * step / 2), c: Array.isArray(c) ? c[i % c.length] : c, ...more });
+    p.addScaledVector(d, step); d.add(V(...bend)).normalize();
+  }
+  return out;
+}
+// Where such a tail ends, and which way it goes there
+export function tip(at, turn, bend, n, step) { const p = V(...at), d = V(...turn).normalize(); for (let i = 0; i < n; i++) { p.addScaledVector(d, step); if (i < n - 1) d.add(V(...bend)).normalize(); } return [p, d]; }
+// Parts that were made standing up, at the end of a tail
+export const onto = ([p, d], parts) => { const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d); return parts.map((o) => ({ ...o, geo: o.geo.applyQuaternion(q).translate(p.x, p.y, p.z) })); };
+// Pushes parts somewhere else
+export const move = (parts, x, y, z) => parts.map((o) => ({ ...o, geo: o.geo.translate(x, y, z) }));
