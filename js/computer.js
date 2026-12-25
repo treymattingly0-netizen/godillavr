@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261224.2235.1fd6';
-import { MAX_PLAYERS } from './net.js?v=261224.2235.1fd6';
-import { modeOf, mapOf, clockText } from './rounds.js?v=261224.2235.1fd6';
+import { CONFIG } from './config.js?v=261225.0004.2148';
+import { MAX_PLAYERS } from './net.js?v=261225.0004.2148';
+import { modeOf, mapOf, clockText } from './rounds.js?v=261225.0004.2148';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -357,8 +357,8 @@ export class Computer {
       line(`ENTER   ${R.ready ? 'keep playing' : 'end this round'}   (${R.readyCount} of ${R.count} want to stop)`, 345, 30, R.ready ? '#7dff9a' : '#ffffff', true);
     } else {
       line('THE NEXT ROUND', 115, 34, '#ffd166', true);
-      line('Everyone votes: FREE PLAY or PVP, then a map, and for', 170, 27);
-      line('PVP a game mode. Slap the button in front of a screen.', 206, 27);
+      line('Slap the button in front of a screen to vote: first for a', 170, 27);
+      line('map, then for a PVP mode. FREE PLAY has its own screen.', 206, 27);
       line('Pick your power in the HALL OF POWERS, or on the', 270, 27);
       line('FIGHTER page here. You can\'t change it during a round.', 306, 27);
       line('A round lasts 10 minutes.', 370, 27, '#9fb3c8');

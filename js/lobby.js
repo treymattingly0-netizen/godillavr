@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Computer } from './computer.js?v=261224.2235.1fd6';
-import { HALL } from './world.js?v=261224.2235.1fd6';
-import { Hall, Pads, BAY, WIDE } from './hall.js?v=261224.2235.1fd6';
-import { MAPS } from './maps.js?v=261224.2235.1fd6';
-import { VOTES, KINDS, modeOf, mapOf, clockText } from './rounds.js?v=261224.2235.1fd6';
+import { Computer } from './computer.js?v=261225.0004.2148';
+import { HALL } from './world.js?v=261225.0004.2148';
+import { Hall, Pads, BAY, WIDE } from './hall.js?v=261225.0004.2148';
+import { MAPS } from './maps.js?v=261225.0004.2148';
+import { VOTES, FREE, modeOf, mapOf, clockText } from './rounds.js?v=261225.0004.2148';
 
 // The lobby: a tree house, far away from the maps, where everyone waits between rounds. Big screens to
 // vote on, with a button on the ground in front of each, a board that says what's going on, two computers, and on the right
@@ -65,7 +65,7 @@ export class Lobby {
     const rug = mesh(new THREE.CircleGeometry(2.1, 40).rotateX(-Math.PI / 2), mat({ color: 0x8c2f39 }), 0, 0.006, Z + 1.6); rug.renderOrder = 1;
     mesh(new THREE.RingGeometry(1.55, 1.75, 40).rotateX(-Math.PI / 2), mat({ color: 0xffd166 }), 0, 0.012, Z + 1.6);
 
-    this.computers = [-1.9, 1.9].map((x) => new Computer(scene, world, [x, Z + 4.4], api, true)); // (behind you, so nothing stands in front of the screens)
+    this.computers = [-4.6, 4.6].map((x) => new Computer(scene, world, [x, Z + 4.4], api, true)); // (in the back, on both sides of the screen for free play)
     this.board = mesh(new THREE.PlaneGeometry(5.6, 2.8), board.material, 0, 3.98, Z - HD + 0.22);
     mesh(new THREE.BoxGeometry(5.8, 3, 0.12), post, 0, 3.98, Z - HD + 0.14);
     { // over the way into the hall
@@ -80,9 +80,9 @@ export class Lobby {
     this.rounds = board.rounds; this.api = api;
     // A row of normal ones, and two very big ones for when there are just two things to choose from
     const n = Math.max(3, ...Object.values(VOTES).map((l) => l.length)), step = 13.6 / n, w = Math.min(4, step - 0.35);
-    this.screens = [...Array.from({ length: n }, (_, i) => new Screen(scene, i, (i - (n - 1) / 2) * step, w, w * 0.5625, post)), ...[0, 1].map((i) => new Screen(scene, i, i ? 3.35 : -3.35, 6.3, 2.27, post, true))];
+    this.screens = [...Array.from({ length: n }, (_, i) => new Screen(scene, i, (i - (n - 1) / 2) * step, w, w * 0.5625, post)), ...[0, 1].map((i) => new Screen(scene, i, i ? 3.35 : -3.35, 6.3, 2.27, post, true)), new Screen(scene, 0, 0, 3.9, 2.08, post, false, true)]; // the last one: free play, in the back
     this.hall = new Hall(scene, world, HW, HC);
-    this.pads = new Pads(scene, [...this.screens.map((s, i) => ({ x: s.x, z: Z - HD + 2, r: s.big ? 0.6 : 0.42, color: s.color })), ...this.hall.places]);
+    this.pads = new Pads(scene, [...this.screens.map((s, i) => ({ x: s.x, z: s.back ? Z + HD - 2 : Z - HD + 2, r: s.back ? 0.5 : s.big ? 0.6 : 0.42, color: s.color })), ...this.hall.places]);
     this.parts = scene.children.filter((o) => !before.has(o) && o.visible && !this.hall.fx.some((f) => f.roots.includes(o)));
     this.show(false);
   }
@@ -112,6 +112,7 @@ export class Lobby {
   _press(i, hand) {
     const r = this.rounds, n = this.screens.length;
     if (i < n) {
+      if (this.screens[i].back) { if (r.voteFree()) this.api.onPad(hand); return; }
       const x = VOTES[r.stage][this.screens[i].i];
       if (r.phase !== 'lobby' || !x || !r.vote(r.stage, x.id)) return;
       this.api.onPad(hand); return;
@@ -124,7 +125,7 @@ export class Lobby {
     const x = player.headPos.x, r = this.rounds, n = this.screens.length, open = r.phase === 'lobby', list = VOTES[r.stage], two = open && list.length === 2, mine = this.api.getFighter();
     let at = null;
     for (const c of this.computers) if (!at || Math.abs(c.ox - x) < Math.abs(at.ox - x)) at = c;
-    this.screens.forEach((s, i) => { const x = list[s.i]; s.show(s.big === two); if (s.big === two) s.update(dt, r, this.photos); this.pads.look(i, !open || !x, open && !!x && r.mine[r.stage] === x.id, s.big !== two); });
+    this.screens.forEach((s, i) => { if (s.back) { s.update(dt, r); this.pads.look(i, !open, open && r.mine.free); return; } const x = list[s.i]; s.show(s.big === two); if (s.big === two) s.update(dt, r, this.photos); this.pads.look(i, !open || !x, open && !!x && r.mine[r.stage] === x.id, s.big !== two); });
     this.hall.places.forEach((p, i) => this.pads.look(n + i, r.locked, p.id === mine));
     this.pads.update(dt, player, (i, hand) => this._press(i, hand));
     this.hall.update(dt, player.headPos, mine);
@@ -133,24 +134,24 @@ export class Lobby {
 }
 
 // ---------- The screens ----------
-// One for each thing you can vote for now.
-const SCREEN_Y = 1.22, KIND_COLORS = ['#5ec8ff', '#ff6b5e'], COLORS = ['#ff7d5e', '#5ec8ff', '#7dff9a', '#ffd166', '#d59bff'];
+// One for each thing you can vote for now, and one in the back for free play.
+const SCREEN_Y = 1.22, COLORS = ['#ff7d5e', '#5ec8ff', '#7dff9a', '#ffd166', '#d59bff'];
 
 class Screen {
-  // w, h: how big it is; frame: what its frame is made of; big: one of the two very big ones
-  constructor(scene, i, x, w, h, frame, big = false) {
-    this.i = i; this.x = x; this.big = big; this.color = (big ? KIND_COLORS : COLORS)[i % 5];
+  // w, h: how big it is; frame: what its frame is made of; big: one of the two very big ones; back: the one for free play, on the back wall
+  constructor(scene, i, x, w, h, frame, big = false, back = false) {
+    this.i = i; this.x = x; this.big = big; this.back = back; this.color = back ? '#5ee0d0' : COLORS[i % 5];
     this.canvas = document.createElement('canvas'); this.canvas.height = 576; this.W = this.canvas.width = Math.round(576 * w / h);
     this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
-    const z = Z - HD + (big ? 0.2 : 0.14); // (the big ones hang in front of the posts)
+    const z = big ? 0.2 : 0.14; // (the big ones hang in front of the posts)
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false })); this.mesh.position.set(x, SCREEN_Y, z);
     // The map's picture lies over the top part (this.box)
     const [bx, by, bw, bh] = this.box = [20, 20, this.W - 40, 344], k = w / this.W; // where the picture is on the screen: x, y, width, height
     this.photo = new THREE.Mesh(new THREE.PlaneGeometry(bw * k, bh * k), new THREE.MeshBasicMaterial({ toneMapped: false })); this.photo.position.set(x + (bx + bw / 2 - this.W / 2) * k, SCREEN_Y + (288 - by - bh / 2) * k, z + 0.004);
     const uv = this.photo.geometry.attributes.uv, cut = 1 - (bh / bw) * (16 / 9); for (let v = 0; v < 4; v++) uv.setY(v, cut / 2 + uv.getY(v) * (1 - cut));
-    const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.1), frame); back.position.set(x, SCREEN_Y, z - 0.06); back.receiveShadow = true;
-    this.all = new THREE.Group(); this.all.add(back, this.mesh, this.photo);
-    const root = new THREE.Group(); root.add(this.all); scene.add(root); // (the lobby shows and hides the root, this shows and hides what's in it)
+    const board = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.1), frame); board.position.set(x, SCREEN_Y, z - 0.06); board.receiveShadow = true;
+    this.all = new THREE.Group(); this.all.add(board, this.mesh, this.photo);
+    const root = new THREE.Group(); root.add(this.all); root.position.z = Z + (back ? HD : -HD); if (back) root.rotation.y = Math.PI; scene.add(root); // (the lobby shows and hides the root, this shows and hides what's in it)
     this._key = ''; this._t = 0;
   }
 
@@ -159,11 +160,11 @@ class Screen {
   update(dt, r, photos) {
     if ((this._t -= dt) > 0) return;
     this._t = 0.1;
-    const play = r.phase === 'play', map = r.stage === 'map', x = play ? null : VOTES[r.stage][this.i], who = x ? r.voters(r.stage, x.id) : [], mine = !!x && r.mine[r.stage] === x.id;
+    const play = r.phase === 'play', map = r.stage === 'map' && !this.back, x = play ? null : this.back ? FREE : VOTES[r.stage][this.i], who = !x ? [] : this.back ? r.fans() : r.voters(r.stage, x.id), mine = !!x && (this.back ? r.mine.free : r.mine[r.stage] === x.id);
     const key = JSON.stringify([play, r.stage, x?.id, who, mine, play && [r.mode, r.map]]);
     if (key === this._key) return;
     this._key = key;
-    const shot = play && this.i === 0 ? mapOf(r.map) : map && x, picture = photos?.[MAPS.indexOf(shot)];
+    const shot = this.back ? null : play && this.i === 0 ? mapOf(r.map) : map && x, picture = photos?.[MAPS.indexOf(shot)];
     this.photo.visible = !!picture; if (picture && this.photo.material.map !== picture) { this.photo.material.map = picture; this.photo.material.needsUpdate = true; }
     this._draw(r, x, who, mine, play, map); this.tex.needsUpdate = true;
   }
@@ -171,7 +172,7 @@ class Screen {
   _draw(r, x, who, mine, play, map) {
     const g = this.canvas.getContext('2d'), text = (s, px, y, size, c, align = 'left', most = this.W - 64) => { g.font = `bold ${size}px system-ui, sans-serif`; g.fillStyle = c; g.textAlign = align; g.fillText(s, px, y, most); }, [bx, by, bw, bh] = this.box, W = this.W;
     g.textBaseline = 'middle'; g.fillStyle = mine ? '#1f3a2c' : '#10161f'; g.fillRect(0, 0, W, 576);
-    if (play) x = [mapOf(r.map), modeOf(r.mode)][this.i];
+    if (play && !this.back) x = [mapOf(r.map), modeOf(r.mode)][this.i];
     if (!x) {
       text(play ? 'THE ROUND IS ON' : map ? 'NO MAP HERE YET' : 'NO MODE HERE YET', W / 2, 250, 72, '#6f86a0', 'center'); text(play ? 'The next vote starts when it ends' : `New ${map ? 'maps' : 'modes'} will show up on this screen`, W / 2, 330, 40, '#4f6379', 'center');
       return;
@@ -185,10 +186,10 @@ class Screen {
   }
 }
 
-// A picture for each mode (and for PvP), painted
+// A picture for each mode, painted
 function modeArt(g, id, x, y, w, h) {
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x + w / 2, y + h / 2);
-  const [a, b] = { ffa: ['#ff8a4c', '#6b1d2e'], last: ['#ffd24a', '#5b2a7a'], free: ['#7de0ff', '#1f6b52'], pvp: ['#ff5a3c', '#3a0f2b'] }[id] ?? ['#9fb3c8', '#1c2a3b'];
+  const [a, b] = { ffa: ['#ff8a4c', '#6b1d2e'], last: ['#ffd24a', '#5b2a7a'], free: ['#7de0ff', '#1f6b52'] }[id] ?? ['#9fb3c8', '#1c2a3b'];
   const sky = g.createRadialGradient(0, 40, 20, 0, 0, w * 0.54); sky.addColorStop(0, a); sky.addColorStop(1, b); g.fillStyle = sky; g.fillRect(-w / 2, -h / 2, w, h);
   g.fillStyle = 'rgba(255,255,255,.1)'; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(0, 40); g.arc(0, 40, w, i * 0.3927, i * 0.3927 + 0.19); g.fill(); }
   // A gorilla's head
@@ -212,15 +213,12 @@ function modeArt(g, id, x, y, w, h) {
     const q = w > 1200 ? 1.35 : 1; head(-260 * q, 50, 1.2, '#7a3b32'); head(260 * q, 50, 1.2, '#b5701c'); if (q > 1) { head(-560, 70, 1.05, '#3f8a52'); head(560, 70, 1.05, '#5a4a8a'); }
     g.fillStyle = '#1d1d22'; g.beginPath(); g.roundRect(-140, -130, 280, 176, 12); g.fill(); g.fillRect(-14, 40, 28, 60); g.fillStyle = '#16324a'; g.fillRect(-126, -116, 252, 148); g.fillStyle = '#6b4a2a'; g.fillRect(-170, 92, 340, 90); g.fillStyle = '#2a2a2e'; g.fillRect(-140, 78, 280, 22);
     g.fillStyle = '#ffd166'; g.textAlign = 'center'; g.font = 'bold 42px system-ui, sans-serif'; g.fillText('GODILLA', 0, -70); g.fillStyle = '#7dff9a'; g.fillRect(-90, -34, 180, 14); g.fillStyle = '#5ec8ff'; g.fillRect(-90, -8, 130, 14);
-  } else if (id === 'pvp') {
-    head(-470, 60, 1.15, '#3f8a52', { mad: true }); head(-250, 30, 1.6, '#3f6fb5', { mad: true }); head(470, 60, 1.15, '#8a6a2e', { mad: true }); head(250, 30, 1.6, '#7a3b32', { mad: true });
-    g.textAlign = 'center'; g.font = 'italic 900 210px system-ui, sans-serif'; g.lineJoin = 'round'; g.lineWidth = 34; g.strokeStyle = '#1a0a12'; g.strokeText('VS', -8, 8); g.fillStyle = '#ffd166'; g.fillText('VS', -8, 8);
   }
   g.restore();
 }
 
 // The big board. One picture, shown in the lobby and above the computer on the map.
-export const PICK = { kind: 'FREE PLAY OR PVP?', map: 'PICK A MAP', mode: 'PICK A GAME MODE' };
+export const PICK = { map: 'PICK A MAP', mode: 'PICK A PVP MODE' };
 export class Board {
   constructor(rounds) {
     this.rounds = rounds;
@@ -233,7 +231,7 @@ export class Board {
   update(dt) {
     if ((this._t -= dt) > 0) return;
     this._t = 0.1;
-    const r = this.rounds, key = JSON.stringify([r.phase, r.stage, r.mode, r.map, Math.ceil(r.left), r.last, r.kind, r.votes(r.stage, VOTES[r.stage]), [...r.who].map(([u, e]) => [e.name, e.kills, e.deaths, e.out, u === r.net.uid ? r.mine.ready : e.ready])]);
+    const r = this.rounds, key = JSON.stringify([r.phase, r.stage, r.mode, r.map, Math.ceil(r.left), r.last, r.fans(), r.votes(r.stage, VOTES[r.stage]), [...r.who].map(([u, e]) => [e.name, e.kills, e.deaths, e.out, u === r.net.uid ? r.mine.ready : e.ready])]);
     if (key === this._key) return;
     this._key = key; this._draw(); this.tex.needsUpdate = true;
   }
@@ -254,10 +252,10 @@ export class Board {
         text(title, 40, y, 28, '#9fb3c8');
         all.forEach((x, i) => { const by = y + 24 + i * 56, top = n[i] && n[i] === most; box(40, by, 590, 48, top ? '#2d6a4f' : '#1c2a3b'); text(x.name, 60, by + 26, 30, '#fff', { w: 430 }); if (n[i]) text(`${n[i]} ${n[i] === 1 ? 'vote' : 'votes'}`, 610, by + 26, 28, '#ffd166', { align: 'right' }); });
       };
-      const all = VOTES[r.stage], kind = KINDS.find((x) => x.id === r.kind).name;
-      if (r.stage !== 'kind') text(r.stage === 'map' ? kind : `${kind}, ${mapOf(r.map).name}`, 40, 154, 32, '#7dff9a', { w: 590 });
-      list({ kind: 'WHAT DO YOU WANT TO PLAY?', map: 'THE MAP', mode: 'THE GAME MODE' }[r.stage], all, r.stage, r.stage === 'kind' ? 154 : 210);
-      if (!r.final) text(r.stage === 'kind' ? 'Next: the map' : 'Next: the game mode', 40, (r.stage === 'kind' ? 208 : 264) + 56 * all.length, 28, '#6f86a0');
+      const all = VOTES[r.stage], map = r.stage === 'map', y = map ? 154 : 210, fans = r.fans().length;
+      if (!map) text(`MAP: ${mapOf(r.map).name}`, 40, 154, 32, '#7dff9a', { w: 590 });
+      list(map ? 'THE MAP' : 'THE PVP MODE', all, r.stage, y);
+      const fy = y + 40 + 56 * all.length; box(40, fy, 590, 48, fans ? '#1d6b66' : '#17222f'); text('FREE PLAY', 60, fy + 26, 30, '#5ee0d0'); text(fans ? `${fans} ${fans === 1 ? 'vote' : 'votes'}` : 'on the screen behind you', 610, fy + 26, fans ? 28 : 24, fans ? '#ffd166' : '#9fb3c8', { align: 'right', w: 330 });
       const l = r.last;
       if (l) {
         const m = modeOf(l.g);
@@ -277,7 +275,7 @@ export class Board {
     const L = r.rules.lives, score = play && r.rules.spread;
     text('PLAYERS', 670, 154, 28, '#9fb3c8');
     if (score) text(L ? 'lives   knockouts' : 'knockouts', 1240, 154, 24, '#9fb3c8', { align: 'right' }); else text(play ? '' : 'voted', 1240, 154, 24, '#9fb3c8', { align: 'right' });
-    const rows = [...r.who].map(([uid, e]) => ({ ...e, me: uid === r.net.uid, voted: !!(uid === r.net.uid ? r.mine : e)[r.stage] }));
+    const rows = [...r.who].map(([uid, e]) => ({ ...e, me: uid === r.net.uid, voted: ((v) => !!v[r.stage] || v.free)(uid === r.net.uid ? r.mine : e) }));
     if (score) { const order = r.standings(); rows.sort((a, b) => order.findIndex((e) => e.name === a.name && e.kills === a.kills) - order.findIndex((e) => e.name === b.name && e.kills === b.kills)); }
     rows.slice(0, 10).forEach((e, i) => {
       const y = 176 + i * 40;
