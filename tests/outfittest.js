@@ -38,7 +38,22 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await A.waitForTimeout(300);
   await B.evaluate(() => { const g = window.__game; g.arsenal.api.hurt(g.remotes.locals[0], { heavy: true, limb: 0, dir: g.player.headPos.clone().set(0, 0, 1), by: {} }); });
   check('a torn open chest can be seen under the coat', await until(B, () => window.gear(window.__game.remotes.locals[0]).meshes.filter((m) => m.userData.whole).every((m) => !m.visible)) && await until(A, () => window.gear(window.other()).meshes.filter((m) => m.userData.whole).every((m) => !m.visible)));
+  // The King of Capuchins, and his Cross Cut. Both start whole, face to face.
+  for (const p of [A, B]) await p.evaluate(() => { const g = window.__game, o = g.player.gore; if (o) { o.wounds = 0; o.arms = [0, 0]; o.holes = []; } });
   await B.evaluate(() => window.__game.computer.api.setFighter('king'));
+  check('the King wears his own', (await Promise.all([until(B, () => window.gear(window.__game.remotes.locals[0])?.id === 'king'), until(A, () => window.gear(window.other())?.id === 'king')])).every(Boolean));
+  const slash = (tilt) => B.evaluate((tilt) => { const g = window.__game; g.king._look.set(0, 0, -1); g.king._castSlash(0, tilt); }, tilt);
+  const wounds = (n) => until(A, (n) => window.__game.player.gore?.wounds === n, n), crowned = (p) => until(p, () => window.__game.king.crowns.size === 1);
+  await put(A, 20, 10, Math.PI); await put(B, 20, 14); await A.waitForTimeout(1200);
+  await slash(0.2); check('a slash makes one wound, and everyone sees the crown', await wounds(1) && (await Promise.all([crowned(A), crowned(B)])).every(Boolean));
+  await until(A, () => window.__game.king.crowns.size === 0); await put(A, 20, 10, Math.PI); await B.waitForTimeout(400);
+  await A.evaluate(() => { window.__game.player.gore.wounds = 0; });
+  await slash(0.2); await wounds(1); await A.evaluate(() => { window.__game.player.gore.wounds = 0; }); await put(A, 20, 10, Math.PI); await B.waitForTimeout(1050);
+  await slash(0.3); check('the same way again: just one more', await wounds(1));
+  await A.evaluate(() => { window.__game.player.gore.wounds = 0; }); await put(A, 20, 10, Math.PI); await B.waitForTimeout(1050);
+  await slash(1.6); check('across it: twice as deep, and the crown breaks', await wounds(2) && await A.evaluate(() => [...window.__game.king.crowns.values()].every((c) => c.broke > 0)));
+  check('then the crown is gone', (await Promise.all([A, B].map((p) => until(p, () => window.__game.king.crowns.size === 0)))).every(Boolean));
+  await B.evaluate(() => window.__game.computer.api.setFighter('onehit'));
   check('another fighter: it comes off', await until(A, () => !window.gear(window.other())));
   check('no page or shader errors', !errs.length, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

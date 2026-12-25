@@ -110,7 +110,7 @@ export const CHARGING = 1, MODE = 2, TIRED = 3, GUARD = 4;
 export const packKit = (i, doing) => 1024 | i | doing << 5;
 export const readKit = (n) => (n >= 1024 && (n & 31) < ROSTER.length ? { i: n & 31, doing: (n >> 5) & 7 } : null);
 // What someone wears: the first eight fighters (each with its own file) come after the roster in the same number. No outfit yet: not in DRESSED.
-const FIRST = ['strongest', 'king', 'onehit', 'saiyan', 'simian', 'ninja', 'toll', 'jest'], DRESSED = ['strongest'];
+const FIRST = ['strongest', 'king', 'onehit', 'saiyan', 'simian', 'ninja', 'toll', 'jest'], DRESSED = ['strongest', 'king'];
 export const packWear = (id) => (DRESSED.includes(id) ? packKit(ROSTER.length + FIRST.indexOf(id), 0) : 0);
 export const readWear = (n) => { const i = n & 31, id = n < 1024 ? null : ROSTER[i]?.id ?? DRESSED.find((d) => d === FIRST[i - ROSTER.length]); return id ? { i, id, doing: ROSTER[i] ? (n >> 5) & 7 : 0 } : null; };
 export const sizeOf = (k) => (!k ? 1 : (k.doing === MODE && ROSTER[k.i].special.size) || ROSTER[k.i].size || 1);

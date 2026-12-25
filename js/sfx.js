@@ -180,6 +180,8 @@ const blade = (o, f, vol, t = 0) => { air(o, 'highpass', f, f * 0.35, 0.09, vol,
 const SLASH = {
   swing: (o) => { const p = 0.9 + Math.random() * 0.25; air(o, 'bandpass', 900 * p, 5200 * p, 0.12, 0.7, 0.05, 1.2); blade(o, 6400 * p, 0.6, 0.03); air(o, 'bandpass', 2600 * p, 500, 0.3, 0.35, 0.02, 1, 0.08); },
   hit: (o) => { blade(o, 7500, 0.8); air(o, 'bandpass', 2400, 700, 0.06, 0.9, 0.002, 1.5); squelch(o, 3, 0.5); },
+  // Two cuts across each other, and a crown breaking
+  cross: (o) => { blade(o, 7800, 0.9); blade(o, 5600, 0.9, 0.05); tone(o, 'sine', 120, 38, 0.45, 0.9, 0.003, 0.04); [1560, 2090, 2790, 3720].forEach((f, i) => tone(o, 'triangle', f, f * 0.97, 0.5 - i * 0.07, 0.14, 0.002, 0.05 + i * 0.03)); },
   wall: (o) => { blade(o, 5200, 0.7); [1240, 1910, 2870].forEach((f, i) => tone(o, 'sine', f, f * 0.99, 0.35 - i * 0.08, 0.13, 0.002)); air(o, 'lowpass', 900, 120, 0.3, 0.7, 0.002); },
   // A block sliced through; a heavy piece landing; a tunnel ripped out of a block
   slice: (o) => { blade(o, 6200, 0.9); air(o, 'bandpass', 3200, 700, 0.28, 0.9, 0.004, 1.2); tone(o, 'sine', 160, 55, 0.25, 0.7, 0.003); air(o, 'lowpass', 800, 150, 0.5, 0.6, 0.05, 1, 0.1); },

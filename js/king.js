@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0910.42f7';
-import { CONFIG } from './config.js?v=261225.0910.42f7';
-import { slashSound } from './sfx.js?v=261225.0910.42f7';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261225.0910.42f7';
+import { clock } from './clock.js?v=261225.1522.918d';
+import { CONFIG } from './config.js?v=261225.1522.918d';
+import { slashSound } from './sfx.js?v=261225.1522.918d';
+import { SlashWave, SlashStorm, CutMarks, CrownMark } from './slashfx.js?v=261225.1522.918d';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
 //              swing. Three wounds, and the next one takes them apart.
+//   Cross Cut  whoever a slash hits gets a little crown over their head for 3 seconds. Slash them the other way before it's
+//              gone, and that cut goes twice as deep.
 //   Barrage    hold both grips with your hands together: a box in front of you fills with slashes
 //              for a few seconds. Whoever stays in it is cut to atoms.
 //   Malevolent Shrine (hold both grips, A and X) is in js/domain.js.
@@ -30,6 +32,7 @@ export class King {
     this.cooldown = [0, 0, 0]; // left slash, right slash, barrage
     this.domainHeld = false; this.domainCharge = 0; // set by js/domain.js
     this.auras = new Map(); // gorilla -> { storm, level }
+    this.crowns = new Map(); // gorilla -> { owner, along, until, view }: who was just cut, and which way
     this.marks = new CutMarks(scene, world);
     this.ruin = null;    // set by main.js: cuts blocks (js/ruin.js, js/carve.js)
     this._swing = [0, 1].map(() => ({ last: V(), v: V(), path: V(), peak: 0, ready: false, known: false, still: 0 }));
@@ -42,7 +45,7 @@ export class King {
   // One of everything, for the graphics chip to prepare (see Gore.warmUp).
   samples() {
     const wave = new SlashWave(this.scene, V(), V()), storm = new SlashStorm(this.scene, 1);
-    return [wave.mesh, storm.mesh];
+    return [wave.mesh, storm.mesh, new CrownMark(this.scene).mesh];
   }
 
   // input: what the player's hands are doing in the play space (so running doesn't count as a swing)
@@ -53,6 +56,7 @@ export class King {
     this._look.set(0, 0, -1).applyQuaternion(this.player.headQuat);
     this._gestures(dt, input, desktop);
     this._moveWaves();
+    this._showCrowns();
     this._runBarrages();
     this._drawAuras(dt);
     this.marks.update(this.warm > 0);
@@ -173,11 +177,32 @@ export class King {
         slashSound('hit', who.state.torsoPos);
         // The fourth cut goes right through: the neck if it passes there, or the waist.
         const head = this._cuts(w, from, w.dist, size, who.state.headPos, 0.12);
-        this.api.hurt(who, { torn: (who.state.gore?.wounds ?? 0) >= 3, cut: head ? 'head' : 'waist', limb: 0.45, dir: w.dir, by: w });
+        const deep = this._crown(who, w);
+        this.api.hurt(who, { torn: (who.state.gore?.wounds ?? 0) >= 3, wounds: deep ? K.cross.wounds : 1, cut: head ? 'head' : 'waist', limb: 0.45, dir: w.dir, by: w });
         if (who.me) for (let k = 0; k < 2; k++) this.api.pulse(k, 0.9, 120);
       }
+      // (what others' slashes and yours do to those who are moved elsewhere is decided there; here it's only for the crown)
+      for (const who of this.remotes.others()) if (who !== w.owner && !w.hit.has(who) && !(who.state.orbFlags & 8192) && this._cuts(w, from, w.dist, size, who.state.torsoPos, 0.2)) { w.hit.add(who); this._crown(who, w); }
       if (over) { w.view.dispose(); this.waves.splice(i, 1); continue; }
       w.view.show(at.copy(w.origin).addScaledVector(w.dir, w.dist), size, Math.min(1, (S.fly - t) * 5));
+    }
+  }
+
+  // Someone was cut. true if it went across a cut they just got from the same gorilla
+  _crown(who, w) {
+    const c = this.crowns.get(who), deep = !!c && !c.broke && c.owner === w.owner && clock() < c.until && Math.abs(c.along.dot(w.along)) < K.cross.turned;
+    if (deep) { c.broke = clock(); c.until = c.broke + 450; slashSound('cross', who.state.torsoPos); return true; }
+    c?.view.dispose();
+    this.crowns.set(who, { owner: w.owner, along: w.along.clone(), until: clock() + K.cross.time * 1000, view: new CrownMark(this.scene), broke: 0 });
+    return false;
+  }
+
+  _showCrowns() {
+    const now = clock();
+    for (const [who, c] of this.crowns) {
+      if (now >= c.until || (!c.broke && (who.state.torn || who.state.orbFlags & 8192)) || (!who.me && !who.npc && !this.remotes.has(who))) { c.view.dispose(); this.crowns.delete(who); continue; }
+      this._p.copy(who.state.headPos); this._p.y += 0.36 * (who.avatar?.size ?? 1); if (who.avatar?.nameTag) this._p.y += 0.16;
+      c.view.show(this._p, c.broke ? 0 : (c.until - now) / 1000, c.broke ? (now - c.broke) / 450 : 0);
     }
   }
 

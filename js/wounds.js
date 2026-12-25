@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { bitten, noHoles, sliced } from './bite.js?v=261225.0910.42f7';
-import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261225.0910.42f7';
+import { bitten, noHoles, sliced } from './bite.js?v=261225.1522.918d';
+import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261225.1522.918d';
 
 // How hurt a living gorilla looks: blood on the fur (1), deep gashes (2), and at 3 the chest and the
 // side of the head are really open: there's a hole in the model with ribs, a beating heart, lungs

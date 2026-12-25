@@ -48,6 +48,14 @@ function strap(on, pts, w, t, c, out, more = {}) {
 }
 // A place on the front of the chest, `off` in front of the fur
 const front = (x, y, off) => { const [w, d] = girth(TORSO, y); return [x, y, -d * (1 - 0.1 * Math.min(1, Math.abs(x) / (0.66 * w))) - off]; };
+// A place on panel k (u: 0-1 along it), `off` outside the fur
+const skin = (k, u, y, off, rings = TORSO) => { const [w, d] = girth(rings, y), a = EDGE[k % 10], b = EDGE[(k + 1) % 10]; return [(a[0] + (b[0] - a[0]) * u) * (w + off), y, (a[1] + (b[1] - a[1]) * u) * (d + off)]; };
+// A flat plate cut out along these points, t thick; place(u, v, w) says where a point of it goes
+function plate(on, pts, t, c, place = (u, v, w) => [u, v, w], more = {}) {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: t, bevelEnabled: false }), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, ...place(p.getX(i), p.getY(i), p.getZ(i) - t / 2));
+  return { on, geo: shape([...(g.index ? g.toNonIndexed() : g).attributes.position.array]), c, ...more };
+}
 const part = (on, geo, c, x = 0, y = 0, z = 0, more = {}) => ({ on, geo: geo.translate(x, y, z), c, ...more });
 
 // ---------- 1. Strongest Gorilla of Today: the keeper of two opposite pulls ----------
@@ -62,8 +70,7 @@ function strongest() {
   // Tails, split at the back, brass along the bottom
   out.push(...cloth('torso', TORSO, [-0.34, -0.325, -0.27, -0.19], [2, 3, 4], (r) => [0.075, 0.07, 0.045, 0.014][r], (r, k) => (r === 0 ? BRASS : NIGHT[(r + k) % 3]), coat), ...cloth('torso', TORSO, [-0.34, -0.325, -0.27, -0.19], [5, 6, 7], (r) => [0.075, 0.07, 0.045, 0.014][r], (r, k) => (r === 0 ? BRASS : NIGHT[(r + k) % 3]), coat));
   // Star maps stitched into the coat, with threads between the stars; they glow
-  const on = (k, u, y, off) => { const [w, d] = girth(TORSO, y), a = EDGE[k % 10], b = EDGE[(k + 1) % 10]; return [(a[0] + (b[0] - a[0]) * u) * (w + off), y, (a[1] + (b[1] - a[1]) * u) * (d + off)]; };
-  const map = (stars, off, c) => [...stars.map(([k, u, y, r]) => part('torso', new THREE.OctahedronGeometry(r).scale(1, 1.35, 1), c, ...on(k, u, y, off), { glow: true, ...coat })), ...strap('torso', stars.map(([k, u, y]) => on(k, u, y, off - 0.002)), 0.0025, 0.0025, 0x8fb4e8, (a) => V(a.x, 0, a.z).normalize(), { glow: true, ...coat })];
+  const map = (stars, off, c) => [...stars.map(([k, u, y, r]) => part('torso', new THREE.OctahedronGeometry(r).scale(1, 1.35, 1), c, ...skin(k, u, y, off), { glow: true, ...coat })), ...strap('torso', stars.map(([k, u, y]) => skin(k, u, y, off - 0.002)), 0.0025, 0.0025, 0x8fb4e8, (a) => V(a.x, 0, a.z).normalize(), { glow: true, ...coat })];
   out.push(...map([[2, 0.1, -0.09, 0.006], [2, 0.5, -0.035, 0.009], [2, 0.8, -0.075, 0.005], [3, 0.3, -0.02, 0.008], [3, 0.7, -0.08, 0.006], [4, 0.3, -0.05, 0.01]], 0.025, 0xdcecff), ...map([[7, 0.9, -0.09, 0.006], [7, 0.55, -0.02, 0.008], [7, 0.2, -0.07, 0.006], [6, 0.7, -0.03, 0.01], [6, 0.3, -0.09, 0.005], [5, 0.7, -0.045, 0.008]], 0.025, 0xffe2dc));
   // Stones that hang in the air around him: nothing near him falls
   const drift = { id: 'c', at: [0, -0.17, 0], tilt: [0.1, 0, -0.07], speed: 0.35, side: 2 };
@@ -120,4 +127,96 @@ function strongest() {
   return out;
 }
 
-export const OUTFITS = { strongest };
+// ---------- 2. King of Capuchins: the tyrant ----------
+// Black iron, dark velvet, bone and gold: a crown of jagged blades with splinters that circle over it, a veil of iron scales,
+// a tusked jaw, a fur collar, ribs of bone across his chest, broken crowns of others on his belt, a torn cape, and an
+// executioner's crescent on the back of each hand.
+function king() {
+  const IRON = [0x23232b, 0x2e2e38, 0x191920], GOLD = 0xc9973a, PALE = 0xe6c878, VELVET = [0x3a1230, 0x2c0d25, 0x47183a], BONE = 0xe4d8bd, FUR = 0xe9e0cc, SPOT = 0x2a2026, EMBER = 0xff5a2a, GARNET = 0xb01638;
+  const out = [], robe = { whole: true }, round = (r, n, y, f) => Array.from({ length: n }, (_, i) => f(i / n * 6.2832, i)).flat();
+  // --- Head ---
+  out.push(...cloth('head', HEAD, [0.046, 0.054, 0.08, 0.088], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], (r) => [0.009, 0.015, 0.018, 0.013][r], (r, k) => (r === 1 ? IRON[k % 2] : GOLD)));
+  const spike = (h, w) => [[-w, 0], [w, 0], [w * 1.15, h * 0.42], [w * 0.4, h * 0.5], [w * 0.8, h * 0.6], [0, h], [-w * 0.55, h * 0.72], [-w * 0.9, h * 0.36]];
+  out.push(...round(0, 11, 0, (a, i) => {
+    const h = [0.185, 0.1, 0.15, 0.085, 0.135, 0.11, 0.12, 0.13, 0.09, 0.155, 0.1][i], w = i ? 0.02 : 0.026, set = (g) => g.rotateX(-0.16).translate(0, 0.08, -0.114).rotateY(-a);
+    const p = plate('head', spike(h, w), 0.007, IRON[i % 3]), e = plate('head', spike(h * 0.62, w * 0.42), 0.0095, i % 2 ? GOLD : PALE);
+    return [{ ...p, geo: set(p.geo) }, { ...e, geo: set(e.geo.translate(0, 0.006, 0)) }, { on: 'head', geo: new THREE.OctahedronGeometry(i ? 0.0075 : 0.013).scale(1, 1.4, 0.7).translate(0, 0.067, -0.133).rotateY(-a), c: i % 2 ? GARNET : EMBER, glow: true }];
+  }));
+  // The veil: rows of iron scales down his sides and back, with a row of gold drops
+  for (let r = 0; r < 6; r++) for (let k = 2; k < 8; k++) for (let u = 0; u < 4; u++) {
+    const y = 0.03 - r * 0.026, [x, , z] = skin(k, (u + 0.5 + (r % 2) * 0.35) / 4.4, y, 0.011 + r * 0.0012, HEAD);
+    out.push({ on: 'head', geo: new THREE.CylinderGeometry(0.0175, 0.004, 0.036, 5).scale(1, 1, 0.26).rotateX(-0.12).rotateY(Math.atan2(x, z)).translate(x, y, z), c: IRON[(r + u + k) % 3] });
+    if (r === 5) out.push({ on: 'head', geo: ball(0.0055, 1).translate(x, y - 0.022, z), c: GOLD });
+  }
+  // Tusks out of an iron jaw
+  out.push(...cloth('head', HEAD, [-0.128, -0.112, -0.093, -0.086], [8, 9, 0, 1], (r) => [0.006, 0.013, 0.014, 0.008][r], (r) => (r === 2 ? GOLD : IRON[r])), ...sides((s) => [part('head', cone(0.0135, 0.05, 7).rotateZ(-s * 0.35), BONE, s * 0.062, -0.072, -0.098), part('head', cone(0.0095, 0.045, 7).rotateZ(s * 0.2), BONE, s * 0.0675, -0.03, -0.101),
+    part('head', tube(0.0155, 0.0155, 0.01, 10).rotateZ(-s * 0.35), GOLD, s * 0.055, -0.09, -0.097), ...[0.02, 0.04].map((x) => part('head', cone(0.0055, 0.018, 5), BONE, s * x, -0.079, -0.104))]));
+  // Splinters of a second crown that hang above the first
+  const halo = { id: 'h', at: [0, 0.27, 0.015], tilt: [0.16, 0, 0.05], speed: 0.6, side: 2 };
+  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832, p = plate('head', spike(0.07 + (i % 3) * 0.016, 0.011), 0.006, IRON[i % 3]); out.push({ ...p, geo: p.geo.rotateX(-0.25).translate(0, -0.03, -0.125).rotateY(a), spin: halo }, { on: 'head', geo: new THREE.OctahedronGeometry(0.0075).translate(0, -0.042, -0.122).rotateY(a), c: EMBER, glow: true, spin: halo }); }
+
+  // --- Body ---
+  // Velvet robe, open at the front, with gold edges
+  const rows = [-0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.19];
+  out.push(...cloth('torso', TORSO, rows, [1, 2, 3, 4, 5, 6, 7, 8], 0.014, (r, k) => VELVET[(r + k) % 2], robe), ...sides((s) => strap('torso', rows.map((y) => front(s * 0.66 * girth(TORSO, y)[0], y, 0.017)), 0.018, 0.011, GOLD, V(0, 0, -1), robe)));
+  // Ribs of bone that close over his chest like a hand, on a spine of gold
+  for (let i = 0; i < 5; i++) out.push(...sides((s) => {
+    const y = 0.105 - i * 0.05, w = 0.66 * girth(TORSO, y)[0], pts = [1.05, 0.8, 0.55, 0.3, 0.12].map((x, n) => front(s * w * x, y - [0.012, 0, 0.002, -0.006, -0.02][n], 0.016 + [0, 0.014, 0.02, 0.018, 0.008][n]));
+    return [0, 1, 2, 3].flatMap((n) => strap('torso', pts.slice(n, n + 2), 0.017 - n * 0.003, 0.013 - n * 0.0018, n ? BONE : 0xc9bc9d, V(0, 0, -1), robe)).concat(part('torso', ball(0.0085, 1), GOLD, ...front(s * w * 1.02, y - 0.01, 0.03), robe));
+  }));
+  out.push(...Array.from({ length: 8 }, (_, i) => part('torso', hoop(0.0085, 0.0028, 10, 5).rotateX(H).rotateY(i % 2 ? 1.2 : 0), PALE, ...front(0, 0.112 - i * 0.031, 0.026), robe)));
+  // Fur collar: rows of tufts, some of them dark
+  for (let r = 0; r < 4; r++) out.push(...round(0, 26 - r, 0, (a0, i) => {
+    const a = a0 + r * 0.12, w = 0.1 + r * 0.032, y = 0.215 - r * 0.028, x = Math.sin(a) * w * 1.12, z = Math.cos(a) * w * (Math.cos(a) < 0 ? 0.98 : 1.05);
+    if (Math.cos(a) < -0.86 && r > 1) return []; // (open under his chin)
+    return [{ on: 'torso', geo: cone(0.022, 0.062 + (i % 3) * 0.009, 5).rotateX(Math.PI * 0.5 + 0.55 + r * 0.12).rotateY(a + ((i * 7) % 5 - 2) * 0.07).translate(x, y, z), c: (i * 3 + r * 5) % 11 === 0 ? SPOT : (i + r) % 2 ? FUR : 0xd8ccb2, ...robe }];
+  }));
+  // A garnet in a claw setting holds it together
+  out.push(part('torso', new THREE.OctahedronGeometry(0.021).scale(1, 1.3, 0.7), GARNET, ...front(0, 0.153, 0.05), { glow: true, ...robe }), part('torso', hoop(0.025, 0.006, 16).rotateX(H), GOLD, ...front(0, 0.153, 0.045), robe), ...round(0, 6, 0, (a) => [part('torso', cone(0.006, 0.026, 5).rotateZ(-a).translate(Math.sin(a) * 0.031, Math.cos(a) * 0.031, 0), PALE, ...front(0, 0.153, 0.048), robe)]));
+  // Iron on his shoulders: three plates over each other, with thorns
+  out.push(...sides((s) => [0, 1, 2].flatMap((i) => [part('torso', new THREE.SphereGeometry(0.088 - i * 0.012, 9, 4, 0, 6.2832, 0, 1.25).scale(1, 0.62, 1).rotateZ(-s * (0.95 - i * 0.28)), IRON[i], s * (0.19 - i * 0.008), 0.125 + i * 0.022, 0.012, robe), part('torso', new THREE.TorusGeometry(0.083 - i * 0.0113, 0.0045, 5, 18).rotateX(H).translate(0, 0.0165, 0).rotateZ(-s * (0.95 - i * 0.28)), GOLD, s * (0.19 - i * 0.008), 0.125 + i * 0.022, 0.012, robe)])
+    .concat([-0.045, 0.012, 0.069].map((z, i) => part('torso', cone(0.013, i === 1 ? 0.1 : 0.07, 5).rotateZ(-s * 0.6), i === 1 ? PALE : IRON[1], s * 0.235, 0.215 - Math.abs(i - 1) * 0.022, z, robe)))));
+  // The cape: velvet with a vine of thorns in gold, torn to strips at the end
+  const drop = [-0.17, -0.12, -0.06, 0.02, 0.1, 0.17], wide = (r) => [0.13, 0.105, 0.078, 0.054, 0.036, 0.024][r], hang = (y) => { const i = Math.max(0, Math.min(4, drop.findIndex((d) => d > y) - 1)), t = i + (y - drop[i]) / (drop[i + 1] - drop[i]); return wide(i) + (wide(Math.min(5, i + 1)) - wide(i)) * (t - i); };
+  out.push(...cloth('torso', TORSO, drop, [2, 3, 4, 5, 6, 7], wide, (r, k) => VELVET[(k + (r >> 1)) % 3], robe));
+  for (const k of [2, 3, 4, 5, 6, 7]) for (let i = 0; i < 3; i++) {
+    const a = skin(k, i / 3, -0.17, 0.13), b = skin(k, (i + 1) / 3, -0.17, 0.13), l = 0.045 + ((k * 5 + i * 7) % 6) * 0.017, c = skin(k, (i + 0.35 + ((k + i) % 3) * 0.15) / 3, -0.17, 0.15);
+    out.push({ on: 'torso', geo: shape([...a, ...b, c[0], c[1] - l, c[2]]), c: VELVET[(k + i) % 3], ...robe });
+  }
+  const flat = (a) => V(a.x, 0, a.z).normalize();
+  for (const [k, u0, m] of [[3, 0.55, 1], [6, 0.45, -1], [4, 0.75, -1], [5, 0.25, 1]]) {
+    const vine = Array.from({ length: 10 }, (_, i) => { const y = 0.11 - i * 0.029; return skin(k, u0 + m * Math.sin(i * 1.15) * 0.13, y, hang(y) + 0.004); });
+    out.push(...strap('torso', vine, 0.006, 0.004, GOLD, flat, robe), ...vine.slice(1, -1).flatMap((q, i) => [part('torso', cone(0.0055, 0.03, 4).rotateZ((i % 2 ? 1 : -1) * 1.15 + (Math.abs(q[2]) < 0.1 ? 0.3 : 0)), PALE, q[0] + (i % 2 ? -0.012 : 0.012), q[1] + 0.006, q[2] + 0.004, robe)]));
+  }
+  // Belt of iron and gold; the crowns of those who came before him hang from it
+  out.push(...cloth('torso', TORSO, [-0.168, -0.158, -0.128, -0.118], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 0.03, (r, k) => (r === 1 ? IRON[k % 2] : GOLD), robe), ...[[-0.066, -0.205, 0.5], [0, -0.225, -0.25], [0.07, -0.2, 0.2]].flatMap(([x, y, t], n) => {
+    const [px, , pz] = front(x, -0.17, 0.05), set = (g) => g.rotateZ(t).rotateX(0.3).translate(px, y, pz), c = [PALE, 0x9aa0ac, 0xb0713c][n];
+    return [part('torso', tube(0.0035, 0.0035, 0.06, 5), GOLD, px, y + 0.035, pz, robe), { on: 'torso', geo: set(new THREE.CylinderGeometry(0.024, 0.021, 0.013, 10, 1, true)), c, ...robe }, ...round(0, 6, 0, (a, i) => (i === n + 1 ? [] : [{ on: 'torso', geo: set(cone(0.0065, i % 2 ? 0.018 : 0.026, 4).translate(Math.sin(a) * 0.0225, 0.016, Math.cos(a) * 0.0225)), c, ...robe }]))];
+  }));
+
+  // --- Arms: iron over velvet ---
+  for (const [n, s] of ['L', 'R'].entries()) {
+    const m = n ? 1 : -1;
+    out.push(part('U' + s, new THREE.LatheGeometry([[0.078, 0.02], [0.097, 0.3], [0.097, 0.6], [0.082, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 8).rotateX(H), VELVET[0]), ...[0.3, 0.5, 0.7].flatMap((z, i) => [part('U' + s, tube(0.092 + 0.004 * i, 0.108, 0.17, 8, 1).rotateX(H), IRON[i % 2], 0, 0, z), part('U' + s, tube(0.1095, 0.1095, 0.016, 8).rotateX(H), GOLD, 0, 0, z + 0.08)]));
+    out.push(part('F' + s, new THREE.LatheGeometry([[0.082, 0], [0.1, 0.28], [0.1, 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), 8).rotateX(H), IRON[2]), ...[0.1, 0.3, 0.5].flatMap((z, i) => [part('F' + s, tube(0.106, 0.098, 0.16, 8, 1).rotateX(H), IRON[(i + 1) % 2], 0, 0, z), part('F' + s, tube(0.1085, 0.1085, 0.016, 8).rotateX(H), GOLD, 0, 0, z + 0.08), part('F' + s, cone(0.014, 0.075, 5).rotateZ(-m * H).rotateY(-m * 0.4), i === 1 ? PALE : IRON[1], m * 0.125, 0, z)]));
+  }
+
+  // --- His weapons: a crescent on the back of each hand, sharpened to a glowing edge ---
+  for (const [on, b, side] of [['L', -1, 0], ['R', 1, 1]]) {
+    const cx = -b * 0.024, lay = (u, v, w) => [b * (0.012 + v), w, -u];
+    out.push(part(on, tube(0.061, 0.076, 0.09, 10).rotateX(H), IRON[1], cx, 0, 0.083), ...[0.04, 0.083, 0.127].map((z, i) => part(on, hoop(0.062 + i * 0.0075, 0.006, 20).rotateX(H), i === 1 ? PALE : GOLD, cx, 0, z)));
+    out.push(...round(0, 8, 0, (a, i) => [part(on, cone(0.0085, 0.034, 5).rotateX(H * 0.62).translate(0, 0.076, 0).rotateZ(a), i % 2 ? GOLD : IRON[0], cx, 0, 0.112)]));
+    // The blade: a crescent with a hook at the back and notches along the inside
+    const outer = [[-0.075, 0.062], [-0.04, 0.083], [0, 0.092], [0.05, 0.091], [0.1, 0.08], [0.15, 0.06], [0.195, 0.033], [0.235, -0.002]], inner = [[0.19, 0.012], [0.15, 0.027], [0.146, 0.018], [0.11, 0.032], [0.106, 0.022], [0.07, 0.03], [0.045, 0.008], [-0.03, 0.008], [-0.045, 0.036]];
+    out.push(plate(on, [...outer, ...inner], 0.009, IRON[1], lay), plate(on, [...outer.slice(1, 7).map(([u, v]) => [u, v - 0.012]), ...outer.slice(1, 7).reverse().map(([u, v]) => [u * 0.97, v - 0.02])], 0.0115, GOLD, lay));
+    out.push(...strap(on, outer.map(([u, v]) => lay(u, v + 0.001, 0)), 0.0045, 0.005, EMBER, V(0, 1, 0), { glow: true }), ...[-0.012, 0.022].map((u) => part(on, tube(0.0105, 0.0105, 0.016, 8), PALE, ...lay(u, 0.03, 0))), part(on, new THREE.OctahedronGeometry(0.0135).scale(1, 0.75, 1.5), GARNET, ...lay(0.005, 0.054, 0), { glow: true }));
+    // What it's bolted to, and three claws of bone over the knuckles
+    out.push(part(on, box(0.012, 0.078, 0.07), IRON[0], b * 0.002, 0, 0.004), ...[-0.035, 0.038].map((z) => part(on, box(0.015, 0.082, 0.007), GOLD, b * 0.003, 0, z)), part(on, box(0.024, 0.02, 0.064), IRON[2], b * 0.014, 0, 0.002), ...[-0.029, 0.029].flatMap((y) => [part(on, cone(0.0095, 0.05, 6).rotateX(-H).rotateY(-b * 0.18), BONE, b * 0.012, y, -0.06), part(on, tube(0.0105, 0.0105, 0.012, 8).rotateX(H), GOLD, b * 0.009, y, -0.038)]));
+    // Teeth that run around the wrist like a saw when he's about to cut everything to pieces
+    const spin = { id: 'w', at: [cx, 0, 0.066], tilt: [H, 0, 0], speed: -b * 0.7, side };
+    out.push({ on, geo: hoop(0.081, 0.004, 28, 5), c: IRON[2], spin }, ...round(0, 9, 0, (a, i) => [{ on, geo: plate(on, [[0, -0.011], [0.022, 0.004], [0, 0.011]], 0.004, 0).geo.rotateX(H).translate(0.082, 0, 0).rotateY(a), c: i % 3 ? IRON[1] : GOLD, spin }]), ...round(0, 3, 0, (a) => [{ on, geo: ball(0.0055, 1).translate(0.087, 0, 0).rotateY(a + 0.35), c: EMBER, glow: true, spin }]));
+  }
+  return out;
+}
+
+export const OUTFITS = { strongest, king };

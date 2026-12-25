@@ -113,7 +113,7 @@ const PART = Number(process.env.PART || 1); // three parts that run at the same 
   // Freezing
   await A.evaluate(() => window.__game.computer.api.setFighter('strongest')); await pick(B, 'frost'); await ready(2.5); await B.evaluate(() => window.use(2)); check('Deep Freeze freezes', await until(A, () => window.__game.player.frozen)); check('and lets go', await until(A, () => !window.__game.player.frozen));
   // Someone else's fighter leaves nothing behind
-  await B.evaluate(() => window.__game.computer.api.setFighter('king')); check('changing takes the gear off', await until(A, () => !window.__game.arsenal.looks.get(window.other())?.gear) && await until(B, () => window.__game.player.boost === 1 && window.__game.player.size === 1));
+  await B.evaluate(() => window.__game.computer.api.setFighter('onehit')); check('changing takes the gear off', await until(A, () => !window.__game.arsenal.looks.get(window.other())?.gear) && await until(B, () => window.__game.player.boost === 1 && window.__game.player.size === 1));
   await B.close(); check('leaving is fine', await until(A, () => window.__game.arsenal.looks.size <= 1 && window.__game.remotes.count === 0));
   check('no page or shader errors', !errs.length, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

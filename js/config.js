@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261225.0910.42f7', // set by tools/stamp.py, shown on the computer screen
+  version: '261225.1522.918d', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -55,6 +55,8 @@ export const CONFIG = {
   king: {
     // speeds in m/s. A swing has to be this `fast` and this long (`swing`, metres) to count, and drop below `slow` before the next.
     slash: { speed: 26, half: 0.95, fly: 0.9, cooldown: 1, fast: 2.4, slow: 1.3, swing: 0.24 }, // half: half its length
+    // Cross Cut: a second slash within `time` seconds, across the first one (turned: cosine of the angle, at most), makes this many wounds
+    cross: { time: 3, turned: 0.64, wounds: 2 },
     // together: how close your hands must be, hold: for how long; size: [width, height, depth] in front of you
     barrage: { together: 0.28, hold: 0.6, size: [3.4, 2.6, 5], time: 2.5, every: 0.13, atoms: 1, cooldown: 8 }, // atoms: seconds inside until nothing is left
     // Malevolent Shrine: seconds to hold, size in metres, seconds to open / to last / to recharge / between cuts; kill: chance that it kills someone who's in it

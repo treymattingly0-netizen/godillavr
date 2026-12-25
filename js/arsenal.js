@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0910.42f7';
-import { CONFIG } from './config.js?v=261225.0910.42f7';
-import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, packWear, readWear, sizeOf, moveOf } from './roster.js?v=261225.0910.42f7';
-import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.0910.42f7';
-import { Gear, gearSamples } from './gear.js?v=261225.0910.42f7';
-import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.0910.42f7';
-import { kitSound } from './sfx.js?v=261225.0910.42f7';
+import { clock } from './clock.js?v=261225.1522.918d';
+import { CONFIG } from './config.js?v=261225.1522.918d';
+import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, packWear, readWear, sizeOf, moveOf } from './roster.js?v=261225.1522.918d';
+import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.1522.918d';
+import { Gear, gearSamples } from './gear.js?v=261225.1522.918d';
+import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.1522.918d';
+import { kitSound } from './sfx.js?v=261225.1522.918d';
 
 // Does what js/roster.js says. Like the other fighters' moves each is one message (KIT + which of the three), every device
 // works out the same, and applies it only to the gorillas it moves itself. Who's which fighter, and whether they're
@@ -410,7 +410,7 @@ export class Arsenal {
         if (doing === MODE) { kitSound(m.sound ?? 'power', s.torsoPos); this._ringOf(s.torsoPos, m.size ? 5 : 2.2, m.color); this.puffs.blast(m.size ? SMOKE : AIR, 26, s.torsoPos, UP, { speed: 6, spread: 0.9, size: m.size ? 1.2 : 0.4, life: 1.2 }); }
       }
       v.doing = doing;
-      { const c = (who.me ? this.player.orbFlags : s.orbFlags) || 0; v.gear?.update(dt, doing, [c & 0xd0, c & 0xe0]); } // (js/purple.js: ORB_*)
+      { const c = (who.me ? this.player.orbFlags : s.orbFlags) || 0; v.gear?.update(dt, doing, [c & 0x40d0, c & 0x40e0]); } // (js/purple.js: ORB_*, js/king.js: ORB_CUTS)
       // A shell of light while something is going on
       const giant = doing === MODE && m.size, lit = !giant && (doing === CHARGING || doing === MODE || doing === GUARD);
       if (lit && !v.shell) v.shell = new Glow(this.scene, SHELL, m.color); else if (!lit && v.shell) { v.shell.dispose(); v.shell = null; }

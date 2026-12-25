@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0910.42f7';
-import { CONFIG } from './config.js?v=261225.0910.42f7';
-import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261225.0910.42f7';
-import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261225.0910.42f7';
-import { CHEST, holeAt, touched } from './bite.js?v=261225.0910.42f7';
-import { Log, logMesh } from './log.js?v=261225.0910.42f7';
-import { OrbHum, ninjaSound } from './sfx.js?v=261225.0910.42f7';
+import { clock } from './clock.js?v=261225.1522.918d';
+import { CONFIG } from './config.js?v=261225.1522.918d';
+import { KI, Burst, sharedFx, dustPoints } from './orbfx.js?v=261225.1522.918d';
+import { AIR, DUST, SMOKE, Shock } from './fistfx.js?v=261225.1522.918d';
+import { CHEST, holeAt, touched } from './bite.js?v=261225.1522.918d';
+import { Log, logMesh } from './log.js?v=261225.1522.918d';
+import { OrbHum, ninjaSound } from './sfx.js?v=261225.1522.918d';
 
 // Shadow Ninja Gorilla, the sixth fighter.
 //   Spiral Orb: hold one grip and a ball of spinning energy forms on that palm (one at a time). Circle

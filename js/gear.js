@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { OUTFITS } from './outfits.js?v=261225.0910.42f7';
-import { MODE } from './roster.js?v=261225.0910.42f7';
+import { OUTFITS } from './outfits.js?v=261225.1522.918d';
+import { MODE } from './roster.js?v=261225.1522.918d';
 
 // What the fighters in js/roster.js wear and carry: a few simple shapes on the head, the back and the hands. Our own designs.
 // Each place is one mesh with colors in its corners, and one more for what glows.

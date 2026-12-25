@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0910.42f7';
-import { sharedFx } from './orbfx.js?v=261225.0910.42f7';
-import { Quads } from './blood.js?v=261225.0910.42f7';
+import { clock } from './clock.js?v=261225.1522.918d';
+import { sharedFx } from './orbfx.js?v=261225.1522.918d';
+import { Quads } from './blood.js?v=261225.1522.918d';
 
 // How cuts look: one flying slash, a storm of them, and the marks they leave on the world.
 
@@ -70,6 +70,31 @@ export class SlashWave {
   }
 
   show(at, size, fade) { this.u.at.value.copy(at); this.u.size.value = size; this.u.fade.value = fade; }
+  dispose() { this.scene.remove(this.mesh); this.mesh.material.dispose(); }
+}
+
+// ---------- The crown over someone who was just cut (js/king.js) ----------
+let CROWN_GEO = null;
+function crownGeo() {
+  if (CROWN_GEO) return CROWN_GEO;
+  const list = [new THREE.CylinderGeometry(0.1, 0.09, 0.03, 9, 1, true), ...Array.from({ length: 9 }, (_, i) => new THREE.ConeGeometry(0.02, i % 2 ? 0.07 : 0.13, 4).scale(1, 1, 0.4).translate(0, i % 2 ? 0.045 : 0.075, 0.1).rotateY(i / 9 * 6.2832))];
+  const pos = list.flatMap((g) => [...g.toNonIndexed().attributes.position.array]);
+  CROWN_GEO = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); CROWN_GEO.userData.shared = true;
+  return CROWN_GEO;
+}
+export class CrownMark {
+  constructor(scene) {
+    this.scene = scene;
+    this.mesh = new THREE.Mesh(crownGeo(), new THREE.MeshBasicMaterial({ color: 0xff3a1c, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    this.mesh.renderOrder = 3; scene.add(this.mesh);
+  }
+  // left: seconds until it's gone; broke: 0, or 0-1 while it bursts
+  show(at, left, broke) {
+    const m = this.mesh, t = clock() / 1000; m.position.copy(at); m.rotation.y = t * 1.8;
+    m.scale.setScalar(broke ? 1 + broke * 2.4 : 1 + 0.06 * Math.sin(t * 9));
+    m.material.color.set(broke ? 0xffd8a0 : 0xff3a1c);
+    m.material.opacity = broke ? 1 - broke : left < 1 && Math.sin(t * 26) < 0 ? 0.25 : 0.9; // (flickers in its last second)
+  }
   dispose() { this.scene.remove(this.mesh); this.mesh.material.dispose(); }
 }
 
