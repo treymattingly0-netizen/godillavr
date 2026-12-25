@@ -53,7 +53,20 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await A.evaluate(() => { window.__game.player.gore.wounds = 0; }); await put(A, 20, 10, Math.PI); await B.waitForTimeout(1050);
   await slash(1.6); check('across it: twice as deep, and the crown breaks', await wounds(2) && await A.evaluate(() => [...window.__game.king.crowns.values()].every((c) => c.broke > 0)));
   check('then the crown is gone', (await Promise.all([A, B].map((p) => until(p, () => window.__game.king.crowns.size === 0)))).every(Boolean));
-  await B.evaluate(() => window.__game.computer.api.setFighter('onehit'));
+  // One Hit Kill: his lamps count the stages, and a full fist shrugs off one hit
+  await B.evaluate(() => { const g = window.__game, o = g.player.gore; if (o) { o.wounds = 0; o.arms = [0, 0]; o.holes = []; } g.computer.api.setFighter('onehit'); g.desktop.keys.add('KeyZ'); });
+  check('One Hit Kill wears his own', await until(A, () => window.gear(window.other())?.id === 'onehit'));
+  const lamps = (w) => window.gear(w).meshes.filter((m) => m.userData.lamp && m.visible).map((m) => m.userData.lamp.side * 10 + m.userData.lamp.stage).sort().join();
+  for (const p of [A, B]) await p.evaluate((f) => { window.lamps = eval(f); }, `(${lamps})`);
+  const wind = (t) => B.evaluate((t) => { const h = window.__game.hero; clearInterval(window.__pin); if (t) window.__pin = setInterval(() => { if (h.time[0] > 0 && h.time[0] < t) h.time[0] = t; }, 5); }, t);
+  await wind(5.1); check('two lamps after five seconds, on that hand, for everyone', (await Promise.all([until(A, () => window.lamps(window.other()) === '1,2'), until(B, () => window.lamps(window.__game.remotes.locals[0]) === '1,2')])).every(Boolean));
+  await wind(7.6); check('three when it is full', await until(A, () => window.lamps(window.other()) === '1,2,3'));
+  await wind(0);
+  const hurt = (more) => B.evaluate((more) => { const g = window.__game; return [g.arsenal.api.hurt(g.remotes.locals[0], { wounds: 1, limb: 0, dir: g.player.headPos.clone().set(0, 0, 1), by: {}, ...more }), g.player.gore?.wounds ?? 0, g.hero.stage[0]]; }, more);
+  const h1 = await hurt({}); check('a full fist shrugs off one hit, and drops a stage', h1[0] === false && h1[1] === 0 && h1[2] === 2, h1.join());
+  const h2 = await hurt({}); check('the next one hurts', h2[0] === true && h2[1] === 1, h2.join());
+  await B.evaluate(() => { const g = window.__game; g.hero.time = [0, 0]; g.hero.stage = [0, 0]; g.desktop.keys.delete('KeyZ'); g.player.gore.wounds = 0; });
+  await B.evaluate(() => window.__game.computer.api.setFighter('jest'));
   check('another fighter: it comes off', await until(A, () => !window.gear(window.other())));
   check('no page or shader errors', !errs.length, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

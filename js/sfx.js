@@ -207,6 +207,8 @@ const FIST = {
   ready1: (o) => { air(o, 'lowpass', 300, 2200, 0.5, 0.8, 0.12); air(o, 'bandpass', 900, 400, 0.9, 0.5, 0.2, 0.8, 0.1); for (let i = 0; i < 7; i++) air(o, 'highpass', 3000, 2000, 0.03, 0.3, 0.002, 1, 0.15 + Math.random() * 0.7); }, // it catches fire
   ready2: (o) => { tone(o, 'sine', 60, 120, 0.9, 0.8, 0.3); tone(o, 'sawtooth', 120, 240, 0.8, 0.12, 0.3); air(o, 'highpass', 5000, 1500, 0.5, 0.3, 0.02, 1, 0.3); },
   ready3: (o) => { air(o, 'bandpass', 250, 1500, 1.6, 0.9, 0.7, 2.5); air(o, 'bandpass', 500, 2600, 1.9, 0.5, 0.8, 4, 0.1); tone(o, 'sine', 42, 84, 1.4, 1, 0.5); },
+  // Something bounces off someone who doesn't mind: a dull thud, and a small ping
+  shrug: (o) => { tone(o, 'sine', 140, 60, 0.18, 0.9, 0.002); air(o, 'lowpass', 1400, 200, 0.14, 0.8, 0.002); tone(o, 'triangle', 1320, 1290, 0.35, 0.16, 0.002, 0.03); },
   punch1: (o) => { tone(o, 'sine', 170, 42, 0.35, 1, 0.002); air(o, 'lowpass', 3500, 200, 0.6, 1, 0.004); air(o, 'bandpass', 1200, 350, 0.9, 0.5, 0.05, 0.8, 0.05); },
   punch2: (o) => {
     air(o, 'highpass', 6000, 900, 0.12, 1, 0.002); tone(o, 'sine', 130, 26, 1.2, 1, 0.003); air(o, 'lowpass', 6000, 110, 1.4, 1, 0.004);

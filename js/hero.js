@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.1522.918d';
-import { CONFIG } from './config.js?v=261225.1522.918d';
-import { fistSound } from './sfx.js?v=261225.1522.918d';
-import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261225.1522.918d';
-import { PunchSwing } from './swing.js?v=261225.1522.918d';
-import { Ruin } from './ruin.js?v=261225.1522.918d';
+import { clock } from './clock.js?v=261225.1715.0641';
+import { CONFIG } from './config.js?v=261225.1715.0641';
+import { fistSound } from './sfx.js?v=261225.1715.0641';
+import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261225.1715.0641';
+import { PunchSwing } from './swing.js?v=261225.1715.0641';
+import { Ruin } from './ruin.js?v=261225.1715.0641';
 
 // One Hit Kill, the third fighter. There is only one move: a punch. Make a fist (grip + trigger)
 // and keep it closed; the longer, the stronger. Each hand charges on its own.
 //   2.5 s on fire: hurts and throws whoever it hits
 //   5 s   glowing red: splits the ground open in a cone, and everyone in it is hit harder
 //   7.5 s air whirls around it: whatever it hits is gone, and so is the ground
+// Unbothered: a fist that is fully wound up shrugs off one hit. That uses it up: it's back at 5 seconds.
 //
 // A punch is one message (see SHOTS in net.js; `r` is the stage). Every device works out the same
 // result, and applies it only to the gorillas it moves itself.
@@ -71,6 +72,15 @@ export class OneHit {
       if (!desktop && this.swing.update(i, dt, input, this.stage[i] > 0 && this.cooldown === 0, this._d)) this._punch(i, this._d);
       p.orbFlags |= this.stage[i] << (FIST_BIT + 2 * i);
     }
+  }
+
+  // You are about to be hurt. true: shrugged off (not what kills at once, or cuts to atoms)
+  shrug(hit) {
+    const i = this.stage.indexOf(3);
+    if (!this.on || i < 0 || hit.torn || hit.atoms || this.player.torn) return false;
+    this.time[i] = H.stages[1]; this.stage[i] = 2;
+    for (let k = 0; k < 2; k++) this.api.pulse(k, 0.8, 150);
+    return true;
   }
 
   _punch(i, dir) {
@@ -195,7 +205,9 @@ export class OneHit {
     let f = this.fists.get(who);
     if (!f) { if (!stages[0] && !stages[1] && !(who.me && (this.time[0] || this.time[1]))) return; this.fists.set(who, f = [0, 1].map(() => ({ wind: new Wind(this.scene), heat: 0, red: 0, air: 0, last: V(), v: V(), known: false, emit: 0 }))); }
     for (let i = 0; i < 2; i++) {
-      const x = f[i], stage = stages[i], h = s.hands[i], at = this._p.set(0, 0, -0.03).applyQuaternion(who.avatar.handMeshes[i].quaternion).add(h.view || h.pos), ease = (a, on, up) => Math.max(0, Math.min(1, a + dt * (on ? up : -7)));
+      const x = f[i], stage = stages[i], shrugged = x.was === 3 && stage === 2; x.was = stage;
+      if (shrugged) { fistSound('shrug', s.torsoPos); this._shock(s.torsoPos, null, 1.3, 0.3); this.puffs.blast(DUST, 8, s.torsoPos, UP, { speed: 3, spread: 0.9, size: 0.3, life: 0.6, drag: 3 }); } // (everyone sees it)
+      const h = s.hands[i], at = this._p.set(0, 0, -0.03).applyQuaternion(who.avatar.handMeshes[i].quaternion).add(h.view || h.pos), ease = (a, on, up) => Math.max(0, Math.min(1, a + dt * (on ? up : -7)));
       if (x.known) x.v.lerp(this._q.subVectors(at, x.last).divideScalar(Math.max(dt, 1e-3)), 0.35); else x.v.set(0, 0, 0);
       x.last.copy(at); x.known = h.tracked;
       x.heat = ease(x.heat, stage === 1, 2.5); x.red = ease(x.red, stage > 1, 2); x.air = ease(x.air, stage === 3, 1.5);

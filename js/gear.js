@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { OUTFITS } from './outfits.js?v=261225.1522.918d';
-import { MODE } from './roster.js?v=261225.1522.918d';
+import { OUTFITS } from './outfits.js?v=261225.1715.0641';
+import { MODE } from './roster.js?v=261225.1715.0641';
 
 // What the fighters in js/roster.js wear and carry: a few simple shapes on the head, the back and the hands. Our own designs.
 // Each place is one mesh with colors in its corners, and one more for what glows.
@@ -68,8 +68,8 @@ function built(id) {
   if (cache.has(id)) return cache.get(id);
   const sets = new Map(), c = new THREE.Color();
   for (const o of (OUTFITS[id] ?? LOOKS[id])()) {
-    const when = o.mode ? 'mode' : o.normal ? 'normal' : 'always', key = [o.on, when, o.glow ? 1 : 0, o.whole ? 1 : 0, o.spin ? o.spin.id ?? 1 : 0].join(), g = o.geo.index ? o.geo.toNonIndexed() : o.geo;
-    let s = sets.get(key); if (!s) sets.set(key, s = { on: o.on, when, glow: !!o.glow, whole: !!o.whole, spin: o.spin ?? null, pos: [], col: [] });
+    const when = o.mode ? 'mode' : o.normal ? 'normal' : 'always', key = [o.on, when, o.glow ? 1 : 0, o.whole ? 1 : 0, o.spin ? o.spin.id ?? 1 : 0, o.lamp?.stage ?? 0].join(), g = o.geo.index ? o.geo.toNonIndexed() : o.geo;
+    let s = sets.get(key); if (!s) sets.set(key, s = { on: o.on, when, glow: !!o.glow, whole: !!o.whole, spin: o.spin ?? null, lamp: o.lamp ?? null, pos: [], col: [] });
     c.set(o.c); s.pos.push(...g.attributes.position.array); for (let i = 0; i < g.attributes.position.count; i++) s.col.push(c.r, c.g, c.b);
   }
   const all = [...sets.values()].map((s) => {
@@ -89,14 +89,15 @@ export class Gear {
     this.avatar = avatar; this.id = id; this.on = {}; this.turn = 0; this.goal = 0; this.power = [0, 0];
     this.meshes = built(id).map((s) => {
       const at = this.on[s.on] ??= avatar.root.add(new THREE.Group()) && avatar.root.children.at(-1), m = new THREE.Mesh(s.geo, mat(s.glow));
-      m.castShadow = !s.glow; Object.assign(m.userData, { when: s.when, spin: s.spin, whole: s.whole });
+      m.castShadow = !s.glow; Object.assign(m.userData, { when: s.when, spin: s.spin, whole: s.whole, lamp: s.lamp });
       if (s.spin?.at) { const hub = new THREE.Group(); hub.position.set(...s.spin.at); hub.rotation.set(...s.spin.tilt); hub.add(m); at.add(hub); } else at.add(m);
       return m;
     });
   }
 
   // charging: which hands are filling up with something [left, right]
-  update(dt, doing, charging = null) {
+  // stages: how far each fist is wound up, 0-3 (js/hero.js)
+  update(dt, doing, charging = null, stages = null) {
     const a = this.avatar, put = (g, o, gone) => { if (!g) return; g.visible = o.visible && !gone; g.position.copy(o.position); g.quaternion.copy(o.quaternion); g.scale.copy(o.scale); };
     put(this.on.head, a.head); put(this.on.torso, a.torso);
     for (const [i, s] of ['L', 'R'].entries()) {
@@ -106,7 +107,7 @@ export class Gear {
     this.turn += (this.goal - this.turn) * (1 - Math.exp(-6 * dt));
     const open = a.holes.length > 0 || a._hurt > 2;
     for (const m of this.meshes) {
-      const u = m.userData; m.visible = (u.when === 'always' || (u.when === 'mode') === (doing === MODE)) && !(u.whole && open);
+      const u = m.userData; m.visible = (u.when === 'always' || (u.when === 'mode') === (doing === MODE)) && !(u.whole && open) && !(u.lamp && !(stages?.[u.lamp.side] >= u.lamp.stage));
       if (u.spin?.at) { const p = u.spin.side < 2 ? this.power[u.spin.side] : Math.max(...this.power); m.rotation.y = (m.rotation.y + dt * u.spin.speed * (1 + 11 * p)) % (Math.PI * 2); m.scale.setScalar(1 + 0.12 * p); } else if (u.spin) m.rotation.y = this.turn;
     }
   }

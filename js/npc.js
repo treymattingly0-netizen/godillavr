@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.1522.918d';
-import { Player } from './player.js?v=261225.1522.918d';
-import { Avatar } from './avatar.js?v=261225.1522.918d';
-import { packPlayer } from './remote.js?v=261225.1522.918d';
-import { apeSound, keyClick, touchSound } from './sfx.js?v=261225.1522.918d';
+import { CONFIG } from './config.js?v=261225.1715.0641';
+import { Player } from './player.js?v=261225.1715.0641';
+import { Avatar } from './avatar.js?v=261225.1715.0641';
+import { packPlayer } from './remote.js?v=261225.1715.0641';
+import { apeSound, keyClick, touchSound } from './sfx.js?v=261225.1715.0641';
 
 // NPC gorillas, and the machine that makes them.
 //
