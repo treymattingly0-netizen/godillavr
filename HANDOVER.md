@@ -41,18 +41,8 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Name.
   - Settings: OPT 1 voice on/off, OPT 2 turn mode (snap, smooth or off), OPT 3 mic on/mute, OPT 4 powers on/off.
   - Fighter: OPT 1 Strongest Gorilla of Today, OPT 2 King of Capuchins, OPT 3 One Hit Kill, OPT 4 Super Saiyan Gorilla, 5 Slingshot Simian (the number keys 1-5 all work here; there are only four OPT keys), with how to use each.
-  - Round: during a round, ENTER says you want it to end; it does when most want that.
   - It's the only menu (the owner's wish). A black-screen menu on the three-lines button and Y was built and removed again: don't bring it back.
   - The status bar shows the room, connection status, players (n/10) and the build version.
-- **Lobby and rounds** (`js/rounds.js` the rules, `js/lobby.js` the room, the big board and the words in front of you, `js/maps.js` the list of maps):
-  - The owner's wish: vote for the map, then for the PvP mode (`PVP`), 10 s each (`rounds.stage`, `CONFIG.rounds.pick`), then the round lasts 10 minutes (`CONFIG.rounds.play`). The screens show what there is to choose (`VOTES`): two very big ones when there are two things, otherwise a row of three. **Free Play has its own medium screen and button on the back wall** (`FREE`, `voteFree`), open during both votes; it wins with more votes than all PvP modes together. (A first vote "Free Play or PvP" at the front was built and turned down by the owner.) At every screen a button on the ground in front of each votes for it. Most votes win, ties are drawn. Without votes: PvP and Free For All, or Free Play if you're alone. The clock waits until someone in the room is really there (in VR, or has clicked or pressed a key: `rounds.awake`), or the round would start before anyone has their headset on.
-  - **Hall of Powers** (`js/hall.js`), on the right of the lobby (the owner's wish): a statue, a sign and a button on the ground for every fighter in `FIGHTERS` (`js/computer.js`). The statues are baked into one mesh per material; what floats around them (`SHOW`) is only drawn when you're near. A new fighter needs an entry in `POSES` and `SHOW`. Its buttons also switch powers on (for Free Play).
-  - **Changing powers during a round** is allowed, with a 30 s wait after each change (`CONFIG.rounds.swap`, `swapWait` and `setFighter` in `main.js`; the owner's latest wish, before that it was locked). No wait in the lobby; a new round starts without one.
-  - Modes (`MODES`): Free For All, Last Gorilla Standing (3 lives; who's out waits in the lobby), Free Play (powers as set in Settings). In the first two powers are on for everyone (`purple.forced`). The owner didn't say which modes; these were our choice.
-  - **There is only one map**, the field; the owner said not to make any maps yet.
-  - The lobby stands at z = 300 in the same world. Everything past `HALL` (z 200) has its own collision boxes, so nothing there can be broken. No powers and no damage in it (`purple.peace`, and `hurt` in `main.js`).
-  - The host decides and sends the whole state twice a second (`t:'r'`); the others send votes and their deaths (`t:'v'`). The next host goes on from what it last heard. Whose knockout it was comes from `remotes.attacker`, set by `remotes.targets()`, which every attack calls right before it hurts anyone: keep doing that in new attacks.
-  - `?lobby=0` leaves all of this out: all tests but `lobbytest.js` use it.
 - **Controller buttons** (handled in `js/xrinput.js`):
   - Thumbstick turns, following the chosen turn mode.
   - Button 3 (thumbstick click), left hand: heals while it's held in (`js/regrow.js`). Clicking a stick doesn't mute any more (the owner's wish); OPT 3 on the computer does.
@@ -126,7 +116,7 @@ There's no build step and no bundler. `index.html` loads `js/main.js` as an ES m
   - Updates are skipped for a connection whose send queue is backed up.
 - **Room cap:** `MAX_PLAYERS = 10` (the `?maxplayers=N` URL parameter overrides it, for testing). When the room is full, the host sends `{t:'full'}` and hangs up, and that client stops retrying, unless it was in the room moments ago (its old connection is still being counted).
 - **Rough host upload:** calculated at about 3.3 Mbps with 10 players (it was about 5). Voice adds N−1 Opus streams per player.
-- **Testing URL parameters:** `?lobby=0` (no lobby, no rounds). `?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=X` points the game at the local PeerJS server.
+- **Testing URL parameters:** `?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=X` points the game at the local PeerJS server.
 
 ## How to test
 
@@ -157,7 +147,6 @@ This checks the version stamp, and runs `npm install` in `tests/` the first time
 | `purpletest.js` | The powers: Blue pulls, Red (without knockback) punches a hole where it hits or cuts an arm there, Purple kills with a hole, everything flies where the hand points, cooldown, end date; gore, healing, coming back | 28/28 |
 | `npctest.js` | NPC gorillas: the machine, the limit, how they move, syncing, the powers, their own domains, host leaving | 24/24 |
 | `comptest.js` | The in-world computer, driven by pressing keys with the hands | 20/20 |
-| `lobbytest.js` | Lobby and rounds with 2-3 players: voting with the buttons on the ground, the map, then the PvP mode, free play in the back, countdown, picking a power in the hall and at the computer, the wait between power changes during a round, knockouts, winners, lives, the host leaving, ending early, no way out of the room or the hall | 40/40 |
 | `vrsmoke.js` | Enters VR using **IWER** (Meta's WebXR emulator), checks hand tracking, finger curls, turning, B and stick clicks doing nothing, healing on the left stick, leaving VR, failed VR start, the powers of all fighters with controllers | 33/33 |
 | `captest.js` | Room cap: a 4th player is turned away with `maxplayers=3`, then gets in after someone leaves | 7/7 |
 
@@ -181,6 +170,7 @@ Test notes:
 - **Body:** the player model is small and sits pushed back, so you can see the ground below you.
 - **Avatar:** the owner's own block model (they sent a picture): faceted barrel body, floating head, thick two-part arms, blocky jointed hands, with the fur, face and chest textures painted on. It's built in code from `barrel()` in `avatar.js`. No spikes. Don't copy Gorilla Tag's actual art or assets.
 - **Removed features:** the ender pearl and the portal gun were added and later removed at the owner's request. Don't bring them back.
+- **No lobby, rounds or game modes:** a lobby with votes for a map and a mode, ten-minute rounds, a hall with all the powers and a wait between power changes were built and then removed again at the owner's request: only the field you start on. Don't bring them back unasked (they're in git, up to commit `ba9e08c`).
 - **Room cap:** 10 players.
 - **Blue, Red and Hollow Purple stay forever.** They began as limited-time powers; the owner then chose to keep them (`CONFIG.purple.until` is `null`; a date there would switch them off). Left hand: Blue pulls everyone in. Right hand: Red explodes. Merged: Purple kills whoever it touches. None of them affect the shooter. Grip charges, trigger fires, the right trigger alone fires Purple. Orbs sit on the tip of the index finger; Purple sticks to the right one while the right grip is held. Using them is switched on per player (OPT 4 on the SETTINGS page) and is off by default; players with it off can still be hit.
 - **Gore:** the owner asked for very realistic gore, then for ten times more of it. Wounds heal over time (`CONFIG.gore`), and coming back after dying cleans you up. The owner sent a picture for how Red and Purple should wound: a clean round hole (dead with a hole = torn with 0 wounds). Then they asked for it to be **exactly where the ball hits, never in fixed spots**: a hole along the ball's path through the chest, or only the arm if it touches only an arm, cut at that point (`arm` and `bite` in `gore.js`). A hole over the shoulder takes that arm too. Purple kills with it: the body stands for 0.9 s, then drops. Red leaves you alive, unless it goes through the head or you already had three wounds. Red is small (7 cm across) and stays small in flight, also at the owner's request. It has no knockback at all (owner's wish): whoever it hits or catches nearby only goes limp for 0.35 s.

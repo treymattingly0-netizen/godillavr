@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0101.b26f';
-import { clock, stopClock, stopped } from './clock.js?v=261225.0101.b26f';
-import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261225.0101.b26f';
-import { StopView, Warning } from './timestop.js?v=261225.0101.b26f';
-import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261225.0101.b26f';
-import { touched } from './bite.js?v=261225.0101.b26f';
-import { standSound } from './sfx.js?v=261225.0101.b26f';
+import { CONFIG } from './config.js?v=261225.0511.165e';
+import { clock, stopClock, stopped } from './clock.js?v=261225.0511.165e';
+import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261225.0511.165e';
+import { StopView, Warning } from './timestop.js?v=261225.0511.165e';
+import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261225.0511.165e';
+import { touched } from './bite.js?v=261225.0511.165e';
+import { standSound } from './sfx.js?v=261225.0511.165e';
 
 // Two fighters with a stand: a spirit that floats behind their shoulder and fights for them.
 //   Both      Stand Rush: hold a grip and it storms ahead of you and pummels whoever is there.
@@ -97,7 +97,7 @@ export class Stands {
   _settle() {
     for (const [who, list] of this.owed) for (const o of list.values()) {
       if (who.state.torn || o.t < 0.1) continue;
-      this.remotes.attacker = o.owner; this.loose.set(who, this._now + 900);
+      this.loose.set(who, this._now + 900);
       const e = S.rush.every[TOLL], wounds = Math.min(S.stop.most, Math.max(1, Math.floor(o.t / e))), dead = o.t >= 2 * e && (who.state.gore?.wounds ?? 0) >= 2;
       this._boom(who.state.torsoPos, o.dir, TOLL, 1.3);
       this.api.hurt(who, { heavy: dead, torn: dead, wounds, dir: o.dir, by: o });
@@ -107,7 +107,7 @@ export class Stands {
     this.owed.clear();
   }
 
-  // Off to the lobby or the map: nothing goes on.
+  // A fresh start: nothing goes on. (The tests use it.)
   clear() {
     this.stops = []; this.owed.clear(); this.touch.clear(); this.loose.clear(); this.cards = []; this.stuck = []; this.pickups = []; stopClock(false);
     for (const w of this.remotes.locals) w.state.halted = false;
@@ -150,7 +150,7 @@ export class Stands {
       if (can && w === JEST && ready && t > 0.65 && !this.rush && !this.wait && this.deal.length && p.hands[i].tracked && !p.lost(i)) this._throw(i);
     }
     if (!this.deal.length && (this.shuffling -= dt) <= 0) { this.deal = this._shuffle(); if (this.on && w === JEST) { standSound('shuffle', p.headPos); this.api.pulse(1, 0.4, 80); } }
-    p.stand = w >= 0 && !p.torn && (this.powers.enabled || this.powers.peace) ? packStand(w, this.rush > 0, this.wind > 0, w === JEST ? this.deal.length : 0) : 0;
+    p.stand = w >= 0 && !p.torn && this.powers.enabled ? packStand(w, this.rush > 0, this.wind > 0, w === JEST ? this.deal.length : 0) : 0;
 
     this._rushes(dt); this._fly(); this._pickups();
     this.fx = this.fx.filter((f) => f.update());
@@ -189,7 +189,7 @@ export class Stands {
       if (!v) continue;
       const alive = !s.torn && !(s.orbFlags & 8192), dir = v.dir.copy(FWD).applyQuaternion(s.headQuat), owner = who.me ? 'me' : who;
       v.breath = Math.min(S.rush.time + 0.6, v.breath + (n.rush ? -dt : dt * (S.rush.time + 0.6) / S.rush.rest[n.which]));
-      v.rushing = n.rush && alive && v.breath > 0 && !this._caught(who) && !this.powers.peace;
+      v.rushing = n.rush && alive && v.breath > 0 && !this._caught(who);
       this._windUp(v, n, s, dt, alive);
       if (v.rushing) {
         if (!v.was) standSound('cry', s.headPos, n.which);
@@ -248,7 +248,7 @@ export class Stands {
   // The punch that ends it
   _blow(who, t, which) {
     const s = who.state, dead = t.t >= S.rush.kill[which];
-    this.touch.get(who)?.delete(t.owner); this.loose.set(who, this._now + 900); this.remotes.attacker = t.owner;
+    this.touch.get(who)?.delete(t.owner); this.loose.set(who, this._now + 900);
     this._boom(s.torsoPos, t.dir, which, 1);
     this.api.hurt(who, { heavy: true, wounds: 1, torn: dead, dir: t.dir, by: t });
     if (!s.torn) s.knock(t.dir.clone().setY(0).normalize().multiplyScalar(S.rush.push * Math.min(1, 0.5 + t.t / S.rush.kill[which])).setY(S.rush.up));
@@ -270,7 +270,7 @@ export class Stands {
     standSound(hit ? 'hit' : 'swish', at, which);
     if (hit) { this.puffs.blast(SPARK, 4, at, dir, { speed: 5, spread: 0.8, size: 0.012, life: 0.25 }); if (this.fx.length < 14 && !stopped()) this.fx.push(new Shock(this.scene, at, null, 0.35, 0.16, RIM[which])); }
     if ((v.drill = (v.drill + 1) % 5) || stopped()) return;
-    for (const b of this.world.near(at)) if (b.breakable && b.distanceToPoint(at) < 0.35) { const q = b.clampPoint(at, V()); this.ruin.carver.drill(b, q, dir, 0.16); this.puffs.blast(DUST, 5, q, dir.clone().negate(), { speed: 2.5, spread: 0.6, size: 0.3, life: 0.7 }); break; }
+    for (const b of this.world.boxes) if (b.breakable && b.distanceToPoint(at) < 0.35) { const q = b.clampPoint(at, V()); this.ruin.carver.drill(b, q, dir, 0.16); this.puffs.blast(DUST, 5, q, dir.clone().negate(), { speed: 2.5, spread: 0.6, size: 0.3, life: 0.7 }); break; }
   }
 
   // ---------- Cards ----------
@@ -307,7 +307,6 @@ export class Stands {
     {
       const suits = who.suits ??= new Map(), all = (suits.get(c.owner) ?? []).filter((h) => now - h.t < C.four * 1000 && h.suit !== c.suit); all.push({ suit: c.suit, t: now }); suits.set(c.owner, all);
       const four = all.length === 4; if (four) { suits.delete(c.owner); standSound('four', at); }
-      if (here) this.remotes.attacker = c.owner;
       if (!here) { if (c.suit === 2) this._diamond(c, at, who); return; }
       if (four) { this._boom(at, dir, JEST, 1.3); this.api.hurt(who, { heavy: true, torn: true, dir, by: c }); }
       else if (c.suit === 0) this.api.hurt(who, on.arm !== undefined ? { arm: on, limb: 0, dir, by: c } : { wounds: 2, dir, by: c });
@@ -328,7 +327,7 @@ export class Stands {
     const C = S.card, k = C.blast; standSound('burst', at);
     if (this.fx.length < 24) this.fx.push(new Shock(this.scene, at.clone(), null, k, 0.35, RIM[JEST]));
     this.puffs.blast(SPARK, 24, at, UP, { speed: 7, spread: 1, size: 0.02, life: 0.5 }); this.puffs.blast(DUST, 8, at, UP, { speed: 3, spread: 1, size: 0.4, life: 0.8 });
-    for (const b of [...this.world.near(at)]) if (b.breakable && b.distanceToPoint(at) < 0.1) this.ruin.carver.drill(b, at.clone(), c.dir, 0.3);
+    for (const b of [...this.world.boxes]) if (b.breakable && b.distanceToPoint(at) < 0.1) this.ruin.carver.drill(b, at.clone(), c.dir, 0.3);
     for (const who of this.remotes.targets(c.owner)) {
       const s = who.state, d = this._d.subVectors(s.torsoPos, at), far = d.length();
       if (who !== already) { if (far > k) continue; this.api.hurt(who, { wounds: 1, dir: far > 0.05 ? d.clone().normalize() : c.dir, by: c }); }
@@ -405,7 +404,7 @@ export class Stands {
 
   // The four cards. Others see them fanned out over the jester; you see yours over your right hand, the next one raised.
   _hand(who, v, n, own) {
-    const k = n?.cards ?? 0, q = this._q, t = performance.now() / 1000; if (!k || (this.powers.peace && own) || v.here < 1) return;
+    const k = n?.cards ?? 0, q = this._q, t = performance.now() / 1000; if (!k || v.here < 1) return;
     const up = V(), at = V(), base = new THREE.Quaternion();
     if (own) { const h = this.player.hands[this.player.lost(1) ? 0 : 1]; if (!h.tracked || v.rushing || this.player.vanished) return; at.copy(h.view ?? h.pos); at.y += 0.13; base.copy(this.player.headQuat); } else { at.set(0, 0.62, 0.1).applyMatrix4(v.stand.group.matrixWorld); base.copy(v.stand.group.quaternion); }
     const size = own ? 0.42 : 1.1, wide = own ? 0.024 : 0.17;

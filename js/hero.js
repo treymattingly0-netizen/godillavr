@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0101.b26f';
-import { CONFIG } from './config.js?v=261225.0101.b26f';
-import { fistSound } from './sfx.js?v=261225.0101.b26f';
-import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261225.0101.b26f';
-import { PunchSwing } from './swing.js?v=261225.0101.b26f';
-import { Ruin } from './ruin.js?v=261225.0101.b26f';
+import { clock } from './clock.js?v=261225.0511.165e';
+import { CONFIG } from './config.js?v=261225.0511.165e';
+import { fistSound } from './sfx.js?v=261225.0511.165e';
+import { Puffs, Wind, Shock, FIRE, DUST, SPARK, AIR } from './fistfx.js?v=261225.0511.165e';
+import { PunchSwing } from './swing.js?v=261225.0511.165e';
+import { Ruin } from './ruin.js?v=261225.0511.165e';
 
 // One Hit Kill, the third fighter. There is only one move: a punch. Make a fist (grip + trigger)
 // and keep it closed; the longer, the stronger. Each hand charges on its own.

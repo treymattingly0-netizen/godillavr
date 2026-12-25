@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261225.0101.b26f', // set by tools/stamp.py, shown on the computer screen
+  version: '261225.0511.165e', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -115,7 +115,7 @@ export const CONFIG = {
     // every: seconds of being hit per wound; kill: seconds that kill (these and rest: Midnight Toll, Four of a Kind); finish: seconds after which the last punch sends them flying (push / up)
     rush: { time: 3, rest: [3.5, 2.2], reach: 2.7, wide: 0.8, every: [1, 0.65], kill: [2.8, 2], finish: 0.5, push: 17, up: 6 },
     // hold: seconds on A or X, while everyone gets a warning; time: how long it stands still; broken: cooldown when a wound breaks it off;
-    // most: wounds from everything that hits you in it (it only kills who had two already, after `every` x 2 seconds of it); area: everyone closer than this (all of the map, not the lobby)
+    // most: wounds from everything that hits you in it (it only kills who had two already, after `every` x 2 seconds of it); area: everyone closer than this (all of the map)
     stop: { hold: 2.5, time: 4, cooldown: 35, broken: 10, most: 2, area: 150 },
     // Cards: between: seconds between two; shuffle: until there are four new ones; radius: how close is a hit; four: seconds in which all four suits have to hit
     // someone to kill them; heal: steps a heart heals you; stun: how long a club keeps your hands from holding on; blast / push: of a diamond
@@ -123,10 +123,6 @@ export const CONFIG = {
     // 52 Pickup: hold: seconds on A or X; out / wait / back: seconds; reach: metres
     pickup: { hold: 0.7, cards: 52, reach: 6, out: 0.6, wait: 0.55, back: 0.6, cooldown: 10, push: 9 },
   },
-  // Rounds and the lobby (js/rounds.js), in seconds. lobby: how long you wait in it; hurry: what's left once everyone is ready;
-  // late: after this, a round with lives can't be joined; keep: how long someone who left keeps their score; alone: until you play by yourself without a connection
-  // The lobby and the rounds, in seconds. pick: each vote; play: a round; swap: between two changes of power during a round
-  rounds: { pick: 10, play: 600, swap: 30, late: 20, keep: 15, alone: 12 },
   // Two domains that overlap (js/clash.js). fast: hand speed (m/s) that counts as full strength; hurt: strength lost per wound;
   // tie: closer than this and both shatter; trapped: seconds to hold your own domain when you're inside someone else's
   clash: { ready: 1.2, time: 6, pull: 0.55, fast: 2.6, hurt: 0.1, tie: 0.06, trapped: 3 },

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Avatar } from './avatar.js?v=261225.0101.b26f';
-import { packBody, readBody } from './bite.js?v=261225.0101.b26f';
-import { MAX_PLAYERS, validPose } from './net.js?v=261225.0101.b26f';
+import { Avatar } from './avatar.js?v=261225.0511.165e';
+import { packBody, readBody } from './bite.js?v=261225.0511.165e';
+import { MAX_PLAYERS, validPose } from './net.js?v=261225.0511.165e';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -133,8 +133,7 @@ export class RemotePlayers {
   *others() { yield* this.players.values(); yield* this.npcs.values(); }
 
   // Everyone on this device that `owner`'s attack can hurt: not the attacker, nor who is in pieces.
-  // (Every attack asks this right before it hurts anyone, so `attacker` is whose attack that is.)
-  targets(owner) { this.attacker = owner; return this.locals.filter((w) => !(w.me && owner === 'me') && w !== owner && !w.state.torn); }
+  targets(owner) { return this.locals.filter((w) => !(w.me && owner === 'me') && w !== owner && !w.state.torn); }
 
   // The player behind a connection, or null.
   byPeer(peerId) { for (const r of this.players.values()) if (r.peerId === peerId) return r; return null; }

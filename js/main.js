@@ -1,32 +1,29 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0101.b26f';
-import { World, HALL } from './world.js?v=261225.0101.b26f';
-import { Player } from './player.js?v=261225.0101.b26f';
-import { Avatar } from './avatar.js?v=261225.0101.b26f';
-import { DesktopSim } from './desktop.js?v=261225.0101.b26f';
-import { Net, MAX_PLAYERS } from './net.js?v=261225.0101.b26f';
-import { RemotePlayers, packPlayer } from './remote.js?v=261225.0101.b26f';
-import { Voice } from './voice.js?v=261225.0101.b26f';
-import { Computer } from './computer.js?v=261225.0101.b26f';
-import { HollowPurple } from './purple.js?v=261225.0101.b26f';
-import { King } from './king.js?v=261225.0101.b26f';
-import { Saiyan } from './saiyan.js?v=261225.0101.b26f';
-import { Regrow } from './regrow.js?v=261225.0101.b26f';
-import { Simian } from './simian.js?v=261225.0101.b26f';
-import { Ninja } from './ninja.js?v=261225.0101.b26f';
-import { OneHit } from './hero.js?v=261225.0101.b26f';
-import { ShrineView } from './shrine.js?v=261225.0101.b26f';
-import { Domain } from './domain.js?v=261225.0101.b26f';
-import { Gore } from './gore.js?v=261225.0101.b26f';
-import { Herd, Spawner } from './npc.js?v=261225.0101.b26f';
-import { Stands } from './stands.js?v=261225.0101.b26f';
-import { stopped } from './clock.js?v=261225.0101.b26f';
-import { tickFx } from './orbfx.js?v=261225.0101.b26f';
-import { Rounds, mapOf } from './rounds.js?v=261225.0101.b26f';
-import { MAPS } from './maps.js?v=261225.0101.b26f';
-import { Lobby, Board, Banner, PICK } from './lobby.js?v=261225.0101.b26f';
-import { XRInput } from './xrinput.js?v=261225.0101.b26f';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261225.0101.b26f';
+import { CONFIG } from './config.js?v=261225.0511.165e';
+import { World } from './world.js?v=261225.0511.165e';
+import { Player } from './player.js?v=261225.0511.165e';
+import { Avatar } from './avatar.js?v=261225.0511.165e';
+import { DesktopSim } from './desktop.js?v=261225.0511.165e';
+import { Net, MAX_PLAYERS } from './net.js?v=261225.0511.165e';
+import { RemotePlayers, packPlayer } from './remote.js?v=261225.0511.165e';
+import { Voice } from './voice.js?v=261225.0511.165e';
+import { Computer } from './computer.js?v=261225.0511.165e';
+import { HollowPurple } from './purple.js?v=261225.0511.165e';
+import { King } from './king.js?v=261225.0511.165e';
+import { Saiyan } from './saiyan.js?v=261225.0511.165e';
+import { Regrow } from './regrow.js?v=261225.0511.165e';
+import { Simian } from './simian.js?v=261225.0511.165e';
+import { Ninja } from './ninja.js?v=261225.0511.165e';
+import { OneHit } from './hero.js?v=261225.0511.165e';
+import { ShrineView } from './shrine.js?v=261225.0511.165e';
+import { Domain } from './domain.js?v=261225.0511.165e';
+import { Gore } from './gore.js?v=261225.0511.165e';
+import { Herd, Spawner } from './npc.js?v=261225.0511.165e';
+import { Stands } from './stands.js?v=261225.0511.165e';
+import { stopped } from './clock.js?v=261225.0511.165e';
+import { tickFx } from './orbfx.js?v=261225.0511.165e';
+import { XRInput } from './xrinput.js?v=261225.0511.165e';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261225.0511.165e';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -150,11 +147,9 @@ ui.mic.addEventListener('click', toggleMic);
 voice.onMicChange = updateMicUi;
 updateMicUi();
 
-let rounds = null; // (?lobby=0 leaves out the lobby and the rounds: you're just on the map, for testing)
 function joinRoom() {
   remotes.clear();
   herd.leave();
-  rounds?.reset();
   net.join(ui.room.value);
   ui.room.value = net.room;
   store.set('room', net.room);
@@ -172,11 +167,6 @@ ui.invite.addEventListener('click', async () => {
   catch { ui.invite.textContent = url.href; }
   setTimeout(() => (ui.invite.textContent = 'Copy invite link'), 2500);
 });
-if (new URLSearchParams(location.search).get('lobby') !== '0') {
-  rounds = new Rounds(net, remotes.players, () => ui.name.value.trim().slice(0, 16), { phase: phaseChanged, stage: () => { if (place === 'lobby') { banner.say(mapOf(rounds.map).name, 'Now pick a PvP mode', 2.5); roundSound('tick'); } }, out: () => { banner.say("YOU'RE OUT!", 'Watch the board in the lobby', 4, '#ff8a7a'); roundSound('out'); } });
-  net.onRound = (msg) => rounds.receive(msg);
-  net.onVote = (peerId, msg) => rounds.receiveVote(peerId, msg);
-}
 joinRoom();
 addEventListener('pagehide', () => net.goodbye());
 addEventListener('pageshow', (e) => { if (e.persisted) joinRoom(); }); // "back" to a page we said goodbye from
@@ -186,10 +176,7 @@ const settings = {
   turnMode: ['snap', 'smooth', 'off'].includes(store.get('turn', 'snap')) ? store.get('turn', 'snap') : 'snap',
 };
 voice.enabled = store.get('vc', '1') === '1';
-// During a round there's a wait after each change of power (the owner's wish). In the lobby you can change as often as you like.
-let swapAt = 0;
-const swapWait = () => (rounds?.phase === 'play' ? Math.max(0, Math.ceil((swapAt - performance.now()) / 1000)) : 0);
-const computerApi = {
+const computer = new Computer(scene, world, [0, -3], {
   getInfo: () => ({
     room: net.room || ui.room.value,
     status: netText,
@@ -200,13 +187,8 @@ const computerApi = {
     voiceOn: voice.enabled,
     turnMode: settings.turnMode,
     purpleDays: purple.daysLeft,
-    powersOn: purple.wanted,
-    powersNow: purple.enabled,
-    round: rounds && {
-      playing: rounds.phase === 'play', stage: rounds.stage, left: Math.ceil(rounds.left), map: rounds.map, mode: rounds.mode, ready: rounds.mine.ready, readyCount: rounds.readyCount, count: rounds.who.size,
-    },
+    powersOn: purple.enabled,
     fighter: purple.fighter,
-    wait: swapWait(),
   }),
   joinRoom: (code) => { ui.room.value = code; joinRoom(); },
   setName: (name) => { ui.name.value = name; store.set('name', name); },
@@ -214,87 +196,13 @@ const computerApi = {
   setVoice: async (on) => { unlockAudio(); store.set('vc', on ? '1' : '0'); await voice.setEnabled(on); updateMicUi(); },
   toggleMic,
   setPowers: (on) => { purple.enabled = on; store.set('powers', on ? '1' : '0'); },
-  // false: not yet
-  setFighter: (id) => {
-    if (id === purple.fighter) return true;
-    if (swapWait()) return false;
-    if (rounds?.phase === 'play') swapAt = performance.now() + CONFIG.rounds.swap * 1000;
-    purple.fighter = id; store.set('fighter', id);
-    return true;
-  },
-  swapWait,
-  getFighter: () => purple.fighter,
+  setFighter: (id) => { purple.fighter = id; store.set('fighter', id); },
   setTurnMode: (mode) => { settings.turnMode = mode; store.set('turn', mode); },
   onKey: (hand) => {
     keyClick();
     xrInput.pulse(hand, 0.3, 15);
   },
-  onPad: (hand) => { keyClick(); xrInput.pulse(hand, 0.8, 60); },
-  // A button in the Hall of Powers. Picking one there also switches powers on, for Free Play.
-  pickPower: (f, hand) => {
-    computerApi.onPad(hand);
-    if (!computerApi.setFighter(f.id)) { banner.say(`WAIT ${swapWait()} SECONDS`, 'then you can change power again', 2, '#ff8a7a'); return; }
-    computerApi.setPowers(true); roundSound('go'); banner.say(f.name, 'is your power now', 1.8, f.color);
-  },
-  toggleReady: () => rounds.toggleReady(),
-};
-const computer = new Computer(scene, world, [0, -3], computerApi);
-
-// ---------- The lobby and the rounds ----------
-const banner = new Banner(rig), board = rounds && new Board(rounds), lobby = rounds && new Lobby(scene, world, computerApi, board);
-if (rounds) { // the board on the map, above the computer
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), board.material), back = new THREE.Mesh(new THREE.BoxGeometry(3.32, 1.72, 0.08), new THREE.MeshStandardMaterial({ color: 0x1d1d22, roughness: 0.6 }));
-  m.position.set(0, 2.72, -3.75); back.position.set(0, 2.72, -3.8); back.castShadow = true;
-  scene.add(m, back);
-}
-let place = null, lastTick = 0; // place: 'lobby' or 'map', where you are
-function phaseChanged(phase, joined = false) {
-  if (phase === 'play' && !joined) swapAt = 0;
-  if (phase === 'play') { banner.say(rounds.rules.name, rounds.rules.about); roundSound('go'); }
-  else {
-    const l = joined ? null : rounds.last; // (old news for who just came in)
-    if (l) roundSound('end');
-    if (l?.w.length) banner.say(l.w.length > 1 ? "IT'S A TIE!" : `${l.w[0]} WINS!`, l.w.length > 1 ? l.w.join(', ') : 'Now vote for the next round', 5); else if (l) banner.say('ROUND OVER', 'Now vote for the next round', 4);
-    if (herd.mine) herd.clear();
-  }
-  place = null; // everyone starts afresh, also who is there already
-}
-// Where you come back: on the rug in the lobby, or on the map, in a fight as far from the others as possible.
-player.home = rounds && ((out) => {
-  if (!rounds.playing) return lobby.spot(out);
-  if (!rounds.rules.spread) return out.set((Math.random() - 0.5) * 3, CONFIG.spawn[1], (Math.random() - 0.5) * 3);
-  const all = MAPS.find((m) => m.id === rounds.map).spawns, others = [...remotes.players.values()].map((p) => p.state.torsoPos).filter((p) => p.z < HALL);
-  // At the start of a round everyone picks at the same moment, before they see where the others went: then it goes by
-  // everyone's place in the same sorted list, so no two get the same spot.
-  const ids = [net.id, ...[...remotes.players.values()].map((p) => p.peerId)].map(String).sort(), spot = (id) => all[(ids.indexOf(String(id)) + rounds.n) % all.length];
-  if (!others.length) { const s = spot(net.id); return out.set(s[0] + Math.random() - 0.5, CONFIG.spawn[1], s[1] + Math.random() - 0.5); }
-  for (const p of remotes.players.values()) if (p.state.torsoPos.z >= HALL) { const s = spot(p.peerId); others.push({ x: s[0], z: s[1] }); }
-  let best = null, most = -1;
-  for (const s of all) { const d = Math.min(40, ...others.map((p) => Math.hypot(p.x - s[0], p.z - s[1]))) + Math.random() * 4; if (d > most) { most = d; best = s; } }
-  return out.set(best[0] + (Math.random() - 0.5), CONFIG.spawn[1], best[1] + (Math.random() - 0.5));
 });
-// Off to the lobby or the map, in one piece.
-function go(where) {
-  place = where;
-  const fight = where === 'map';
-  purple.peace = !fight; purple.forced = fight && !!rounds.rules.powers;
-  lobby.show(!fight);
-  domain.clear(); stands.clear();
-  player.freeze(false); player.torn = true; respawn(); // (as if you'd died: nothing is left of what you were doing)
-  player.turn(-player.headYaw);
-  if (!fight && rounds.phase === 'lobby' && performance.now() > banner._until) banner.say(PICK[rounds.stage], 'Slap a button on the ground to vote', 4);
-}
-function runRounds(dt, input) {
-  rounds.update();
-  const where = rounds.playing ? 'map' : 'lobby';
-  // (someone who just lost their last life first lies there for a moment)
-  if (place === 'lobby' && lobby.lost(player.torsoPos)) player.respawn();
-  if (where !== place && !(player.torn && place === 'map' && rounds.phase === 'play')) go(where);
-  const s = Math.ceil(rounds.left);
-  if (s !== lastTick) { lastTick = s; if (rounds.phase === 'lobby' && rounds.stage === 'mode' && place === 'lobby' && s > 0 && s <= 3) { banner.say(String(s), 'Get ready!', 1.2); roundSound('tick'); } else if (rounds.playing && s === 10 && rounds.rules.spread) banner.say('10 SECONDS LEFT', '', 2); }
-  board.update(dt);
-  banner.update(dt, input);
-}
 // After dying: back at the start with a fresh body. (There's no button for it, the owner's wish.)
 function respawn() { if (!player.frozen) { player.mend(); gore.clean(player); } }
 const desktop = new DesktopSim(renderer.domElement);
@@ -310,12 +218,11 @@ const gore = new Gore(scene, renderer, world, remotes, { wayAt: (at) => purple.p
 const powerApi = {
   // hit.by: the attack. Many cuts of the same barrage are one attack.
   hurt: (who, hit) => {
-    if (who.state.torn || (who.me && place === 'lobby')) return;
-    const killer = remotes.attacker;
+    if (who.state.torn) return;
     if (who.me) stands.flinch();
     who.hitFrom = who.state.torsoPos.clone().sub(hit.dir); // (an NPC runs away from there)
     gore.hit(who, hit);
-    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) { backAt = performance.now() + CONFIG.gore.dead * 1000; rounds?.died(killer); } }
+    if (hit.torn && CONFIG.gore.on) { who.state.tear(); if (who.me) backAt = performance.now() + CONFIG.gore.dead * 1000; }
     if (who.npc) herd.attacked(who, hit.by);
   },
   tally: (who, what) => gore.tally(who, what),
@@ -333,7 +240,6 @@ const saiyan = new Saiyan(scene, world, player, remotes, purple, hero.ruin, hero
 const simian = new Simian(scene, world, player, remotes, purple, hero.ruin, hero.puffs, powerApi);
 const ninja = new Ninja(scene, world, player, remotes, purple, hero.ruin, hero.puffs, powerApi);
 const stands = new Stands(scene, world, player, remotes, purple, hero.ruin, hero.puffs, [[sun, 0.3], [skyLight, 0.75]], powerApi);
-if (lobby) lobby.hall.puffs = hero.puffs;
 const regrow = new Regrow(player, remotes, purple, hero.puffs, powerApi);
 let backAt = 0; // when you're back in one piece (real time: slow devices don't stay dead longer)
 const spawner = new Spawner(scene, world, herd, (hand) => xrInput.pulse(hand, 0.8, 60));
@@ -341,7 +247,6 @@ const domain = new Domain(scene, player, remotes, purple, king, powerApi);
 saiyan.allowed = (spot) => domain.allows(spot);
 domain.decides = () => herd.mine; domain.puffs = hero.puffs;
 herd.onDomain = (npc) => domain.castFor(npc);
-if (lobby) { computer.update(1, player); spawner.update(0, player); board.update(1); lobby.photograph(renderer, scene); }
 { // Prepare how all of that looks now, so it doesn't stutter the first time (see Gore.warmUp).
   const shrine = new ShrineView(scene, new THREE.Vector3(), new THREE.Vector3(0, 0, -1), avatar.fur.color);
   shrine.storm.show(new THREE.Vector3(), new THREE.Vector3(), 0);
@@ -392,7 +297,7 @@ vrButton.addEventListener('click', async () => {
   entering = true;
   try {
     session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
-    session.addEventListener('end', () => { session = null; if (rounds) rounds.awake = false; vrButton.textContent = 'Enter VR'; player.resetHands(); });
+    session.addEventListener('end', () => { session = null; vrButton.textContent = 'Enter VR'; player.resetHands(); });
     session.addEventListener('visibilitychange', (e) => {
       // Headset taken off: it's about to sleep. If we host the room, let someone else take over.
       if (e.session.visibilityState === 'hidden') net.stepDown();
@@ -408,18 +313,17 @@ vrButton.addEventListener('click', async () => {
     vrButton.textContent = 'Couldn\'t start VR, tap to try again';
   } finally { entering = false; }
 });
-renderer.domElement.addEventListener('click', () => { unlockAudio(); if (rounds) rounds.awake = true; });
+renderer.domElement.addEventListener('click', unlockAudio);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeAudio(); });
 
 // ---------- Options ----------
 let thirdPerson = false;
 addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
-  if (rounds) rounds.awake = true;
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
   if (e.code === 'KeyG' && !e.repeat) domain.shaking.tap();
   if (e.code === 'KeyH' && !e.repeat) saiyan.toggleFlight();
-  if (e.code === 'KeyN' && !e.repeat && place !== 'lobby') { if (e.shiftKey) herd.clear(); else herd.add(); }
+  if (e.code === 'KeyN' && !e.repeat) { if (e.shiftKey) herd.clear(); else herd.add(); }
 });
 
 // ---------- HUD ----------
@@ -456,7 +360,6 @@ renderer.setAnimationLoop((time, frame) => {
   const [dl, dr] = xrInput.domainHands; // A + grip, and for the King X + grip too
   domain.update(flow, renderer.xr.isPresenting ? dr && (purple.chosen || dl) : desktop.keys.has('KeyG'), able, !renderer.xr.isPresenting);
   if (player.torn && performance.now() >= backAt) respawn();
-  if (rounds) { if (renderer.xr.isPresenting) rounds.awake = true; runRounds(dt, input); }
   const vr = renderer.xr.isPresenting;
   saiyan.fly(dt, vr ? xrInput.stick : desktop.stick);
   player.update(dt, input);
@@ -479,7 +382,7 @@ renderer.setAnimationLoop((time, frame) => {
   spawner.update(dt, player);
   // You hear from where you really look, also while your body is frozen.
   voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion), player.torn);
-  if (place === 'lobby') lobby.update(dt, player); else computer.update(dt, player);
+  computer.update(dt, player);
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
@@ -519,4 +422,4 @@ addEventListener('resize', fitWindow);
 renderer.xr.addEventListener('sessionend', fitWindow);
 
 // For automated testing.
-window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, stands, regrow, domain, gore, herd, spawner, rounds, lobby, board, banner, get place() { return place; }, avatar, xrInput, camera, renderer };
+window.__game = { CONFIG, player, desktop, world, rig, net, remotes, voice, computer, settings, purple, king, hero, saiyan, simian, ninja, stands, regrow, domain, gore, herd, spawner, avatar, xrInput, camera, renderer };

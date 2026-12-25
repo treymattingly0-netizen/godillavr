@@ -11,7 +11,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const open = async (name, w, h) => {
     const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
-    await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&lobby=0&room=purple');
+    await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=purple');
     await p.fill('#name', name); await p.press('#name', 'Enter');
     forever.push(await p.evaluate(() => window.__game.purple.active && window.__game.purple.until === Infinity));
     await p.evaluate(() => { window.__game.purple.until = Date.now() + 3.6e6; window.__game.purple.enabled = true; });

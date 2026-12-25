@@ -13,7 +13,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { const t = m.text(); if (m.type() === 'error' && !/peerjs|WebSocket|ERR_|net::/.test(t)) errs.push(t); });
   await p.addInitScript(IWER + `;window.__xr = new IWER.XRDevice(IWER.metaQuest3); window.__xr.installRuntime({ forceInstall: true }); window.__xr.position.set(0, 1.2, 0);`);
-  await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&lobby=0&room=vs' + Date.now() % 1000);
+  await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=vs' + Date.now() % 1000);
   await p.addStyleTag({ content: '#panel{display:none}' });
   await p.waitForTimeout(2500);
   check('no portal gun in the game', await p.evaluate(() => !('portalGun' in __game)));

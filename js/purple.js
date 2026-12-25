@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0101.b26f';
-import { CONFIG } from './config.js?v=261225.0101.b26f';
-import { orbSound, OrbHum } from './sfx.js?v=261225.0101.b26f';
-import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261225.0101.b26f';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261225.0101.b26f';
+import { clock } from './clock.js?v=261225.0511.165e';
+import { CONFIG } from './config.js?v=261225.0511.165e';
+import { orbSound, OrbHum } from './sfx.js?v=261225.0511.165e';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261225.0511.165e';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261225.0511.165e';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
@@ -32,9 +32,7 @@ export class HollowPurple {
     this.scene = scene; this.world = world; this.player = player; this.remotes = remotes; this.api = api;
     this.until = CONFIG.purple.until ? Date.parse(CONFIG.purple.until) : Infinity;
     this.ruin = null;      // set by main.js: digs and drills (js/ruin.js)
-    this.wanted = false;   // powers switched on by the player? (for every fighter)
-    this.forced = false;   // on for everyone in this round, and
-    this.peace = false;    // off in the lobby, whatever you want (js/main.js)
+    this.enabled = false;  // powers switched on by the player? (for every fighter)
     this.fighter = 'strongest'; // the player's fighter: this one, 'king' (king.js) or 'onehit' (hero.js)
     this.charge = [0, 0];
     this.domainHeld = false; // set by js/domain.js: the right grip is being used for that
@@ -54,8 +52,6 @@ export class HollowPurple {
 
   get chosen() { return this.fighter === 'strongest'; }
   // Can this player use these powers now?
-  get enabled() { return !this.peace && (this.forced || this.wanted); }
-  set enabled(on) { this.wanted = on; }
   get on() { return this.enabled && this.chosen && this.active; }
 
   // Whole days left, for the computer screen (0 = over).

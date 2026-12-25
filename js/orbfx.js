@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0101.b26f';
+import { clock } from './clock.js?v=261225.0511.165e';
 
 // How the three orbs, their trails and their explosions look. All movement is worked out on the
 // graphics chip from a time value, so an orb costs a handful of draw calls and almost no CPU.

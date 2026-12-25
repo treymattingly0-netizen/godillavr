@@ -345,15 +345,6 @@ export class OrbHum {
   }
 }
 
-// Rounds (js/rounds.js), not from anywhere in particular: 'tick' the last seconds, 'go', 'end', 'out'
-const ROUND = {
-  tick: (o) => { tone(o, 'triangle', 660, 660, 0.14, 0.3, 0.004); },
-  go: (o) => { [523, 784, 1047].forEach((f, i) => tone(o, 'triangle', f, f, 0.5, 0.26, 0.005, i * 0.07)); air(o, 'highpass', 2500, 7000, 0.5, 0.16, 0.02); },
-  end: (o) => { [784, 659, 784, 1047].forEach((f, i) => tone(o, 'triangle', f, f, i === 3 ? 0.9 : 0.24, 0.26, 0.005, i * 0.16)); },
-  out: (o) => { [392, 330, 262].forEach((f, i) => tone(o, 'triangle', f, f * 0.97, 0.4, 0.28, 0.005, i * 0.2)); },
-};
-export function roundSound(what) { if (ctx) { orbBus(); ROUND[what](dry); } }
-
 // Midnight Toll and Four of a Kind (js/stands.js). w: 0 the clock, 1 the jester
 const bell = (o, f, len, vol, delay = 0) => { [[1, 1], [2, 0.6], [2.76, 0.45], [3.01, 0.25], [5.4, 0.2], [0.5, 0.7]].forEach(([k, v], i) => tone(o, 'sine', f * k, f * k * 0.997, len / (1 + i * 0.35), vol * v, 0.003, delay)); };
 const STAND = {

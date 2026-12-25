@@ -6,7 +6,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 560, height: 350 } });
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&lobby=0&room=main');
+  await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=main');
   await p.waitForTimeout(2000);
   // Drive the hands directly: stand in front of the keyboard, put the right hand over a key, then tap down.
   await p.evaluate(() => {
@@ -105,8 +105,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('FIGHTER page switches between the eight fighters', picked.join() === '4,strongest,king,onehit,saiyan,simian,ninja,toll,jest,strongest', picked.join());
 
   await tap('▼');
-  await tap('▼');
-  check('▼ wraps back to ROOM, past ROUND', (await st()).page === 0);
+  check('▼ wraps back to ROOM', (await st()).page === 0);
 
   // Persistence
   await p.reload(); await p.waitForTimeout(1500);

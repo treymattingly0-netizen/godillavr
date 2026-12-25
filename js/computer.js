@@ -1,15 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0101.b26f';
-import { MAX_PLAYERS } from './net.js?v=261225.0101.b26f';
-import { modeOf, mapOf, clockText } from './rounds.js?v=261225.0101.b26f';
+import { CONFIG } from './config.js?v=261225.0511.165e';
+import { MAX_PLAYERS } from './net.js?v=261225.0511.165e';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
-// (Room, Color, Name, Settings, Fighter, Round); each page says which keys do what.
+// (Room, Color, Name, Settings, Fighter); each page says which keys do what.
 
-const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER', 'ROUND'];
+const PAGES = ['ROOM', 'COLOR', 'NAME', 'SETTINGS', 'FIGHTER'];
 // The fighters: [id, name, color, how to use it]
-export const FIGHTERS = [
+const FIGHTERS = [
   ['strongest', 'STRONGEST GORILLA OF TODAY', '#c77dff', ['Hold grip to charge, trigger to fire. Left BLUE, right RED', 'HOLLOW PURPLE: charge both, touch hands, right trigger', 'INFINITE VOID: hold right grip + A for 5 seconds']],
   ['king', 'KING OF CAPUCHINS', '#ff6b5e', ['SLASH: hold a grip and swing that hand', 'BARRAGE: hold both grips with your hands together', 'MALEVOLENT SHRINE: hold both grips + X + A for 5 seconds']],
   ['onehit', 'ONE HIT KILL', '#ffa12e', ['Hold a FIST (grip + trigger), then punch. Longer = stronger', '2.5 s FIRE: big hit.   5 s RED: splits the ground in a cone', '7.5 s WIND: destroys the ground and whatever you punch']],
@@ -105,10 +104,10 @@ class KeyboardMesh {
 }
 
 export class Computer {
-  // origin: [x, z] of the keyboard center on the ground. turned: it faces the other way (-z).
+  // origin: [x, z] of the keyboard center on the ground.
   // api: { getInfo() -> {room, status, names, mic, name, color, voiceOn, turnMode, purpleDays, powersOn, fighter},
   //        joinRoom(code), setName(name), setColor(hex), setVoice(on), toggleMic(), setPowers(on), setFighter(id), setTurnMode(mode), onKey(handIndex) }
-  constructor(scene, world, origin, api, turned = false) {
+  constructor(scene, world, origin, api) {
     this.api = api;
     this.page = 0;
     this.roomBuf = '';
@@ -122,7 +121,6 @@ export class Computer {
     this._handDown = [false, false];
     const [ox, oz] = origin;
     this.ox = ox; this.oz = oz;
-    const s = this.way = turned ? -1 : 1;
 
     const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.9 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1d1d22, roughness: 0.6 });
@@ -137,25 +135,22 @@ export class Computer {
     scene.add(housing);
 
     // Screen on a stand behind the desk (solid too).
-    const sw = 2.4, sh = 1.35, sy = 1.02, sz = oz - 0.75 * s;
-    world.addBox([ox, sy, sz - 0.05 * s], [sw + 0.12, sh + 0.12, 0.08], dark, { surface: 'metal' });
-    world.addBox([ox - 0.9, (sy - sh / 2) / 2, sz - 0.05 * s], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
-    world.addBox([ox + 0.9, (sy - sh / 2) / 2, sz - 0.05 * s], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
+    const sw = 2.4, sh = 1.35, sy = 1.02, sz = oz - 0.75;
+    world.addBox([ox, sy, sz - 0.05], [sw + 0.12, sh + 0.12, 0.08], dark, { surface: 'metal' });
+    world.addBox([ox - 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
+    world.addBox([ox + 0.9, (sy - sh / 2) / 2, sz - 0.05], [0.08, sy - sh / 2, 0.08], dark, { surface: 'metal' });
     this.canvas = document.createElement('canvas');
     this.canvas.width = 1024; this.canvas.height = 576;
     this.tex = new THREE.CanvasTexture(this.canvas);
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = 4;
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: this.tex }));
-    screen.position.set(ox, sy, sz - 0.005 * s);
-    if (turned) screen.rotation.y = Math.PI;
+    screen.position.set(ox, sy, sz - 0.005);
     scene.add(screen);
 
     // Keys: visual only; a hand pressing down on one triggers it.
-    this.keys = keyLayout().map((k) => ({ ...k, wx: ox + s * k.x, wz: oz + s * k.z, pressedT: -1, down: false }));
-    this.keyboard = new KeyboardMesh(this.keys, 0, 0);
-    this.keyboard.mesh.position.set(ox, 0, oz);
-    if (turned) this.keyboard.mesh.rotation.y = Math.PI;
+    this.keys = keyLayout().map((k) => ({ ...k, wx: ox + k.x, wz: oz + k.z, pressedT: -1, down: false }));
+    this.keyboard = new KeyboardMesh(this.keys, ox, oz);
     scene.add(this.keyboard.mesh);
     this._infoT = 0;
     this._messageT = 0;
@@ -201,11 +196,10 @@ export class Computer {
     // Look for changes 10 times a second (that's plenty, and it isn't free), or after a key press.
     this._infoT -= dt;
     if (this._infoT > 0 && !this.dirty) return;
-    this._infoT = this.slow ? 1 : 0.1;
+    this._infoT = 0.1;
     if (this.message && this.message !== this._shown) { this._shown = this.message; this._messageT = now; }
     if (this.message && now - this._messageT > 4) { this.message = this._shown = ''; this.dirty = true; }
     const info = this.api.getInfo();
-    if (this.slow && info.round) { info.round.left = null; info.wait = 0; } // (nobody is at this one: no need to count the seconds)
     const key = JSON.stringify(info);
     if (key !== this._statusKey) { this._statusKey = key; this.dirty = true; }
     if (this.dirty) { this.dirty = false; this._draw(info); }
@@ -255,9 +249,7 @@ export class Computer {
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     } else if (page === 'FIGHTER') {
       const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys; the others use the number keys)
-      if (f && this.api.setFighter(f[0]) === false) this.message = `Wait ${this.api.getInfo().wait} seconds before you change again`;
-    } else if (label === 'ENTER') { // ROUND
-      if (this.api.getInfo().round?.playing) this.api.toggleReady();
+      if (f) this.api.setFighter(f[0]);
     }
   }
 
@@ -269,19 +261,18 @@ export class Computer {
     g.fillStyle = '#ffd166'; g.font = 'bold 34px system-ui, sans-serif'; g.textBaseline = 'middle';
     g.fillText('GODILLA COMPUTER', 28, 33);
     g.fillStyle = '#9fb3c8'; g.font = '22px system-ui, sans-serif'; g.textAlign = 'right';
-    const R = info.round;
-    g.fillText(`${R && R.left !== null ? `${R.playing ? 'Round ends' : 'Vote ends'} in ${clockText(R.left)}      ` : ''}▲ ▼  choose a page`, W - 28, 33);
+    g.fillText('▲ ▼  choose a page', W - 28, 33);
     g.textAlign = 'left';
 
     // Menu
     PAGES.forEach((p, i) => {
-      const y = 78 + i * 57;
+      const y = 88 + i * 77;
       const sel = i === this.page;
       g.fillStyle = sel ? '#ffd166' : '#1c2a3b';
-      g.beginPath(); g.roundRect(24, y, 250, 50, 12); g.fill();
+      g.beginPath(); g.roundRect(24, y, 250, 62, 12); g.fill();
       g.fillStyle = sel ? '#10161f' : '#dbe6f3';
-      g.font = 'bold 28px system-ui, sans-serif';
-      g.fillText((sel ? '▶ ' : '   ') + p, 40, y + 26);
+      g.font = 'bold 30px system-ui, sans-serif';
+      g.fillText((sel ? '▶ ' : '   ') + p, 40, y + 32);
     });
 
     // Page
@@ -332,9 +323,9 @@ export class Computer {
       opt(3, `Microphone: ${(info.voiceOn ? info.mic : 'off').toUpperCase()}`, 310);
       line(info.mic === 'blocked' ? 'Allow the microphone in the browser settings' : 'Press OPT 3 to mute or unmute yourself', 343, 22, '#9fb3c8');
       opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
-      if (!this.message) line(R ? 'For FREE PLAY. In the other modes they are always on' : 'Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
+      if (!this.message) line('Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
     } else if (page === 'FIGHTER') {
-      line(info.wait ? `YOU CAN CHANGE POWER AGAIN IN ${info.wait} SECONDS` : 'PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
+      line('PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
       FIGHTERS.forEach(([id, name, color], i) => {
         const y = 110 + i * 26, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
@@ -345,23 +336,7 @@ export class Computer {
       const [id, , color, moves] = FIGHTERS.find((f) => f[0] === info.fighter), over = id === 'strongest' && !info.purpleDays;
       moves.forEach((m, i) => line(m, 336 + i * 29, 23, color));
       if (over) line('This event is over: these powers no longer work', 422, 26, '#ff8a7a', true);
-      else if (R && !R.playing) line('Powers work once the round starts.  HEAL: hold the left stick in', 422, 25, '#7dff9a', true);
-      else line(info.powersNow ? 'Powers are ON.  HEAL: click the left stick in and hold it' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersNow ? '#7dff9a' : '#ffd166', true);
-    }
-    else if (!R) line('There are no rounds here', 115, 34, '#ffd166', true);
-    else if (R.playing) {
-      line(modeOf(R.mode).name, 115, 38, '#ffd166', true);
-      line(mapOf(R.map).name, 165, 30);
-      line(modeOf(R.mode).about, 210, 26, '#9fb3c8');
-      line('Had enough? The round ends when most of you want that.', 300, 26, '#9fb3c8');
-      line(`ENTER   ${R.ready ? 'keep playing' : 'end this round'}   (${R.readyCount} of ${R.count} want to stop)`, 345, 30, R.ready ? '#7dff9a' : '#ffffff', true);
-    } else {
-      line('THE NEXT ROUND', 115, 34, '#ffd166', true);
-      line('Slap the button in front of a screen to vote: first for a', 170, 27);
-      line('map, then for a PVP mode. FREE PLAY has its own screen.', 206, 27);
-      line('Pick your power in the HALL OF POWERS, or on the', 270, 27);
-      line('FIGHTER page here. During a round: once per 30 seconds.', 306, 27);
-      line('A round lasts 10 minutes.', 370, 27, '#9fb3c8');
+      else line(info.powersOn ? 'Powers are ON.  HEAL: click the left stick in and hold it' : 'Powers are OFF: switch them on in SETTINGS with OPT 4', 422, 26, info.powersOn ? '#7dff9a' : '#ffd166', true);
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);
 

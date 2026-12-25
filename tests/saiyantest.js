@@ -11,7 +11,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage();
     p.on('pageerror', (e) => errs.push(name + ': ' + e.message));
     p.on('console', (m) => { if (/shader|program/i.test(m.text()) && m.type() === 'error') errs.push(m.text().slice(0, 300)); });
-    await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&lobby=0&room=saiyan');
+    await p.goto('http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&room=saiyan');
     await p.fill('#name', name); await p.press('#name', 'Enter');
     return p;
   };

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0101.b26f';
-import { CONFIG } from './config.js?v=261225.0101.b26f';
-import { SHRINE } from './king.js?v=261225.0101.b26f';
-import { ShrineView } from './shrine.js?v=261225.0101.b26f';
-import { orbSound, slashSound, clashSound } from './sfx.js?v=261225.0101.b26f';
-import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261225.0101.b26f';
-import { Shock } from './fistfx.js?v=261225.0101.b26f';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261225.0101.b26f';
+import { clock } from './clock.js?v=261225.0511.165e';
+import { CONFIG } from './config.js?v=261225.0511.165e';
+import { SHRINE } from './king.js?v=261225.0511.165e';
+import { ShrineView } from './shrine.js?v=261225.0511.165e';
+import { orbSound, slashSound, clashSound } from './sfx.js?v=261225.0511.165e';
+import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261225.0511.165e';
+import { Shock } from './fistfx.js?v=261225.0511.165e';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261225.0511.165e';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -302,14 +302,6 @@ export class Domain {
       w.state.knock(d.multiplyScalar(11).setY(6));
     }
     for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 700);
-  }
-
-  // All of them gone at once: everybody goes somewhere else (see go in js/main.js).
-  clear() {
-    for (const c of this.clashes) c.dispose();
-    for (const s of this.spheres) s.view.dispose();
-    this.clashes = []; this.spheres = []; this.charge = 0;
-    for (const w of this.remotes.locals) { w.cage = null; w.state.clashFlags = 0; w.state.freeze(false); }
   }
 
   _run() {

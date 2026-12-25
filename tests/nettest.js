@@ -1,6 +1,6 @@
 // Things that go wrong on real networks. Each of these used to break a room.
 const { chromium } = require('playwright');
-const BASE = 'http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0&lobby=0';
+const BASE = 'http://127.0.0.1:8123/?peerhost=127.0.0.1&peerport=9000&peersecure=0';
 let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS ' : 'FAIL ') + n + (d ? '  — ' + d : '')); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -103,11 +103,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         c.send = (m, ...r) => { delete m.p; delete m.q; return send(m, ...r); };
         window.__kinds = {}; c.on('data', (m) => { window.__kinds[m.t] = (window.__kinds[m.t] || 0) + 1; });
       });
-      await sleep(500); await B.evaluate(() => { window.__kinds = {}; });
+      // Until the host has noticed: messages of the new kind can still be on their way.
+      const quiet = await waitFor(async () => { await B.evaluate(() => { window.__kinds = {}; }); await sleep(400); return B.evaluate(() => window.__kinds.s > 0 && !window.__kinds.w); });
+      await B.evaluate(() => { window.__kinds = {}; });
       const C = await open('Cal', 'oldver');
       const ok = await waitFor(async () => (await sees(B)) === 'Ann,Cal' && (await sees(C)) === 'Ann,Ben');
       const kinds = await B.evaluate(() => window.__kinds);
-      check('players on the previous version still work', ok && kinds.s > 0 && !kinds.w, JSON.stringify(kinds));
+      check('players on the previous version still work', quiet && ok && kinds.s > 0 && !kinds.w, JSON.stringify(kinds));
     },
   ];
   // Two at a time: quicker, without starving the pages of CPU.
