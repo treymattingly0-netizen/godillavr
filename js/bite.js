@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { make, step, fbm, lerp3, musclePaint, MUSCLE } from './flesh.js?v=261225.0743.cce9';
-import { SHAPES } from './avatar.js?v=261225.0743.cce9';
+import { make, step, fbm, lerp3, musclePaint, MUSCLE } from './flesh.js?v=261225.0808.57a6';
+import { SHAPES } from './avatar.js?v=261225.0808.57a6';
 
 // Round holes that Red and Purple punch through a body, exactly where they hit, and arms cut through anywhere.
 //

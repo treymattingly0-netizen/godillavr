@@ -1,32 +1,32 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0743.cce9';
-import { World } from './world.js?v=261225.0743.cce9';
-import { Player } from './player.js?v=261225.0743.cce9';
-import { Avatar } from './avatar.js?v=261225.0743.cce9';
-import { DesktopSim } from './desktop.js?v=261225.0743.cce9';
-import { Net, MAX_PLAYERS } from './net.js?v=261225.0743.cce9';
-import { RemotePlayers, packPlayer } from './remote.js?v=261225.0743.cce9';
-import { Voice } from './voice.js?v=261225.0743.cce9';
-import { Computer } from './computer.js?v=261225.0743.cce9';
-import { HollowPurple } from './purple.js?v=261225.0743.cce9';
-import { King } from './king.js?v=261225.0743.cce9';
-import { Saiyan } from './saiyan.js?v=261225.0743.cce9';
-import { Regrow } from './regrow.js?v=261225.0743.cce9';
-import { Simian } from './simian.js?v=261225.0743.cce9';
-import { Ninja } from './ninja.js?v=261225.0743.cce9';
-import { OneHit } from './hero.js?v=261225.0743.cce9';
-import { ShrineView } from './shrine.js?v=261225.0743.cce9';
-import { Domain } from './domain.js?v=261225.0743.cce9';
-import { Gore } from './gore.js?v=261225.0743.cce9';
-import { Herd, Spawner } from './npc.js?v=261225.0743.cce9';
-import { Stands } from './stands.js?v=261225.0743.cce9';
-import { Arsenal } from './arsenal.js?v=261225.0743.cce9';
-import { Mirror } from './mirror.js?v=261225.0743.cce9';
-import { ROSTER, KIT } from './roster.js?v=261225.0743.cce9';
-import { stopped } from './clock.js?v=261225.0743.cce9';
-import { tickFx } from './orbfx.js?v=261225.0743.cce9';
-import { XRInput } from './xrinput.js?v=261225.0743.cce9';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261225.0743.cce9';
+import { CONFIG } from './config.js?v=261225.0808.57a6';
+import { World } from './world.js?v=261225.0808.57a6';
+import { Player } from './player.js?v=261225.0808.57a6';
+import { Avatar } from './avatar.js?v=261225.0808.57a6';
+import { DesktopSim } from './desktop.js?v=261225.0808.57a6';
+import { Net, MAX_PLAYERS } from './net.js?v=261225.0808.57a6';
+import { RemotePlayers, packPlayer } from './remote.js?v=261225.0808.57a6';
+import { Voice } from './voice.js?v=261225.0808.57a6';
+import { Computer } from './computer.js?v=261225.0808.57a6';
+import { HollowPurple } from './purple.js?v=261225.0808.57a6';
+import { King } from './king.js?v=261225.0808.57a6';
+import { Saiyan } from './saiyan.js?v=261225.0808.57a6';
+import { Regrow } from './regrow.js?v=261225.0808.57a6';
+import { Simian } from './simian.js?v=261225.0808.57a6';
+import { Ninja } from './ninja.js?v=261225.0808.57a6';
+import { OneHit } from './hero.js?v=261225.0808.57a6';
+import { ShrineView } from './shrine.js?v=261225.0808.57a6';
+import { Domain } from './domain.js?v=261225.0808.57a6';
+import { Gore } from './gore.js?v=261225.0808.57a6';
+import { Herd, Spawner } from './npc.js?v=261225.0808.57a6';
+import { Stands } from './stands.js?v=261225.0808.57a6';
+import { Arsenal } from './arsenal.js?v=261225.0808.57a6';
+import { Mirror } from './mirror.js?v=261225.0808.57a6';
+import { ROSTER, KIT } from './roster.js?v=261225.0808.57a6';
+import { stopped } from './clock.js?v=261225.0808.57a6';
+import { tickFx } from './orbfx.js?v=261225.0808.57a6';
+import { XRInput } from './xrinput.js?v=261225.0808.57a6';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound } from './sfx.js?v=261225.0808.57a6';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -407,7 +407,6 @@ renderer.setAnimationLoop((time, frame) => {
   // You hear from where you really look, also while your body is frozen.
   voice.update(eye, earQuat.copy(input.headQuat).premultiply(rig.quaternion), player.torn);
   computer.update(dt, player);
-  mirror.update();
 
   // Keep the shadow area centred on the player.
   sun.target.position.copy(player.torsoPos);
@@ -430,8 +429,10 @@ renderer.setAnimationLoop((time, frame) => {
     const back = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), e.y);
     tpCamera.position.copy(player.headPos).addScaledVector(back, 2.4).add(new THREE.Vector3(0, 0.7, 0));
     tpCamera.lookAt(player.torsoPos);
+    mirror.draw(renderer, tpCamera, dt);
     renderer.render(scene, tpCamera);
   } else {
+    mirror.draw(renderer, camera, dt);
     renderer.render(scene, camera);
   }
 });

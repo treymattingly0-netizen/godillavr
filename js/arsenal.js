@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0743.cce9';
-import { CONFIG } from './config.js?v=261225.0743.cce9';
-import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, sizeOf, moveOf } from './roster.js?v=261225.0743.cce9';
-import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.0743.cce9';
-import { Gear, gearSamples } from './gear.js?v=261225.0743.cce9';
-import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.0743.cce9';
-import { kitSound } from './sfx.js?v=261225.0743.cce9';
+import { clock } from './clock.js?v=261225.0808.57a6';
+import { CONFIG } from './config.js?v=261225.0808.57a6';
+import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, indexOf, packKit, readKit, sizeOf, moveOf } from './roster.js?v=261225.0808.57a6';
+import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261225.0808.57a6';
+import { Gear, gearSamples } from './gear.js?v=261225.0808.57a6';
+import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261225.0808.57a6';
+import { kitSound } from './sfx.js?v=261225.0808.57a6';
 
 // Does what js/roster.js says. Like the other fighters' moves each is one message (KIT + which of the three), every device
 // works out the same, and applies it only to the gorillas it moves itself. Who's which fighter, and whether they're

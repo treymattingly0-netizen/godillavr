@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.0743.cce9';
-import { CONFIG } from './config.js?v=261225.0743.cce9';
-import { slashSound } from './sfx.js?v=261225.0743.cce9';
-import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261225.0743.cce9';
+import { clock } from './clock.js?v=261225.0808.57a6';
+import { CONFIG } from './config.js?v=261225.0808.57a6';
+import { slashSound } from './sfx.js?v=261225.0808.57a6';
+import { SlashWave, SlashStorm, CutMarks } from './slashfx.js?v=261225.0808.57a6';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your

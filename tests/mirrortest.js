@@ -27,7 +27,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await put(B, 16, 12); await put(A, 6.4, -1.1);
   check('it shows what is in front of it', (await drew(A)) >= 7);
   // Right across from you is your own dark fur, not the sky or the grass
-  const middle = () => A.evaluate(() => { const g = window.__game, v = [...g.mirror.views.values()][0], px = new Uint8Array(4), at = g.player.headPos.clone(); at.z = -5.2 - at.z; const d = at.applyMatrix4(v.camera.matrixWorldInverse).applyMatrix4(v.camera.projectionMatrix); g.renderer.readRenderTargetPixels(v.target, 512, 512, 1, 1, px); return [...px]; });
+  const middle = () => A.evaluate(() => { const g = window.__game, v = [...g.mirror.views.values()][0], px = new Uint8Array(4), at = g.player.headPos.clone(); at.z = -5.2 - at.z; const d = at.applyMatrix4(v.camera.matrixWorldInverse).applyMatrix4(v.camera.projectionMatrix); g.renderer.readRenderTargetPixels(v.target, Math.round((d.x + 1) * 512), Math.round((d.y + 1) * 512), 1, 1, px); return [...px]; });
   const px = await middle();
   check('you see your own head in it', px[3] === 255 && px[0] < 170 && Math.abs(px[0] - px[2]) < 60 && px[1] < 170, px.join());
   check('but not from the inside', await A.evaluate(() => !window.__game.avatar.head.visible && window.__game.mirror.glass.visible));
@@ -58,7 +58,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   // VR
   const C = await open('Cat', true); await C.click('#vr'); await until(C, () => window.__game.renderer.xr.isPresenting); await C.waitForTimeout(800);
   await C.evaluate(() => { window.__xr.controllers.left.position.set(-0.3, 0.95, -0.3); window.__xr.controllers.right.position.set(0.3, 0.95, -0.3); }); await put(C, 6.4, -1);
-  const n = await drew(C); check('in VR each eye has its own picture, and they take turns', n >= 6 && n <= 11 && await C.evaluate(() => [...window.__game.mirror.views.keys()].filter((c) => c.viewport).length === 2), `${n} pictures in 8 frames`);
+  const live = await C.evaluate(async () => { // moving: is what each eye sees in it from this very frame, and from where that eye is?
+    const g = window.__game, m = g.mirror, look = m.glass.onBeforeRender, out = { frames: new Set(), eyes: new Set(), worst: 0, stale: 0 }, V = g.player.headPos.constructor;
+    m.glass.onBeforeRender = (r, s, c) => { look(r, s, c); if (!c.viewport) return; const v = m.views.get(c), e = new V().setFromMatrixPosition(c.matrixWorld); out.frames.add(m.frame); out.eyes.add(c); if (!v || v.frame !== m.frame || m.u.map.value !== v.target.texture) out.stale++; else out.worst = Math.max(out.worst, Math.hypot(v.camera.position.x - e.x, v.camera.position.y - e.y, v.camera.position.z + e.z - 2 * m.glass.position.z)); };
+    for (let i = 0; i < 40; i++) { window.__xr.position.set(0.3 * Math.sin(i / 4), 1.2, 0.15 * Math.cos(i / 3)); await new Promise((r) => setTimeout(r, 30)); }
+    m.glass.onBeforeRender = look; window.__xr.position.set(0, 1.2, 0); return { ...out, frames: out.frames.size, eyes: out.eyes.size };
+  });
+  check('in VR both eyes get a new picture every frame, also while you move', live.frames > 5 && live.eyes === 2 && !live.stale && live.worst < 1e-3, JSON.stringify(live));
+  check('late frames make it use fewer dots', await until(C, () => window.__game.mirror.level > 1 && [...window.__game.mirror.views.values()].some((v) => v.target.width < 768)));
   await C.screenshot({ path: __dirname + '/out/mirror-vr.png' });
   check('no page, shader or graphics errors', !errs.length, errs.slice(0, 3).join(' | '));
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);
