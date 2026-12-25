@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RIM, TOLL } from './standmodel.js?v=261225.0004.2148';
+import { RIM, TOLL } from './standmodel.js?v=261225.0101.b26f';
 
 // How stopped time looks: a bubble that turns every color inside out rushes past, the daylight goes out of the world,
 // and a huge clock face lies on the ground around whoever did it. Its hand goes round once: then time moves on.

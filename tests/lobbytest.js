@@ -102,7 +102,14 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('the last seconds are counted down', await until(B, () => /^[123]$/.test(window.__game.banner.text)));
   check('everyone goes to the map, for the mode with the most votes', await both(() => { const g = window.__game; return g.place === 'map' && g.rounds.mode === 'ffa' && g.player.torsoPos.z < 100; }));
   check('a round lasts ten minutes', await A.evaluate(() => { const r = window.__game.rounds; return r.left > 560 && r.left <= 600; }));
-  check('your power cannot be changed during a round', await B.evaluate(() => { const g = window.__game, c = g.computer; c.page = 4; c.press('2'); return g.purple.fighter === 'ninja' && c.message.includes('during a round') && c.api.setFighter('king') === false && g.purple.fighter === 'ninja'; }));
+  const swap = await B.evaluate(async () => {
+    const g = window.__game, c = g.computer, out = [], press = (k) => { c.page = 4; c.press(k); out.push(g.purple.fighter); };
+    const was = g.CONFIG.rounds.swap; out.push(was); g.CONFIG.rounds.swap = 3;
+    press('2'); press('3'); out.push(/Wait [123] seconds/.test(c.message)); press('2');
+    await new Promise((r) => setTimeout(r, 3300)); press('3'); press('6');
+    await new Promise((r) => setTimeout(r, 3300)); press('6'); g.CONFIG.rounds.swap = was; return out.join();
+  });
+  check('changing power during a round works, with a wait of 30 seconds in between', swap === '30,king,king,true,king,onehit,onehit,ninja', swap);
   check('powers are on for everyone, also who had them off', await A.evaluate(() => window.__game.purple.enabled && !window.__game.purple.wanted) && await B.evaluate(() => window.__game.ninja.on));
   const apart = await until(A, () => { const g = window.__game, o = [...g.remotes.players.values()][0]; return o.state.torsoPos.z < 100 && o.state.torsoPos.distanceTo(g.player.torsoPos) > 6; });
   check('they start away from each other', apart);
@@ -132,7 +139,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   // Last gorilla standing, and the host leaves in the middle of it
   await hold(A, 900);
-  check('after a round it starts from the first vote, and powers can be changed', await both(() => window.__game.rounds.stage === 'map' && !window.__game.rounds.locked));
+  check('after a round it starts from the first vote, and there is no wait for powers', await both(() => { const g = window.__game; return g.rounds.stage === 'map' && g.computer.api.swapWait() === 0; }));
   await hold(A, 900); await next('mode');
   for (const p of [A, B]) await p.evaluate(() => { window.__game.rounds.vote('mode', 'last'); });
   await until(A, () => window.__game.rounds.votes('mode', [{ id: 'last' }])[0] === 2);

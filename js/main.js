@@ -1,32 +1,32 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0004.2148';
-import { World, HALL } from './world.js?v=261225.0004.2148';
-import { Player } from './player.js?v=261225.0004.2148';
-import { Avatar } from './avatar.js?v=261225.0004.2148';
-import { DesktopSim } from './desktop.js?v=261225.0004.2148';
-import { Net, MAX_PLAYERS } from './net.js?v=261225.0004.2148';
-import { RemotePlayers, packPlayer } from './remote.js?v=261225.0004.2148';
-import { Voice } from './voice.js?v=261225.0004.2148';
-import { Computer } from './computer.js?v=261225.0004.2148';
-import { HollowPurple } from './purple.js?v=261225.0004.2148';
-import { King } from './king.js?v=261225.0004.2148';
-import { Saiyan } from './saiyan.js?v=261225.0004.2148';
-import { Regrow } from './regrow.js?v=261225.0004.2148';
-import { Simian } from './simian.js?v=261225.0004.2148';
-import { Ninja } from './ninja.js?v=261225.0004.2148';
-import { OneHit } from './hero.js?v=261225.0004.2148';
-import { ShrineView } from './shrine.js?v=261225.0004.2148';
-import { Domain } from './domain.js?v=261225.0004.2148';
-import { Gore } from './gore.js?v=261225.0004.2148';
-import { Herd, Spawner } from './npc.js?v=261225.0004.2148';
-import { Stands } from './stands.js?v=261225.0004.2148';
-import { stopped } from './clock.js?v=261225.0004.2148';
-import { tickFx } from './orbfx.js?v=261225.0004.2148';
-import { Rounds, mapOf } from './rounds.js?v=261225.0004.2148';
-import { MAPS } from './maps.js?v=261225.0004.2148';
-import { Lobby, Board, Banner, PICK } from './lobby.js?v=261225.0004.2148';
-import { XRInput } from './xrinput.js?v=261225.0004.2148';
-import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261225.0004.2148';
+import { CONFIG } from './config.js?v=261225.0101.b26f';
+import { World, HALL } from './world.js?v=261225.0101.b26f';
+import { Player } from './player.js?v=261225.0101.b26f';
+import { Avatar } from './avatar.js?v=261225.0101.b26f';
+import { DesktopSim } from './desktop.js?v=261225.0101.b26f';
+import { Net, MAX_PLAYERS } from './net.js?v=261225.0101.b26f';
+import { RemotePlayers, packPlayer } from './remote.js?v=261225.0101.b26f';
+import { Voice } from './voice.js?v=261225.0101.b26f';
+import { Computer } from './computer.js?v=261225.0101.b26f';
+import { HollowPurple } from './purple.js?v=261225.0101.b26f';
+import { King } from './king.js?v=261225.0101.b26f';
+import { Saiyan } from './saiyan.js?v=261225.0101.b26f';
+import { Regrow } from './regrow.js?v=261225.0101.b26f';
+import { Simian } from './simian.js?v=261225.0101.b26f';
+import { Ninja } from './ninja.js?v=261225.0101.b26f';
+import { OneHit } from './hero.js?v=261225.0101.b26f';
+import { ShrineView } from './shrine.js?v=261225.0101.b26f';
+import { Domain } from './domain.js?v=261225.0101.b26f';
+import { Gore } from './gore.js?v=261225.0101.b26f';
+import { Herd, Spawner } from './npc.js?v=261225.0101.b26f';
+import { Stands } from './stands.js?v=261225.0101.b26f';
+import { stopped } from './clock.js?v=261225.0101.b26f';
+import { tickFx } from './orbfx.js?v=261225.0101.b26f';
+import { Rounds, mapOf } from './rounds.js?v=261225.0101.b26f';
+import { MAPS } from './maps.js?v=261225.0101.b26f';
+import { Lobby, Board, Banner, PICK } from './lobby.js?v=261225.0101.b26f';
+import { XRInput } from './xrinput.js?v=261225.0101.b26f';
+import { getAudio, unlockAudio, resumeAudio, keyClick, touchSound, roundSound } from './sfx.js?v=261225.0101.b26f';
 
 // ---------- Renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -186,6 +186,9 @@ const settings = {
   turnMode: ['snap', 'smooth', 'off'].includes(store.get('turn', 'snap')) ? store.get('turn', 'snap') : 'snap',
 };
 voice.enabled = store.get('vc', '1') === '1';
+// During a round there's a wait after each change of power (the owner's wish). In the lobby you can change as often as you like.
+let swapAt = 0;
+const swapWait = () => (rounds?.phase === 'play' ? Math.max(0, Math.ceil((swapAt - performance.now()) / 1000)) : 0);
 const computerApi = {
   getInfo: () => ({
     room: net.room || ui.room.value,
@@ -203,7 +206,7 @@ const computerApi = {
       playing: rounds.phase === 'play', stage: rounds.stage, left: Math.ceil(rounds.left), map: rounds.map, mode: rounds.mode, ready: rounds.mine.ready, readyCount: rounds.readyCount, count: rounds.who.size,
     },
     fighter: purple.fighter,
-    locked: !!rounds?.locked,
+    wait: swapWait(),
   }),
   joinRoom: (code) => { ui.room.value = code; joinRoom(); },
   setName: (name) => { ui.name.value = name; store.set('name', name); },
@@ -211,8 +214,15 @@ const computerApi = {
   setVoice: async (on) => { unlockAudio(); store.set('vc', on ? '1' : '0'); await voice.setEnabled(on); updateMicUi(); },
   toggleMic,
   setPowers: (on) => { purple.enabled = on; store.set('powers', on ? '1' : '0'); },
-  // (not during a round: the owner's wish)
-  setFighter: (id) => { if (rounds?.locked) return false; purple.fighter = id; store.set('fighter', id); return true; },
+  // false: not yet
+  setFighter: (id) => {
+    if (id === purple.fighter) return true;
+    if (swapWait()) return false;
+    if (rounds?.phase === 'play') swapAt = performance.now() + CONFIG.rounds.swap * 1000;
+    purple.fighter = id; store.set('fighter', id);
+    return true;
+  },
+  swapWait,
   getFighter: () => purple.fighter,
   setTurnMode: (mode) => { settings.turnMode = mode; store.set('turn', mode); },
   onKey: (hand) => {
@@ -223,7 +233,7 @@ const computerApi = {
   // A button in the Hall of Powers. Picking one there also switches powers on, for Free Play.
   pickPower: (f, hand) => {
     computerApi.onPad(hand);
-    if (!computerApi.setFighter(f.id)) { banner.say('POWERS ARE LOCKED', 'until this round is over', 2, '#ff8a7a'); return; }
+    if (!computerApi.setFighter(f.id)) { banner.say(`WAIT ${swapWait()} SECONDS`, 'then you can change power again', 2, '#ff8a7a'); return; }
     computerApi.setPowers(true); roundSound('go'); banner.say(f.name, 'is your power now', 1.8, f.color);
   },
   toggleReady: () => rounds.toggleReady(),
@@ -239,6 +249,7 @@ if (rounds) { // the board on the map, above the computer
 }
 let place = null, lastTick = 0; // place: 'lobby' or 'map', where you are
 function phaseChanged(phase, joined = false) {
+  if (phase === 'play' && !joined) swapAt = 0;
   if (phase === 'play') { banner.say(rounds.rules.name, rounds.rules.about); roundSound('go'); }
   else {
     const l = joined ? null : rounds.last; // (old news for who just came in)

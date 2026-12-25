@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261225.0004.2148', // set by tools/stamp.py, shown on the computer screen
+  version: '261225.0101.b26f', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -125,7 +125,8 @@ export const CONFIG = {
   },
   // Rounds and the lobby (js/rounds.js), in seconds. lobby: how long you wait in it; hurry: what's left once everyone is ready;
   // late: after this, a round with lives can't be joined; keep: how long someone who left keeps their score; alone: until you play by yourself without a connection
-  rounds: { pick: 10, play: 600, late: 20, keep: 15, alone: 12 },
+  // The lobby and the rounds, in seconds. pick: each vote; play: a round; swap: between two changes of power during a round
+  rounds: { pick: 10, play: 600, swap: 30, late: 20, keep: 15, alone: 12 },
   // Two domains that overlap (js/clash.js). fast: hand speed (m/s) that counts as full strength; hurt: strength lost per wound;
   // tie: closer than this and both shatter; trapped: seconds to hold your own domain when you're inside someone else's
   clash: { ready: 1.2, time: 6, pull: 0.55, fast: 2.6, hurt: 0.1, tie: 0.06, trapped: 3 },

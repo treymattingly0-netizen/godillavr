@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.0004.2148';
-import { MAX_PLAYERS } from './net.js?v=261225.0004.2148';
-import { modeOf, mapOf, clockText } from './rounds.js?v=261225.0004.2148';
+import { CONFIG } from './config.js?v=261225.0101.b26f';
+import { MAX_PLAYERS } from './net.js?v=261225.0101.b26f';
+import { modeOf, mapOf, clockText } from './rounds.js?v=261225.0101.b26f';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -205,7 +205,7 @@ export class Computer {
     if (this.message && this.message !== this._shown) { this._shown = this.message; this._messageT = now; }
     if (this.message && now - this._messageT > 4) { this.message = this._shown = ''; this.dirty = true; }
     const info = this.api.getInfo();
-    if (this.slow && info.round) info.round.left = null; // (nobody is at this one: no need to count the seconds)
+    if (this.slow && info.round) { info.round.left = null; info.wait = 0; } // (nobody is at this one: no need to count the seconds)
     const key = JSON.stringify(info);
     if (key !== this._statusKey) { this._statusKey = key; this.dirty = true; }
     if (this.dirty) { this.dirty = false; this._draw(info); }
@@ -255,7 +255,7 @@ export class Computer {
       } else if (label === 'OPT 2') this.api.setTurnMode(TURN_MODES[(TURN_MODES.indexOf(info.turnMode) + 1) % TURN_MODES.length]);
     } else if (page === 'FIGHTER') {
       const f = /^(OPT )?[1-9]$/.test(label) && FIGHTERS[Number(label.slice(-1)) - 1]; // (there are only four OPT keys; the others use the number keys)
-      if (f && this.api.setFighter(f[0]) === false) this.message = 'You can\'t change your power during a round';
+      if (f && this.api.setFighter(f[0]) === false) this.message = `Wait ${this.api.getInfo().wait} seconds before you change again`;
     } else if (label === 'ENTER') { // ROUND
       if (this.api.getInfo().round?.playing) this.api.toggleReady();
     }
@@ -334,7 +334,7 @@ export class Computer {
       opt(4, `Powers: ${info.powersOn ? 'ON' : 'OFF'}`, 385);
       if (!this.message) line(R ? 'For FREE PLAY. In the other modes they are always on' : 'Pick your fighter and see the moves on the FIGHTER page', 418, 22, '#9fb3c8');
     } else if (page === 'FIGHTER') {
-      line(info.locked ? 'YOUR POWER IS LOCKED UNTIL THE ROUND ENDS' : 'PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
+      line(info.wait ? `YOU CAN CHANGE POWER AGAIN IN ${info.wait} SECONDS` : 'PRESS A NUMBER TO CHOOSE YOUR FIGHTER', 94, 34, '#ffd166', true);
       FIGHTERS.forEach(([id, name, color], i) => {
         const y = 110 + i * 26, sel = info.fighter === id;
         g.fillStyle = sel ? color : '#1c2a3b';
@@ -360,7 +360,7 @@ export class Computer {
       line('Slap the button in front of a screen to vote: first for a', 170, 27);
       line('map, then for a PVP mode. FREE PLAY has its own screen.', 206, 27);
       line('Pick your power in the HALL OF POWERS, or on the', 270, 27);
-      line('FIGHTER page here. You can\'t change it during a round.', 306, 27);
+      line('FIGHTER page here. During a round: once per 30 seconds.', 306, 27);
       line('A round lasts 10 minutes.', 370, 27, '#9fb3c8');
     }
     if (this.message) line(this.message, 452, 28, '#7dff9a', true);

@@ -1,5 +1,5 @@
-import { CONFIG } from './config.js?v=261225.0004.2148';
-import { MAPS } from './maps.js?v=261225.0004.2148';
+import { CONFIG } from './config.js?v=261225.0101.b26f';
+import { MAPS } from './maps.js?v=261225.0101.b26f';
 
 // Rounds: in the lobby everyone votes for a map (10 seconds), then for a PvP game mode (10 seconds). Free play isn't one of
 // those: it has its own screen in the back, where you can vote for it the whole time. Then the round is played (10 minutes), then it's back to the lobby. This file is only the rules; what it looks like is in js/lobby.js.
@@ -49,8 +49,6 @@ export class Rounds {
   get boss() { return this.net.isHost || (!this.net.connected && performance.now() - this._alone > C.alone * 1000); }
   // Where you belong: in the lobby between rounds, and once you're out of lives (or came too late to join in).
   get playing() { return this.phase === 'play' && !this.out; }
-  // Your power is fixed while a round goes on (also until we've heard if there's one).
-  get locked() { return this.phase === 'play' || (!this.boss && this._heard < 0); }
   get out() { const e = this.me, L = this.rules.lives; return !!e?.out || !!(L && this.mine.deaths >= L); }
 
   // ---------- What you do ----------

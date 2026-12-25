@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { Computer } from './computer.js?v=261225.0004.2148';
-import { HALL } from './world.js?v=261225.0004.2148';
-import { Hall, Pads, BAY, WIDE } from './hall.js?v=261225.0004.2148';
-import { MAPS } from './maps.js?v=261225.0004.2148';
-import { VOTES, FREE, modeOf, mapOf, clockText } from './rounds.js?v=261225.0004.2148';
+import { Computer } from './computer.js?v=261225.0101.b26f';
+import { HALL } from './world.js?v=261225.0101.b26f';
+import { Hall, Pads, BAY, WIDE } from './hall.js?v=261225.0101.b26f';
+import { MAPS } from './maps.js?v=261225.0101.b26f';
+import { VOTES, FREE, modeOf, mapOf, clockText } from './rounds.js?v=261225.0101.b26f';
 
 // The lobby: a tree house, far away from the maps, where everyone waits between rounds. Big screens to
 // vote on, with a button on the ground in front of each, a board that says what's going on, two computers, and on the right
@@ -126,7 +126,7 @@ export class Lobby {
     let at = null;
     for (const c of this.computers) if (!at || Math.abs(c.ox - x) < Math.abs(at.ox - x)) at = c;
     this.screens.forEach((s, i) => { if (s.back) { s.update(dt, r); this.pads.look(i, !open, open && r.mine.free); return; } const x = list[s.i]; s.show(s.big === two); if (s.big === two) s.update(dt, r, this.photos); this.pads.look(i, !open || !x, open && !!x && r.mine[r.stage] === x.id, s.big !== two); });
-    this.hall.places.forEach((p, i) => this.pads.look(n + i, r.locked, p.id === mine));
+    this.hall.places.forEach((p, i) => this.pads.look(n + i, p.id !== mine && this.api.swapWait() > 0, p.id === mine));
     this.pads.update(dt, player, (i, hand) => this._press(i, hand));
     this.hall.update(dt, player.headPos, mine);
     for (const c of this.computers) { c.slow = c !== at; c.update(dt, player); }
