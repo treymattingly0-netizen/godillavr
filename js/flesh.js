@@ -373,7 +373,7 @@ export function chunks() {
   const lump = (r, detail, a, b, n, shape) => make(ball(r, detail), (p) => lerp3(C(a), C(b), step(0.3, 0.7, fbm(p.x * n, p.y * n, p.z * n))), shape, 11);
   const kidney = M4([lump(0.031, 8, 0x6d1c1c, 0x3a0d0f, 45, (p) => { p.x *= 0.72; p.z *= 0.55; p.y *= 1.25; p.x -= 14 * (0.0012 - p.y * p.y) * step(-0.01, 0.02, p.x); }), make(tube([V(0.004, 0, 0), V(0.024, -0.004, 0.004), V(0.034, -0.026, 0)], 0.004, 8, 6), paintAll(0xc7886f)), make(tube([V(0.004, 0.006, 0), V(0.028, 0.012, 0)], 0.0045, 6, 6), paintAll(0x8f1b20))]);
   const fold = (p) => { const w = fbm(p.x * 34 + 5, p.y * 34, p.z * 34) * 9; return Math.abs(Math.sin(w * 2.6)); };
-  const brain = make(ball(0.058, 26), (p) => lerp3(lerp3(C(0x7c1f24), C(0xd9a194), step(0.1, 0.6, fold(p))), C(0x9c1218), step(0.62, 0.8, fbm(p.x * 26, p.y * 26 + 7, p.z * 26)) * 0.7), (p) => {
+  const brain = make(ball(0.058, 17), (p) => lerp3(lerp3(C(0x7c1f24), C(0xd9a194), step(0.1, 0.6, fold(p))), C(0x9c1218), step(0.62, 0.8, fbm(p.x * 26, p.y * 26 + 7, p.z * 26)) * 0.7), (p) => {
     const f = fold(p), gap = step(0.012, 0, Math.abs(p.x)) * step(-0.02, 0.02, p.y);
     p.multiplyScalar(0.94 + 0.1 * step(0, 0.45, f)); p.x *= 0.95; p.y *= 0.82; p.z *= 1.18; p.y -= gap * 0.014;
     if (p.y < -0.018) p.y = -0.018 + (p.y + 0.018) * 0.55;

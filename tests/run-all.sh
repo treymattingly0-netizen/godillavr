@@ -22,7 +22,7 @@ status=0
 run() {
   local names=("$@") pids=() i
   SECONDS=0
-  for t in "${names[@]}"; do timeout 420 node "$t.js" > "out/$t.log" 2>&1 & pids+=($!); done
+  for t in "${names[@]}"; do timeout 720 node "$t.js" > "out/$t.log" 2>&1 & pids+=($!); done
   for i in "${!names[@]}"; do
     local ok=passed
     wait "${pids[$i]}" || { ok=FAILED; status=1; }

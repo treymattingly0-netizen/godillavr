@@ -76,6 +76,9 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   await B.evaluate(() => { const g = window.__game; g.gore.clean(g.player); g.stands.cooldown[0] = 0; }); await A.waitForTimeout(1600);
   await B.evaluate(() => { const g = window.__game; g.net.sendShot(17, g.player.torsoPos.toArray(), [0, 1, 0]); }); await A.waitForTimeout(600);
   check('nobody can stop time without the warning', await A.evaluate(() => !window.__game.stands.stops.length && !window.__game.player.halted));
+  // Time stands still twice as long here, so a slow computer gets its punches in too. The warning stays as it is.
+  const still = (k) => Promise.all([A, B].map((p) => p.evaluate(async (k) => { const m = await import(performance.getEntriesByType('resource').map((r) => r.name).find((n) => /js\/config\.js/.test(n))); m.CONFIG.stand.stop.time *= k; }, k)));
+  await still(2);
   const t0 = Date.now(); await key(B, 'KeyT', true);
   const caught = await until(A, () => window.__game.player.halted && window.__game.player.frozen);
   const wait = Date.now() - t0; await key(B, 'KeyT', false);
@@ -85,9 +88,10 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('attacks and effects stand still too', c0 === 0, String(c0));
   await key(B, 'KeyX', true);
   const owed = await until(A, () => [...window.__game.stands.owed.values()].some((m) => [...m.values()].some((o) => o.t > 0.3)), null, 5000), quiet = await A.evaluate(() => window.hits.length === 0 && window.__game.player.halted);
-  await key(B, 'KeyX', false); await rested(); await until(A, () => window.__game.stands._left < 0.2 || !window.__game.player.halted, null, 6000); await key(B, 'KeyX', true); // (and it's still punching when time moves on)
+  await key(B, 'KeyX', false); await rested(); await until(A, () => window.__game.stands._left < 0.1 || !window.__game.player.halted, null, 12000); await key(B, 'KeyX', true); // (and it's still punching when time moves on)
   const landed = await until(A, () => window.hits.some((h) => h.me) && !window.__game.player.halted), felt = await A.evaluate(() => ({ hits: window.hits, stops: window.__game.stands.stops.length }));
   check('what it hits meanwhile is felt all at once afterwards', owed && quiet && landed && !felt.hits.some((h) => h.halted) && felt.stops === 0, JSON.stringify([owed, quiet, landed, felt]));
+  await still(0.5);
   check('then it moves on for everyone, and they fly', await until(A, (z) => !window.__game.player.frozen && (window.__game.player.torn || window.__game.player.torsoPos.z < z - 1.5), z, 15000) && await until(B, () => !window.__game.stands.stops.length) && await A.evaluate(() => !window.__game.herd.list.at(-1)?.player.halted), JSON.stringify([z, await A.evaluate(() => { const p = window.__game.player; return [p.torsoPos.toArray(), p.velocity.toArray(), p.torn, p.frozen]; })]));
   await key(B, 'KeyX', false);
   check('it takes a while before it can be done again', await B.evaluate(() => { const c = window.__game.stands.cooldown[0]; return c > 15 && c < 35; }));

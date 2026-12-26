@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0057.852a';
-import { goreSound, touchSound } from './sfx.js?v=261226.0057.852a';
-import { Log } from './log.js?v=261226.0057.852a';
+import { CONFIG } from './config.js?v=261226.0138.2b2f';
+import { goreSound, touchSound } from './sfx.js?v=261226.0138.2b2f';
+import { Log } from './log.js?v=261226.0138.2b2f';
 
 // Picking things up. Close your grip next to something loose (part of a body, meat, a bone, a rock, a piece cut off
 // a block, the ninja's log) and it stays in that hand: swing it, throw it, pass it on, take it out of someone's hand,

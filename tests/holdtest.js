@@ -82,8 +82,13 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     g.avatar.root.updateMatrixWorld(true); u.hole(g.avatar, [], V(0, 0, -1), false);
     window.body = u.bodies.at(-1); body.hold = 0;
     for (const by = performance.now() + 9000, t0 = performance.now(); performance.now() < by && (performance.now() < t0 + 1500 || body.pieces.some((x) => !x.still));) await frames(1); // until it lies still
-    const fore = body.pieces.filter((p) => p.name === 'foreWhole')[1], p = fore.a.clone().lerp(fore.b, 0.8), up = body.pieces.filter((x) => x.name === 'upperWhole')[1];
-    H[1] = { at: p.toArray(), grip: 0 }; g.rig.position.set(p.x, 0, p.z + 0.6); g.player.resetHands(); await new Promise((r) => setTimeout(r, 500));
+    // Reach for an arm where the hand is nearer to it than to the chest.
+    const arms = body.pieces.filter((x) => /^(fore|upper)Whole$/.test(x.name)), palm = V(0, 0, 0);
+    for (let k = 0; k < 24; k++) {
+      const x = arms[k % 4], p = x.a.clone().lerp(x.b, [0.8, 0.5, 0.95][k % 3]);
+      H[1] = { at: [p.x, p.y + 0.04, p.z], grip: 0 }; g.rig.position.set(p.x, 0, p.z + 0.6); g.player.resetHands(); await new Promise((r) => setTimeout(r, 250));
+      if (/^(fore|upper)/.test(g.hold._nearest(g.hold._palm(g.player.hands[1], 1, palm), 0.15)?.kind)) break;
+    }
     H[1].grip = 1; await new Promise((r) => setTimeout(r, 300));
     const chest = body.pieces.find((x) => x.name === 'chestWhole'), was = chest.a.clone(), kind = my(1)?.kind;
     for (let i = 0; i < 40; i++) { H[1].at[1] = Math.min(0.9, H[1].at[1] + 0.025); H[1].at[0] += 0.015; await frames(1); }
