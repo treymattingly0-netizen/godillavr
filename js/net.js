@@ -21,8 +21,8 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { KIT, gapOf } from './roster.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
+import { KIT, gapOf } from './roster.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -216,7 +216,7 @@ export class Net {
           const st = lastOf(p.state.d);
           if (msg.k >= KIT) { const last = (p.lastKit ??= {}), s = msg.k - KIT, own = (msg.r & 127) * 3 + s; if (!Number.isInteger(msg.r) || msg.r < 0 || msg.r > 4095 || st < 1024 || (st & 31) !== ((msg.r >> 1) & 31) || now - (last[own] ?? -1e9) < gapOf(msg.r, s)) return; last[own] = now; } // (own: every fighter's moves load by themselves)
           else if (msg.k > 16 && (st < 512 || st >= 1024 || (st & 1) !== (msg.k === 17 ? 0 : 1) || (msg.k === 18 && ![0, 1, 2, 3].includes(msg.r)))) return; // only with that stand
-          if (msg.k === 17 && !(now - p.windAt < 1500 && p.windAt - p.windFrom > CONFIG.stand.stop.hold * 600)) return; // nobody stops time without the warning
+          if (msg.k === 17 && !(now - p.windAt < 1500 && p.windAt - p.windFrom > CONFIG.stand.stop.hold * 600)) return; // nobody turns time back without the warning
           if (msg.k === 12 || (msg.k === 11 && now - p.lastShot[8] > (CONFIG.saiyan.kame.time + 1) * 1000)) return;
           p.lastShot[msg.k] = now;
           if (msg.k === 3 || msg.k === 6) msg.r = 0; // (only the host speaks for the NPCs)
@@ -242,7 +242,7 @@ export class Net {
         if (p.state && Number.isFinite(msg.q) && msg.q <= p.state.q) return;
         p.state = { t: 's', id: conn.peer, u: p.uid || undefined, n: text(msg.n, 16), c: text(msg.c, 7), q: Number.isFinite(msg.q) ? msg.q : undefined, d: msg.d };
         if (lastOf(msg.d) < 512 && lastOf(msg.d) & 3) p.orb = { power: (lastOf(msg.d) >> 3) / 60, at: performance.now() };
-        { const l = lastOf(msg.d), on = l >= 512 && l < 1024 && !(l & 1) && !!(l & 4), now = performance.now(); if (on) { if (!p.winding) p.windFrom = now; p.windAt = now; } p.winding = on; } // Midnight Toll about to stop time
+        { const l = lastOf(msg.d), on = l >= 512 && l < 1024 && !(l & 1) && !!(l & 4), now = performance.now(); if (on) { if (!p.winding) p.windFrom = now; p.windAt = now; } p.winding = on; } // Midnight Toll about to turn time back
         p.fresh = true; // relayed on the next tick
         this.onState?.(conn.peer, p.state);
       });

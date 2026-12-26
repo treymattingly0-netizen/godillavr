@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { RIM, TOLL } from './standmodel.js?v=261226.0138.2b2f';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { RIM, TOLL } from './standmodel.js?v=261226.0233.b5f9';
 
-// How stopped time looks: a bubble that turns every color inside out rushes past, the daylight goes out of the world,
-// and a huge clock face lies on the ground around whoever did it. Its hand goes round once: then time moves on.
+// How time running backwards looks: a bubble that turns every color inside out rushes past, the daylight goes out of the world,
+// and a huge clock face lies on the ground around whoever did it. Its hand goes round once, the wrong way: then time moves on.
+// Your view goes dark around the edge while it takes you along (what moves there makes people dizzy).
 
 // The warning before it: a clock over their head that you see through walls (at the edge of your view if they're somewhere
-// else), filling up and turning red, and the clock face on the ground growing around them. When it's full, time stops.
+// else), filling up and turning red, and the clock face on the ground growing around them. When it's full, time turns back.
 const WARN_FS = `
 uniform float k, beat; varying vec2 vP;
 float line(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
@@ -80,20 +82,26 @@ export class StopView {
       m.renderOrder = 40; m.visible = m.frustumCulled = false; scene.add(m); return m;
     });
     this.dial.visible = false; this.dial.renderOrder = 1;
+    this.edge = { value: 0 };
+    this.blinkers = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, uniforms: { k: this.edge },
+      vertexShader: 'varying vec3 vP; void main() { vP = mat3(modelViewMatrix) * position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float k; varying vec3 vP; void main() { float a = acos(clamp(-normalize(vP).z, -1.0, 1.0)); gl_FragColor = vec4(0.02, 0.01, 0.06, k * smoothstep(0.3, 0.62, a)); }' }));
+    this.blinkers.frustumCulled = this.blinkers.visible = false; this.blinkers.renderOrder = 60; scene.add(this.blinkers);
     scene.add(this.dial);
   }
 
   start(at) { this.wave = { at: at.clone(), t: 0, back: false }; this.dial.position.set(at.x, 0.03, at.z); }
   end(at) { this.wave = { at: at.clone(), t: 0, back: true }; }
 
-  // left: 0-1 of the stopped time, or null when time moves
-  update(dt, left, eye) {
-    const on = left !== null; this.k = Math.max(0, Math.min(1, this.k + dt * (on ? 2.2 : -2.5)));
+  // left: 0-1, how far back it is, or null when time runs forwards; look: your head's rotation, or null when you don't look through your own eyes; fast: 0-1, how fast it goes
+  update(dt, left, eye, look = null, fast = 0) {
+    const on = left !== null; this.k = Math.max(0, Math.min(1, this.k + dt * (on ? 4 : -2.5)));
     if (this.k !== this._k) { // (nothing to do all the rest of the time)
       this._k = this.k; this.scene.background.copy(this.day).lerp(this.dusk, this.k); this.scene.fog.color.copy(this.scene.background);
       for (const o of this.lights) { o.l.intensity = o.full * (1 - this.k * (1 - o.stay)); o.l.color.copy(o.color).lerp(this.pale, this.k * 0.85); }
     }
     this.dial.visible = this.k > 0; this.u.on.value = this.k; if (on) this.u.left.value = left;
+    this.edge.value += ((on && look ? CONFIG.stand.stop.blinkers * Math.min(1, fast * 2.5) : 0) - this.edge.value) * Math.min(1, dt * 14); this.blinkers.visible = this.edge.value > 0.01; this.blinkers.position.copy(eye);
     const w = this.wave; for (const m of this.balls) m.visible = false;
     if (!w) return;
     w.t += dt; const f = w.t / (w.back ? 0.35 : 0.7);

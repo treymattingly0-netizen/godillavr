@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, TRICK, indexOf, packKit, readKit, packWear, readWear, sizeOf, moveOf } from './roster.js?v=261226.0138.2b2f';
-import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261226.0138.2b2f';
-import { Gear, gearSamples } from './gear.js?v=261226.0138.2b2f';
-import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261226.0138.2b2f';
-import { readNinja } from './ninja.js?v=261226.0138.2b2f';
-import { readStand } from './stands.js?v=261226.0138.2b2f';
-import { kitSound } from './sfx.js?v=261226.0138.2b2f';
+import { clock } from './clock.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { ROSTER, KIT, SLOTS, CHARGING, MODE, TIRED, GUARD, TRICK, indexOf, packKit, readKit, packWear, readWear, sizeOf, moveOf } from './roster.js?v=261226.0233.b5f9';
+import { Glow, Brief, Spikes, ARC, WAVE, BEAM, BALL, STORM, WHIP, SHELL } from './kitfx.js?v=261226.0233.b5f9';
+import { Gear, gearSamples } from './gear.js?v=261226.0233.b5f9';
+import { Shock, FIRE, DUST, SMOKE, SPARK, AIR } from './fistfx.js?v=261226.0233.b5f9';
+import { readNinja } from './ninja.js?v=261226.0233.b5f9';
+import { readStand } from './stands.js?v=261226.0233.b5f9';
+import { kitSound } from './sfx.js?v=261226.0233.b5f9';
 
 // Does what js/roster.js says. Like the other fighters' moves each is one message (KIT + which of the three), every device
 // works out the same, and applies it only to the gorillas it moves itself. Who's which fighter, and whether they're
@@ -49,6 +49,9 @@ export class Arsenal {
   }
 
   // input: what the hands do in the play space. thumbs: A / X held
+  // All that's in flight is gone (js/rewind.js)
+  undo() { for (const b of [...this.bolts, ...this.beams, ...this.storms]) { b.view.dispose(); b.glow?.dispose(); } this.bolts = []; this.beams = []; this.storms = []; this.runs = []; }
+
   update(dt, input, { desktop = false, thumbs = [false, false] } = {}) {
     const i = this.i, p = this.player, f = ROSTER[i], g = p.gore;
     if (i !== this.was) { this.was = i; this.mode = this.tired = this.charge = this.guardT = 0; this._drag = null; this.felt.clear(); this.counts.fill(0); this.since.fill(99); this.stored = this.still = 0; this.ready = false; }

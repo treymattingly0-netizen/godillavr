@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { orbSound, OrbHum } from './sfx.js?v=261226.0138.2b2f';
-import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261226.0138.2b2f';
-import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261226.0138.2b2f';
+import { clock } from './clock.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { orbSound, OrbHum } from './sfx.js?v=261226.0233.b5f9';
+import { touched, holeAt, CHEST, SKULL } from './bite.js?v=261226.0233.b5f9';
+import { Orb, Burst, BLUE, RED, PURPLE, VOID } from './orbfx.js?v=261226.0233.b5f9';
 
 // The first fighter, Strongest Gorilla of Today. (The others are in js/king.js and js/hero.js.)
 // The first fighter's powers (they can be given an end date, CONFIG.purple.until; there is none now):
@@ -159,6 +159,9 @@ export class HollowPurple {
     s.orb.dispose(); s.hum.level(0);
     this.shots.splice(i, 1);
   }
+
+  // All that's in flight is gone (js/rewind.js)
+  undo() { while (this.shots.length) this._end(0); }
 
   _moveShots() {
     const now = clock();

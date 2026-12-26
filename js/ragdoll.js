@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261226.0138.2b2f';
-import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261226.0138.2b2f';
-import { SHAPES } from './avatar.js?v=261226.0138.2b2f';
-import { bitten, noHoles, setHoles, holeWall, armLeft, takesArm } from './bite.js?v=261226.0138.2b2f';
-import { STREAK } from './blood.js?v=261226.0138.2b2f';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261226.0233.b5f9';
+import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261226.0233.b5f9';
+import { SHAPES } from './avatar.js?v=261226.0233.b5f9';
+import { bitten, noHoles, setHoles, holeWall, armLeft, takesArm } from './bite.js?v=261226.0233.b5f9';
+import { STREAK } from './blood.js?v=261226.0233.b5f9';
 
 // A gorilla torn to pieces: head with the spine hanging out, chest, belly and arms fly apart, held
 // together for a moment by gut and sinew that stretch and snap. Each piece is a stick with a ball
@@ -162,6 +162,7 @@ class Piece {
     this.obj = new THREE.Group();
     for (const k of LAYERS) if (def[k]) { const m = new THREE.Mesh(def[k], mats[k]); m.castShadow = !/face|chest/i.test(k); m.receiveShadow = true; m.userData.layer = true; this.obj.add(m); }
     matrix.decompose(this.obj.position, this.obj.quaternion, V());
+    this.home = { pos: this.obj.position.clone(), quat: this.obj.quaternion.clone() }; // where it came from (js/rewind.js)
     this.axis = def.b.clone().sub(def.a); this.len = this.axis.length(); this.axis.normalize();
     this.a = this.world(def.a, V()); this.b = this.world(def.b, V());
     this.pa = this.a.clone(); this.pb = this.b.clone();

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { mix, step } from './flesh.js?v=261226.0138.2b2f';
+import { clock } from './clock.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { mix, step } from './flesh.js?v=261226.0233.b5f9';
 
 // Blood: drops, threads and mist in the air (one draw call), and everything it leaves on surfaces
 // (one more). The graphics chip works out the flights; the processor only works out, once per
@@ -304,6 +304,16 @@ export class Blood {
   }
 
   // Is there fresh blood here to put your hand in?
+  // Take away everything since this moment (js/rewind.js)
+  unspill(since) {
+    for (const [q, name] of [[this.splats, 'a'], [this.drops, 'b']]) {
+      const x = q.attrs[name].array; let any = false;
+      for (let i = 3; i < x.length; i += 4) if (x[i] > since) { x[i] = -1e6; any = true; }
+      if (any) q.fresh = q.count;
+    }
+    this.landing = this.landing.filter((l) => l.at <= since); this.wetSpots = this.wetSpots.filter((s) => s.until - STAY * 0.4 <= since);
+  }
+
   isWet(p) { return this.wetSpots.some((s) => s.until > this.now && Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < s.r + 0.05); }
 
   // A pool that spreads out on whatever is below.

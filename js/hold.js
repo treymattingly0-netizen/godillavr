@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { goreSound, touchSound } from './sfx.js?v=261226.0138.2b2f';
-import { Log } from './log.js?v=261226.0138.2b2f';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { goreSound, touchSound } from './sfx.js?v=261226.0233.b5f9';
+import { Log } from './log.js?v=261226.0233.b5f9';
 
 // Picking things up. Close your grip next to something loose (part of a body, meat, a bone, a rock, a piece cut off
 // a block, the ninja's log) and it stays in that hand: swing it, throw it, pass it on, take it out of someone's hand,
@@ -244,7 +244,7 @@ export class Hold {
     // You
     for (let i = 0; i < 2; i++) {
       const h = p.hands[i], able = h.tracked && !p.lost(i) && !p.torn, shut = h.curl[1] > (this._closed[i] ? 0.4 : 0.6), mine = this.held.get(me)?.[i];
-      if (mine && (!able || !shut || !mine.thing.alive)) this._let(me, i, able);
+      if (mine && (!able || !shut || !mine.thing.alive || p.halted)) this._let(me, i, able && !p.halted); // (halted: time runs backwards)
       const closes = shut && !this._closed[i];
       this._closed[i] = shut;
       if (!able || p.helpless || mine && shut) { this._near[i] = null; continue; }

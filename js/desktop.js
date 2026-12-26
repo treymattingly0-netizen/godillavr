@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
 
 // Desktop test mode (no headset). Mouse looks around; keys drive scripted arm swings
 // that feed the SAME hand physics as VR, so you can test movement on a computer.
@@ -9,7 +9,7 @@ import { CONFIG } from './config.js?v=261226.0138.2b2f';
 //   As Super Saiyan Gorilla hold F, then let go, for the Kamehameha, T teleports, H flies (W/A/S/D steer)
 //   As Slingshot Simian Z / X punch when let go, hold T for the slingshot, hold F to blow up a fist; then hold X to lift it and let go to smash
 //   As Shadow Ninja Gorilla hold Z or X for the Spiral Orb and F to circle the other hand around it; Z + X together is the Smoke Bomb
-//   With a stand hold Z or X for the rush and T for Time Stop or 52 Pickup; F throws a card (Four of a Kind)
+//   With a stand hold Z or X for the rush and T for Rewind or 52 Pickup; F throws a card (Four of a Kind)
 //   B        hold to heal (js/regrow.js)
 //   G        hold for the domain expansion
 //   Q / E    press left / right hand into the ground and hold

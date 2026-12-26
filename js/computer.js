@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ROSTER } from './roster.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { MAX_PLAYERS } from './net.js?v=261226.0138.2b2f';
+import { ROSTER } from './roster.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { MAX_PLAYERS } from './net.js?v=261226.0233.b5f9';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages
@@ -17,7 +17,7 @@ export const FIGHTERS = [
   ['saiyan', 'SUPER SAIYAN GORILLA', '#ffd23c', ['KAMEHAMEHA: hands together, squeeze, open. 3 s on target kills', 'TELEPORT: hand to side of head, look, grip. You arrive with a bang', 'FLY: tap A twice, steer with the left stick']],
   ['simian', 'SLINGSHOT SIMIAN', '#4fe3c1', ['SNAP PUNCH: fist + swing. The third hit kills. Bounces off walls!', 'SLINGSHOT: point at a spot, hold A or X, let go to fly there', 'WRECKING FIST: hold a fist to your mouth, then smash for 5 s']],
   ['ninja', 'SHADOW NINJA GORILLA', '#ff9f43', ['SPIRAL ORB: hold one grip, circle your other hand around it, hit!', 'SMOKE BOMB: both grips at once, unseen for 5 s. Orbs fill twice as fast', 'WALL CLING: hands stick to walls, pull one off quickly to let go']],
-  ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip. Its last punch hits again 1.2 seconds later', 'TIME STOP: hold A or X until the clock is full, 4 seconds only you move', 'Everyone sees the clock coming, and a wound breaks it off']],
+  ['toll', 'MIDNIGHT TOLL', '#b79bff', ['STAND RUSH: hold a grip. Its last punch hits again 1.2 seconds later', 'REWIND: hold A or X until the clock is full. Time goes back 5 seconds', 'For everyone, you too: places, wounds, even deaths. A wound breaks it off']],
   ['jest', 'FOUR OF A KIND', '#ff7d93', ['CARDS: trigger. Spade cuts, heart heals, diamond blasts, club stuns', 'All four on one: dead. From afar cards cut deeper.   STAND RUSH: grip', '52 PICKUP: hold A or X, the whole deck flies out and back']],
   ...ROSTER.map((f) => [f.id, f.name, f.color, f.moves]),
 ];

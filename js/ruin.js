@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { Carver } from './carve.js?v=261226.0138.2b2f';
-import { sharedFx } from './orbfx.js?v=261226.0138.2b2f';
+import { clock } from './clock.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { Carver } from './carve.js?v=261226.0233.b5f9';
+import { sharedFx } from './orbfx.js?v=261226.0233.b5f9';
 
 // Destruction: real holes in the ground (you can climb into them), blocks that shatter, flying
 // rocks and slabs of earth pushed up around the edge. After a while the ground closes and the
@@ -319,6 +319,17 @@ export class Ruin {
     this._moveRocks(now); this._moveSlabs(now);
     if (warm) this.patch.visible = this.rockMesh.visible = this.slabMesh.visible = true;
     else if (!this.pits.length) this.patch.visible = false;
+  }
+
+  // What broke in the last so many seconds is whole again soon (js/rewind.js). Holes close slowly enough to lift whoever is in them.
+  undo(seconds) {
+    const now = clock(), since = now - seconds * 1000, soon = now - (Q.stay + Q.close * 0.6) * 1000, C = this.carver;
+    for (const p of this.pits) if (p.born > since) p.born = soon;
+    for (const b of this.broken) if (b.at > since) b.at = soon;
+    for (const r of this.rocks) if (r && !r.held && r.start > since) { r.start = soon + 400; r.still = false; }
+    for (const r of this.slabs) if (r && r.start > since) r.start = soon;
+    for (const c of C.cut.values()) if (c.at > since) c.at = soon;
+    for (const b of C.pieces) if (!b.held && b.start > since) b.start = now - Q.stay * 800 + 400;
   }
 
   _moveRocks(now) {

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { SHRINE } from './king.js?v=261226.0138.2b2f';
-import { ShrineView } from './shrine.js?v=261226.0138.2b2f';
-import { orbSound, slashSound, clashSound } from './sfx.js?v=261226.0138.2b2f';
-import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261226.0138.2b2f';
-import { Shock } from './fistfx.js?v=261226.0138.2b2f';
-import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261226.0138.2b2f';
+import { clock } from './clock.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { SHRINE } from './king.js?v=261226.0233.b5f9';
+import { ShrineView } from './shrine.js?v=261226.0233.b5f9';
+import { orbSound, slashSound, clashSound } from './sfx.js?v=261226.0233.b5f9';
+import { Clash, Shaking, packEffort, effortOf } from './clash.js?v=261226.0233.b5f9';
+import { Shock } from './fistfx.js?v=261226.0233.b5f9';
+import { VOID, sharedFx, dustPoints } from './orbfx.js?v=261226.0233.b5f9';
 
 // Domain expansions. Two fighters, two domains:
 //
@@ -337,7 +337,7 @@ export class Domain {
       for (const who of locals) if (!(who.me && s.owner === 'me') && who !== s.owner && who.state.torsoPos.distanceTo(s.centre) < s.radius) frozen.add(who);
     }
     for (const who of locals) {
-      const on = frozen.has(who) && !immune.has(who.me ? 'me' : who) || !!who.state.halted || who.state.iced > now; // (or stopped time, js/stands.js, or frozen, js/arsenal.js)
+      const on = frozen.has(who) && !immune.has(who.me ? 'me' : who) || !!who.state.halted || who.state.iced > now; // (or time runs backwards, js/stands.js, or frozen, js/arsenal.js)
       if (on && !who.state.frozen && who.npc && !who.state.halted) this.api.attacked(who, null);
       if (on && who.me && !who.state.frozen) for (let i = 0; i < 2; i++) this.api.pulse(i, 1, 500);
       who.state.freeze(on);

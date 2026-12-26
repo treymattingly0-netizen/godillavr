@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261226.0138.2b2f', // set by tools/stamp.py, shown on the computer screen
+  version: '261226.0233.b5f9', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -125,9 +125,9 @@ export const CONFIG = {
     // every: seconds of being hit per wound; kill: seconds that kill (these and rest: Midnight Toll, Four of a Kind); finish: seconds after which the last punch sends them flying (push / up)
     // echo: with Midnight Toll the last punch lands a second time, this many seconds later: a throw, no wound
     rush: { time: 3, rest: [3.5, 2.2], reach: 2.7, wide: 0.8, every: [1, 0.65], kill: [2.8, 2], finish: 0.5, push: 17, up: 6, echo: 1.2 },
-    // hold: seconds on A or X, while everyone gets a warning; time: how long it stands still; broken: cooldown when a wound breaks it off;
-    // most: wounds from everything that hits you in it (it only kills who had two already, after `every` x 2 seconds of it); area: everyone closer than this (all of the map)
-    stop: { hold: 2.5, time: 4, cooldown: 35, broken: 10, most: 2, area: 150 },
+    // Rewind. hold: seconds on A or X, while everyone gets a warning; back: how many seconds time goes back; time: how long that takes to watch;
+    // broken: cooldown when a wound breaks it off; area: everyone closer than this (all of the map); blinkers: how dark the edge of your view gets meanwhile (0-1), against dizziness
+    stop: { hold: 2.5, back: 5, time: 1.8, cooldown: 35, broken: 10, area: 150, blinkers: 0.9 },
     // Cards: between: seconds between two; shuffle: until there are four new ones; radius: how close is a hit; four: seconds in which all four suits have to hit
     // someone to kill them; heal: steps a heart heals you; stun: how long a club keeps your hands from holding on; blast / push: of a diamond
     // far: a card that flew further than this cuts one wound deeper
@@ -145,7 +145,7 @@ export const CONFIG = {
   npc: {
     max: 6,             // most at once
     range: 11,          // they wander about this far from the middle
-    gone: 4,            // seconds a torn one is remembered (its remains stay for gore.stay)
+    gone: 5.5,            // seconds a torn one is remembered (its remains stay for gore.stay)
     machine: [3.4, -2.6], // x, z
     // When attacked, the chance that it opens a domain expansion (either kind); seconds until it can again; seconds it poses
     domain: { chance: 1 / 20, rest: 20, proud: 4 },

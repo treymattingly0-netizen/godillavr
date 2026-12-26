@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { slashSound } from './sfx.js?v=261226.0138.2b2f';
-import { SlashWave, SlashStorm, CutMarks, CrownMark } from './slashfx.js?v=261226.0138.2b2f';
+import { clock } from './clock.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { slashSound } from './sfx.js?v=261226.0233.b5f9';
+import { SlashWave, SlashStorm, CutMarks, CrownMark } from './slashfx.js?v=261226.0233.b5f9';
 
 // The King of Capuchins, the second fighter:
 //   Slash      hold a grip and swing that hand: a cut flies out in front of you, tilted like your
@@ -49,6 +49,9 @@ export class King {
   }
 
   // input: what the player's hands are doing in the play space (so running doesn't count as a swing)
+  // All that's in flight is gone (js/rewind.js)
+  undo() { for (const x of [...this.waves, ...this.barrages]) x.view.dispose(); this.waves = []; this.barrages = []; }
+
   update(dt, input, { desktop = false } = {}) {
     const rested = this.cooldown[0] > 0 && this.cooldown[0] <= dt && this.on;
     for (let i = 0; i < 3; i++) this.cooldown[i] = Math.max(0, this.cooldown[i] - dt);

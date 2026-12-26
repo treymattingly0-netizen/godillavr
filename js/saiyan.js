@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0138.2b2f';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { kiSound } from './sfx.js?v=261226.0138.2b2f';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261226.0138.2b2f';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261226.0138.2b2f';
+import { clock } from './clock.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { kiSound } from './sfx.js?v=261226.0233.b5f9';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261226.0233.b5f9';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261226.0233.b5f9';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  squeeze both grips and both triggers with your hands close together: a ball of energy grows
@@ -125,6 +125,9 @@ export class Saiyan {
   samples() { const orb = new Orb(this.scene, KI), mark = new Mark(this.scene); orb.group.visible = mark.group.visible = true; return [mark.group, new Beam(this.scene).group, orb.group, new Burst(this.scene, KI, V(), 1, 1e6).group]; }
 
   // input: where the hands are in the play space. port: a key that stands for the hand at your head; kame: a key that stands for both grips and triggers
+  // All that's in flight is gone (js/rewind.js)
+  undo() { for (const b of this.beams) { b.view.dispose(); b.ball.dispose(); b.tip.dispose(); } this.beams = []; }
+
   update(dt, input, { desktop = false, port = false, kame = false } = {}) {
     for (const k in this.cooldown) this.cooldown[k] = Math.max(0, this.cooldown[k] - dt);
     if ((this._pulseT -= dt) <= 0) this._pulseT = 0.08;

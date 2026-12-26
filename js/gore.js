@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0138.2b2f';
-import { goreSound, regrowSound } from './sfx.js?v=261226.0138.2b2f';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261226.0138.2b2f';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261226.0138.2b2f';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261226.0138.2b2f';
-import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261226.0138.2b2f';
-import { TornBodies } from './ragdoll.js?v=261226.0138.2b2f';
-import { Atoms } from './atoms.js?v=261226.0138.2b2f';
-import { SHAPES } from './avatar.js?v=261226.0138.2b2f';
+import { CONFIG } from './config.js?v=261226.0233.b5f9';
+import { goreSound, regrowSound } from './sfx.js?v=261226.0233.b5f9';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261226.0233.b5f9';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261226.0233.b5f9';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261226.0233.b5f9';
+import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261226.0233.b5f9';
+import { TornBodies } from './ragdoll.js?v=261226.0233.b5f9';
+import { Atoms } from './atoms.js?v=261226.0233.b5f9';
+import { SHAPES } from './avatar.js?v=261226.0233.b5f9';
 
 // What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -353,7 +353,7 @@ export class Gore {
         K.mesh.setColorAt(K.next, color); K.mesh.instanceColor.needsUpdate = true;
         K.next = (K.next + 1) % K.lumps.length;
         o.alive = true; o.still = o.held = false; o.born = o.fly = this.blood.now; o.made = ++this.made; o.marks = 0; o.trail = 0; o.size = k < 4 ? 0.65 + R() * 0.7 : k > 8 ? 0.95 + R() * 0.15 : 0.85 + R() * 0.3;
-        o.pos.set(at.x + (R() - 0.5) * 0.2, at.y + R() * 0.15, at.z + (R() - 0.5) * 0.2);
+        o.pos.set(at.x + (R() - 0.5) * 0.2, at.y + R() * 0.15, at.z + (R() - 0.5) * 0.2); (o.home ??= V()).copy(o.pos);
         o.vel.set(Math.cos(a) * out, 1.4 + R() * (heavy ? 4.4 : 3), Math.sin(a) * out).addScaledVector(way, R() * 0.9);
         o.rot.setFromAxisAngle(o.axis.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), R() * 6);
         o.spin = 5 + R() * 14;
@@ -366,7 +366,7 @@ export class Gore {
     const K = this.kinds[k];
     this._lumps(this.kinds.map((_, j) => (j === k ? 1 : 0)), at, this._d.set(0, 0, 0), false, color);
     const i = (K.next + K.lumps.length - 1) % K.lumps.length;
-    K.lumps[i].pos.copy(at);
+    K.lumps[i].pos.copy(at); K.lumps[i].home.copy(at);
     K.lumps[i].vel.set(0, 0, 0);
     return i;
   }
