@@ -72,6 +72,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('Blue ends and lets go', await until(A, () => !window.__game.purple.shots.length && window.__game.player.knockT <= 0));
   // Red: hits Ann directly, and the blast also catches Cal beside her.
   await A.evaluate(() => { window.__knocks = 0; }); await C.evaluate(() => { window.__knocks = 0; });
+  for (const p of [A, B, C]) await until(p, () => !window.__game.world.pits.length); // (Purple's trench has to close first, or Ann stands in it and Red meets its edge)
   await place(A, 20, 15); await place(C, 22.5, 15); await place(B, 20, 20); await A.waitForTimeout(1500);
   const a1 = await pos(A), c1 = await pos(C);
   // Ben keeps pointing his right hand at Ann's chest, or at an arm: [which, half, how far along]

@@ -26,6 +26,9 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   const key = (p, on) => p.evaluate((on) => window.__game.desktop.keys[on ? 'add' : 'delete']('KeyG'), on);
   // Ben's fist shaking is played by a timer that taps G.
   const shake = (p, on) => p.evaluate((on) => { clearInterval(window.__iv); if (on) window.__iv = setInterval(() => { window.__game.domain.shaking.level = 0.9; }, 10); else window.__game.domain.shaking.level = 0; }, on);
+  // A slow computer gets longer to answer: the first domain stays open longer until we've seen that. (3 seconds of holding stays 3 seconds.)
+  const stay = (k) => Promise.all([A, B].map((p) => p.evaluate((k) => { window.__game.CONFIG.purple.domain.time *= k; }, k)));
+  await stay(4);
   await A.evaluate(() => { window.__game.domain._cast(); });
   check('a domain freezes whoever is inside', await until(B, () => window.__game.player.frozen));
   await key(B, true); const t = await B.evaluate(() => { const d = window.__game.domain, u = d.update.bind(d); window.__held = 0; d.update = (dt, h, i, x) => { if (h && d.charge > 0) window.__held += dt; u(dt, h, i, x); }; });
@@ -46,6 +49,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   check('only the winner\'s is left, for its full time', await until(A, () => window.__game.domain.spheres.length === 1) && await B.evaluate(() => { const s = window.__game.domain.spheres.find((x) => !x.ending); return s?.owner === 'me' && !window.__game.player.frozen; }));
   // Cheating: a client can't declare itself the winner. And a tie, with an NPC on the host.
   const clear = (p) => p.evaluate(() => { const d = window.__game.domain; d.lastClash = null; d.spheres.forEach((s) => { s.start = -1e9; }); d.cooldown = 0; });
+  await stay(0.25);
   await clear(A); await clear(B); await until(A, () => !window.__game.player.frozen && !window.__game.domain.spheres.length);
   await A.waitForTimeout(400);
   await A.evaluate(() => { const g = window.__game, d = g.domain, V = (x, y, z) => g.player.headPos.clone().set(x, y, z); g.herd.chance = 0; g.herd.add(); const n = window.n = g.herd.list[0]; n.brain._think = () => {}; n.brain.mode = 'idle'; n.brain.act = 'sit'; n.rig.position.set(25, -0.9, 14); });
