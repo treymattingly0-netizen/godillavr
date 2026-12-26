@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { bitten, noHoles, sliced } from './bite.js?v=261226.0033.60bc';
-import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261226.0033.60bc';
+import { bitten, noHoles, sliced } from './bite.js?v=261226.0057.852a';
+import { fleshMat, noise2, dataTexture, mix, step, fbm, make, merge, holeAt, holeRim, ribcage, skull, heart, lung, liver, guts, tornEnd, longBone, lerp3, musclePaint, DARK } from './flesh.js?v=261226.0057.852a';
 
 // How hurt a living gorilla looks: blood on the fur (1), deep gashes (2), and at 3 the chest and the
 // side of the head are really open: there's a hole in the model with ribs, a beating heart, lungs
@@ -108,7 +108,7 @@ export function openMaterial(m, which) {
 export class Wounds {
   constructor(shapes, { torso, head, arms }) {
     const g = woundShapes(shapes), t = textures(), F = fleshMat();
-    this.level = 0;
+    this.level = 0; this.gory = 0;
     const mat = (k) => new THREE.MeshStandardMaterial({ map: t[k].map, bumpMap: t[k].bumpMap, bumpScale: 3, roughness: 0.34, envMap: F.envMap, envMapIntensity: 0.18, alphaTest: 0.9 });
     this.mats = { stain: mat('stain'), torso: mat('torso'), head: mat('head') };
     this.holes = noHoles(); // see bite.js
@@ -127,12 +127,17 @@ export class Wounds {
 
   set(level, bite = this.bite) {
     this.level = level; this.bite = bite;
-    this.shells[0].material = bite ? this.mats.bitten : this.mats.torso;
-    for (const s of this.shells) s.visible = level > 0;
+    // (unhurt: only what splashed on them)
+    this.shells[0].material = bite ? this.mats.bitten : level ? this.mats.torso : this.mats.stain; this.shells[1].material = level ? this.mats.head : this.mats.stain;
+    for (const s of this.shells) s.visible = level > 0 || this.gory > 0;
     this.inside.forEach((s, i) => { s.visible = level > 2 && !(bite && i !== 1); }); // (a round hole instead of the open chest)
     // The more wounds, the more of the picture shows.
-    for (const m of Object.values(this.mats)) m.alphaTest = [0.99, 0.72, 0.5, 0.3][level];
+    const own = [0.99, 0.72, 0.5, 0.3][level];
+    for (const [k, m] of Object.entries(this.mats)) m.alphaTest = k === 'torso' || k === 'head' ? own : Math.min(own, 0.93 - 0.72 * this.gory);
   }
+
+  // How much blood is on them, 0-1
+  splash(k) { this.gory = k; this.set(this.level); }
 
   // half: the half of arm i that's cut through (0 upper, 1 lower), or -1
   setCut(i, half) { for (let k = 0; k < 2; k++) this.shells[2 + i * 2 + k].material = k === half ? this.mats['cut' + i] : this.mats.stain; }

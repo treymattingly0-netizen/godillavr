@@ -168,6 +168,11 @@ const GORE = {
   // Closing your hand around it, and wringing it out (js/hold.js)
   grab: (o) => { squelch(o, 4, 0.5); air(o, 'lowpass', 900, 300, 0.09, 0.4, 0.004); },
   squeeze: (o) => { squelch(o, 11, 0.65); air(o, 'bandpass', 500, 1500, 0.35, 0.35, 0.05, 4); tone(o, 'sine', 120, 60, 0.12, 0.35, 0.01); },
+  // Squeezed until it bursts; sinew that snaps; a heart that still pumps; a hand in a puddle
+  pop: (o) => { tone(o, 'sine', 700, 130, 0.07, 0.7, 0.001); air(o, 'bandpass', 2200, 500, 0.06, 0.9, 0.001, 2); squelch(o, 10, 0.7); },
+  snap: (o) => { tone(o, 'triangle', 340, 90, 0.09, 0.6, 0.001); air(o, 'bandpass', 3100, 900, 0.04, 0.8, 0.001, 3); squelch(o, 4, 0.5); },
+  pump: (o) => { air(o, 'bandpass', 700, 1700, 0.16, 0.35, 0.03, 2.5); squelch(o, 3, 0.35); tone(o, 'sine', 75, 50, 0.12, 0.4, 0.01); },
+  puddle: (o) => { squelch(o, 3, 0.45); air(o, 'bandpass', 1500 + Math.random() * 700, 600, 0.1, 0.45, 0.004, 1.5); },
   slap: (o) => { squelch(o, 2, 0.4); air(o, 'lowpass', 1400, 250, 0.08, 0.6, 0.002); },
 };
 // Bubbling: short resonant sweeps at random moments.

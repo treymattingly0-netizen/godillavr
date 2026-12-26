@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0033.60bc';
-import { goreSound, touchSound } from './sfx.js?v=261226.0033.60bc';
-import { Log } from './log.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0057.852a';
+import { goreSound, touchSound } from './sfx.js?v=261226.0057.852a';
+import { Log } from './log.js?v=261226.0057.852a';
 
 // Picking things up. Close your grip next to something loose (part of a body, meat, a bone, a rock, a piece cut off
 // a block, the ninja's log) and it stays in that hand: swing it, throw it, pass it on, take it out of someone's hand,
@@ -16,7 +16,7 @@ const SKIN = 0.046; // from the middle of the hand to the skin of its palm
 
 // What can be held, by number. (Only add at the end: others read these numbers.)
 export const KINDS = ['', 'head', 'headWhole', 'chest', 'belly', 'trunk', 'chestWhole', 'upper', 'fore', 'upperWhole', 'foreWhole', 'heart', 'log', 'rock', 'block',
-  ...Array.from({ length: 24 }, (_, i) => 'lump' + i)];
+  ...Array.from({ length: 24 }, (_, i) => 'lump' + i), 'gut'];
 const FAMILY = { headWhole: 'head', upperWhole: 'upper', foreWhole: 'fore', chestWhole: 'trunk' }; // the same thing, torn off
 const LIMBS = /^(upper|fore)/, BODIES = /^(chest|belly|trunk)/; // held like a stick; too big: they hang from your hand
 
@@ -42,6 +42,7 @@ class PartThing {
   get alive() { return this.torn.bodies.includes(this.body); }
   get at() { return this.piece.a.clone().lerp(this.piece.b, 0.5); }
   get tip() { return this.end ? this.piece.a : this.piece.b; }
+  get spot() { return this.end ? this.piece.b : this.piece.a; } // the held end
   get hangs() { return BODIES.test(this.kind); }
   near(p) { const { a, b, def } = this.piece, [d, t] = toLine(p, a, b); this.end = t > 0.5 ? 1 : 0; return d - def.ra + (def.rb - def.ra) * -t; }
   take() { this.torn.grab(this.piece, this.body); }
@@ -59,7 +60,7 @@ class PartThing {
 }
 
 class LumpThing {
-  constructor(gore, k, i) { Object.assign(this, { gore, k, i, K: gore.kinds[k], o: gore.kinds[k].lumps[i], flesh: k < 4 || k > 8, end: 0 }); this.born = this.o.made; }
+  constructor(gore, k, i) { Object.assign(this, { gore, k, i, K: gore.kinds[k], o: gore.kinds[k].lumps[i], flesh: k < 4 || k > 8 && !gore.kinds[k].dry, end: 0 }); this.born = this.o.made; }
   get key() { return this.o; }
   get kind() { return 'lump' + this.k; }
   get r() { return this.K.r * this.o.size; }
@@ -86,6 +87,21 @@ class LogThing {
   pose(pos, quat) { pos.copy(this.log.mesh.position); quat.copy(this.log.mesh.quaternion); }
   put(pos, quat) { this.log.carry(pos, quat); }
   drop(v, w) { this.log.toss(v, w); }
+}
+
+// Gut and sinew that still hangs on a body: pull it out, until it snaps.
+class GutThing {
+  constructor(torn, body, rope) { Object.assign(this, { torn, body, rope, kind: 'gut', flesh: true, end: 0, r: rope.r, i: 0, hangs: true }); }
+  get key() { return this.rope; }
+  get alive() { return this.torn.bodies.includes(this.body); }
+  get at() { return this.rope.p[this.i]; }
+  get spot() { return this.rope.p[this.i]; }
+  get tip() { return this.rope.p[this.i]; }
+  near(p) { let best = 9; this.rope.p.forEach((q, i) => { const d = q.distanceTo(p); if (d < best) { best = d; this.i = i; } }); return best; }
+  take() { this.rope.pin = { i: this.i, at: this.at.clone() }; this.torn._wake(this.body); }
+  pose(pos, quat) { pos.copy(this.at); quat.identity(); }
+  hang(pos) { this.rope.pin?.at.copy(pos); }
+  drop(v) { this.rope.pin = null; for (const q of this.rope.q) q.addScaledVector(v, -1 / 144); this.torn._wake(this.body); }
 }
 
 // Rocks and pieces of blocks have any shape, so they stay as they were when you grabbed them.
@@ -138,6 +154,7 @@ export class Hold {
     const { gore, ninja, ruin } = this, far = (reach + 0.7) ** 2, by = (p) => p.distanceToSquared(at) < far;
     if (CONFIG.gore.on) {
       for (const b of gore.torn.bodies) for (const p of b.pieces) if (by(p.a)) yield new PartThing(gore.torn, b, p);
+      for (const b of gore.torn.bodies) for (const r of b.ropes) if (by(r.p[r.n >> 1])) yield new GutThing(gore.torn, b, r);
       for (let k = 0; k < gore.kinds.length; k++) for (let i = 0; i < gore.kinds[k].lumps.length; i++) if (gore.kinds[k].lumps[i].alive && by(gore.kinds[k].lumps[i].pos)) yield new LumpThing(gore, k, i);
     }
     for (const l of ninja.logs) if (l.t < 6.9 && by(l.mesh.position)) yield new LogThing(() => ninja.logs, l);
@@ -153,7 +170,7 @@ export class Hold {
     let best = null, most = reach;
     for (const t of this._loose(p, reach)) {
       if (kind && t.kind !== kind && FAMILY[t.kind] !== kind && FAMILY[kind] !== t.kind) continue;
-      const end = t.end, d = t.near(p) + (t.piece || t.kind === 'log' ? 0 : 0.02); // (a whole arm rather than the crumb on it)
+      const end = t.end, d = t.near(p) + (t.piece || t.kind === 'log' ? 0 : t.rope ? 0.05 : 0.02); // (a whole arm rather than the crumb on it)
       if (d < most && !(free && this._holder(t.key))) { most = d; best = t; } else t.end = end;
     }
     return best;
@@ -193,7 +210,7 @@ export class Hold {
     if (kind.startsWith('lump')) { const k = +kind.slice(4); return gore.kinds[k] ? new LumpThing(gore, k, gore.oneLump(k, at, who.avatar.fur.color)) : null; }
     if (kind === 'log') { const l = new Log(this.scene, this.world, at, () => {}); ninja.logs.push(l); return new LogThing(() => ninja.logs, l); }
     if (kind === 'rock') return new RockThing(ruin, ruin.rock(at, V(), 0.22));
-    if (kind === 'block' || !kind) return null;
+    if (kind === 'block' || kind === 'gut' || !kind) return null;
     const { body, piece } = gore.torn.single(kind, who.avatar, at);
     return new PartThing(gore.torn, body, piece);
   }
@@ -256,10 +273,13 @@ export class Hold {
     const hand = who.state.hands[i], thing = h.thing;
     if (!thing.alive) { this.held.get(who)[i] = null; return; }
     const at = hand.view || hand.pos, pos = this._pos, quat = this._quat;
-    if (thing.hangs) thing.hang(pos.set((i ? -1 : 1) * (SKIN + thing.r * 0.7), 0, -0.02).applyQuaternion(hand.quat).add(at));
-    else {
-      h.t = Math.min(1, h.t + dt / 0.14);
-      const k = h.t * h.t * (3 - 2 * h.t);
+    h.t = Math.min(1, h.t + dt / (thing.hangs ? 0.3 : 0.14));
+    const k = h.t * h.t * (3 - 2 * h.t);
+    if (thing.hangs) { // (gently: a jerk would tear the body)
+      pos.set((i ? -1 : 1) * (SKIN + thing.r * 0.7), 0, -0.02);
+      h.from.spot ??= thing.spot.clone().sub(at).applyQuaternion(_q.copy(hand.quat).invert());
+      thing.hang(pos.lerpVectors(h.from.spot, this._v.copy(pos), k).applyQuaternion(hand.quat).add(at));
+    } else {
       pos.lerpVectors(h.from.pos, h.to.pos, k).applyQuaternion(hand.quat).add(at);
       quat.slerpQuaternions(h.from.quat, h.to.quat, k).premultiply(hand.quat);
       thing.put(pos, quat);
@@ -291,18 +311,29 @@ export class Hold {
 
   // Meat in a closed hand drips; the trigger wrings it out.
   _wring(who, i, h, hand, dt) {
-    if (h.juice <= 0 || dt <= 0) return;
+    if (dt <= 0) return;
+    if (h.juice <= 0) { if (h.thing.o && h.squeezed) this._burst(who, i, h); return; } // nothing left but mush
     const blood = this.gore.blood, tight = (hand.curl?.[0] ?? 0) > 0.6, at = h.thing.hangs ? this._pos : h.thing.at, heart = h.thing.kind === 'heart';
     if (tight && !h.squeezed) {
       goreSound('squeeze', at); if (who.me) this.api.pulse(i, 0.6, 90);
       const out = this._v.set((i ? -1 : 1) * 0.6, 0.9, -1).applyQuaternion(hand.quat).multiplyScalar(heart ? 2.6 : 1.1);
       blood.spray(at.clone(), out.clone(), { n: heart ? 34 : 14, speed: 0.5, up: 0.5, size: 0.014, mark: 0.2, threads: heart ? 9 : 4 });
-      h.juice -= heart ? 0.12 : 0.18;
+      h.juice -= h.thing.K?.pops ? 9 : heart ? 0.12 : h.thing.o ? 0.3 : 0.12;
     }
     h.squeezed = tight;
     h.wet += dt * (tight ? 46 : 5) * h.juice;
     if (tight) h.juice -= dt * 0.12;
     for (; h.wet > 1; h.wet--) blood.drop(V().copy(at).add(this._v.set((R() - 0.5) * 0.05, -0.03, (R() - 0.5) * 0.05)), V((R() - 0.5) * 0.35, -0.1 - R() * 0.5, (R() - 0.5) * 0.35).addScaledVector(h.v, 0.5), 0.005 + R() ** 2 * 0.011, R() < 0.4 ? 0.06 + R() * 0.1 : 0, R() < 0.2 ? 2 : 0);
+  }
+
+  // Squeezed to bits: an eye pops at once, other meat after three or four good squeezes.
+  _burst(who, i, h) {
+    const o = h.thing.o, at = o.pos.clone();
+    this.held.get(who)[i] = null;
+    this.gore.mush(h.thing.K, h.thing.i);
+    if (who.me) this.api.pulse(i, 1, 60);
+    goreSound('pop', at);
+    this.gore.blood.spray(at, V(0, 0.4, 0), { n: 30, speed: 1.7, up: 1.6, size: 0.013, mark: 0.2, threads: 7, mist: 3 });
   }
 
   // Which gorilla is here: { who, n: away from their middle }, or null

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0033.60bc';
-import { clock, stopClock, stopped } from './clock.js?v=261226.0033.60bc';
-import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261226.0033.60bc';
-import { StopView, Warning } from './timestop.js?v=261226.0033.60bc';
-import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261226.0033.60bc';
-import { touched } from './bite.js?v=261226.0033.60bc';
-import { standSound } from './sfx.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0057.852a';
+import { clock, stopClock, stopped } from './clock.js?v=261226.0057.852a';
+import { StandView, Cards, Flurry, SUITS, TOLL, JEST, RIM, kit, standTime } from './standmodel.js?v=261226.0057.852a';
+import { StopView, Warning } from './timestop.js?v=261226.0057.852a';
+import { AIR, DUST, SPARK, Shock } from './fistfx.js?v=261226.0057.852a';
+import { touched } from './bite.js?v=261226.0057.852a';
+import { standSound } from './sfx.js?v=261226.0057.852a';
 
 // Two fighters with a stand: a spirit that floats behind their shoulder and fights for them.
 //   Both      Stand Rush: hold a grip and it storms ahead of you and pummels whoever is there.

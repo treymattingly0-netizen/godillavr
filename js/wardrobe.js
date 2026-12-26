@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { H, V, box, tube, ball, hoop, cone, sides, TORSO, HEAD, shape, cloth, strap, front, skin, plate, part, ALL, BACK, HANDS, around, row, limb, elbow, band, lames, scales, blade, tilted, handle, gauntlet, pauldron, hang, belt, held, arms, when, jacket, skirt, collar, rope, racer, tail, tip, onto, move } from './tailor.js?v=261226.0033.60bc';
+import { H, V, box, tube, ball, hoop, cone, sides, TORSO, HEAD, shape, cloth, strap, front, skin, plate, part, ALL, BACK, HANDS, around, row, limb, elbow, band, lames, scales, blade, tilted, handle, gauntlet, pauldron, hang, belt, held, arms, when, jacket, skirt, collar, rope, racer, tail, tip, onto, move } from './tailor.js?v=261226.0057.852a';
 
 // The outfits of the fighters in js/roster.js, like js/outfits.js: one function per fighter, all our own designs.
 

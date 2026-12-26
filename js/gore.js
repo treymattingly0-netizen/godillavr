@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0033.60bc';
-import { goreSound, regrowSound } from './sfx.js?v=261226.0033.60bc';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261226.0033.60bc';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261226.0033.60bc';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261226.0033.60bc';
-import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261226.0033.60bc';
-import { TornBodies } from './ragdoll.js?v=261226.0033.60bc';
-import { Atoms } from './atoms.js?v=261226.0033.60bc';
-import { SHAPES } from './avatar.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0057.852a';
+import { goreSound, regrowSound } from './sfx.js?v=261226.0057.852a';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261226.0057.852a';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261226.0057.852a';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261226.0057.852a';
+import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261226.0057.852a';
+import { TornBodies } from './ragdoll.js?v=261226.0057.852a';
+import { Atoms } from './atoms.js?v=261226.0057.852a';
+import { SHAPES } from './avatar.js?v=261226.0057.852a';
 
 // What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -17,7 +17,7 @@ import { SHAPES } from './avatar.js?v=261226.0033.60bc';
 // makes their own blood. So there's no extra message, and it can't get lost. The device that moves
 // a gorilla (you for yourself, the host for the NPCs) decides about its wounds.
 
-const G = CONFIG.gore, LUMPS = 16; // most chunks of each kind (the oldest are reused)
+const G = CONFIG.gore, LUMPS = 16; // most chunks of each kind (the oldest are reused), if flesh.js doesn't say otherwise
 const R = Math.random, V = () => new THREE.Vector3();
 
 // Torn apart with one wound means cut to atoms: nothing left but dust. With two: cut in two, at the neck or the waist.
@@ -28,6 +28,11 @@ const R = Math.random, V = () => new THREE.Vector3();
 const packGore = (g) => (g.hits & 3) << 8 | (g.heavy ? 1024 : 0) | g.wounds << 11 | (g.torn ? 8192 : 0) | g.arms[0] << 20 | g.arms[1] << 22 | (g.waist ? 1 << 24 : 0);
 const readGore = (f) => ({ hits: (f >> 8) & 3, heavy: !!(f & 1024), wounds: (f >> 11) & 3, torn: !!(f & 8192), holed: !!(f & 8192) && ((f >> 11) & 3) === 0, atoms: !!(f & 8192) && ((f >> 11) & 3) === 1, cut: !!(f & 8192) && ((f >> 11) & 3) === 2, arms: [(f >> 20) & 3, (f >> 22) & 3], waist: !!(f & (1 << 24)) });
 
+// How many lumps of each kind: the first nine by position (slab with fur, meat, small meat, rag, bone, rib, vertebra, whole bone, piece of
+// spine), the others by name. A half means every other time.
+const PARTS = ['eye', 'jaw', 'finger', 'liver', 'lung', 'kidney', 'brain', 'gut', 'tooth'];
+const mess = (first, more = {}) => Array.from({ length: 9 }, (_, i) => first[i] ?? 0).concat(PARTS.map((k) => more[k] ?? 0));
+
 export class Gore {
   // api: { wayAt(position) -> direction of an attack near there, or null }
   constructor(scene, renderer, world, remotes, api) {
@@ -37,19 +42,23 @@ export class Gore {
     this.torn = new TornBodies(scene, world, this.blood, (...a) => this._slapped(...a), (...a) => this._came(...a));
     this.atoms = new Atoms(scene);
     this.made = 0; // lumps so far
-    this.kinds = chunks().map(([geo, r, long = 0]) => {
-      const mesh = new THREE.InstancedMesh(geo, fleshMat().chunk, LUMPS);
-      mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+    this.kinds = chunks().map(([geo, r, long = 0, { most = LUMPS, small = false, ...o } = {}]) => {
+      const mesh = new THREE.InstancedMesh(geo, fleshMat().chunk, most);
+      mesh.frustumCulled = false; mesh.castShadow = !small; mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(mesh);
-      return { mesh, r, long, next: 0, lumps: Array.from({ length: LUMPS }, () => ({ alive: false, pos: V(), vel: V(), rot: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0), spin: 0, size: 1, born: 0, still: false, marks: 0 })) };
+      return { ...o, mesh, r, long, next: 0, lumps: Array.from({ length: most }, () => ({ alive: false, pos: V(), vel: V(), rot: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0), spin: 0, size: 1, born: 0, still: false, marks: 0 })) };
     });
     this.luck = 1; // 0: arms never come off (for tests)
     this.seen = new Map(); // gorilla -> { hits, torn, touching, drip, ink, arms, spurt }
     this._p = V(); this._q = V(); this._n = V(); this._d = V(); this._push = V();
     this._m = new THREE.Matrix4(); this._s = V(); this._dq = new THREE.Quaternion(); this._zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    const white = new THREE.Color(1, 1, 1);
-    for (const k of this.kinds) for (let i = 0; i < LUMPS; i++) { k.mesh.setMatrixAt(i, this._zero); k.mesh.setColorAt(i, white); }
+    const white = this.white = new THREE.Color(1, 1, 1);
+    this.torn.onSnap = (at) => goreSound('snap', at);
+    this.torn.onPump = (at) => goreSound('pump', at);
+    this.torn.onStruck = (at, v, k) => { goreSound('thud', at); this.blood.spray(at.clone(), v.clone().multiplyScalar(0.3), { n: Math.round(10 + k * 3), speed: 1.4, up: 1.6, size: 0.015, mark: 0.24, threads: 4, mist: 1 }); };
+    this.shoves = Array.from({ length: 24 }, () => ({ at: V(), v: V(), r: 0.045 }));
+    for (const k of this.kinds) for (let i = 0; i < k.lumps.length; i++) { k.mesh.setMatrixAt(i, this._zero); k.mesh.setColorAt(i, white); }
     // See warmUp
     const w = woundShapes(SHAPES), std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true, ...o });
     this.warmGroup = new THREE.Group();
@@ -135,9 +144,25 @@ export class Gore {
       this._show(who, g, dt);
     }
     for (const who of this.seen.keys()) if (!this.remotes.has(who) && !this.remotes.locals.includes(who)) this.seen.delete(who);
-    if (dt > 0) { this._moveLumps(dt); this.torn.update(dt, eye); } // (time can stand still, js/stands.js)
+    if (dt > 0) { this._shove(dt); this._moveLumps(dt); this.torn.update(dt, eye); } // (time can stand still, js/stands.js)
     this.atoms.update();
     if (this.warm > 0) this.warm--;
+  }
+
+  // Hands that swing hit what's lying about. (Not one that reaches for something, or that jumped.)
+  _shove(dt) {
+    const list = [];
+    for (const [who, s] of this.seen) for (let i = 0; i < 2 && !s.torn; i++) {
+      const h = who.state.hands[i], at = h.view || h.pos, was = (s.hand ??= [V().set(0, -99, 0), V().set(0, -99, 0)])[i], far = was.distanceTo(at);
+      if (h.tracked && far > 2.6 * dt && far < Math.min(0.6, 12 * dt) && list.length < this.shoves.length) { const o = this.shoves[list.length]; o.at.copy(at); o.v.subVectors(at, was).divideScalar(dt); list.push(o); }
+      was.copy(at);
+    }
+    if (!list.length) return;
+    this.torn.shove(list, dt);
+    for (const K of this.kinds) if (K.mesh.visible) for (const o of K.lumps) if (o.alive && !o.held && this.blood.now - o.fly > 0.35) for (const h of list) { // (not what that hand just threw)
+      if (o.pos.distanceToSquared(h.at) > (K.r * o.size + h.r) ** 2) continue;
+      o.vel.copy(h.v).multiplyScalar(0.7).clampLength(0, 8); o.vel.y += 0.8; o.still = false; o.fly = this.blood.now; o.spin = 6 + R() * 10; o.marks = Math.min(o.marks, 2);
+    }
   }
 
   // Someone's wounds, drips, spurts and handprints
@@ -147,10 +172,13 @@ export class Gore {
     if (!s) this.seen.set(who, s = { touching: [false, false], drip: 0, ink: [0, 0], arms: [...g.arms], left: g.arms.map((a, i) => armLeft(a, g.cut[i])), spurt: [9, 9], grow: [0, 0] });
     s.hits = g.hits; s.torn = g.torn;
     avatar.setTorn(g.torn);
-    if (g.torn) { s.ink = [0, 0]; s.arms = [0, 0]; s.left = [2, 2]; s.grow = [0, 0]; return; }
+    if (g.torn) { s.gory = 0; s.ink = [0, 0]; s.arms = [0, 0]; s.left = [2, 2]; s.grow = [0, 0]; return; }
     avatar.setHoles(g.holes);
     this._arms(who, g, s, dt);
     avatar.setWounds(g.wounds);
+    // Blood on the fur: your own and others', and it wears off slowly.
+    s.gory = Math.max(0, (s.gory ?? 0) - dt / G.stay, [0, 0, 0.35, 0.6][g.wounds]);
+    avatar.setGory(Math.ceil(s.gory * 12) / 12);
     if (g.wounds > 0 && (s.drip -= dt) <= 0) {
       s.drip = (0.4 + R() * 0.5) / g.wounds;
       this._p.copy(state.torsoPos).add(this._d.set((R() - 0.5) * 0.24, -0.05, (R() - 0.5) * 0.24));
@@ -165,7 +193,12 @@ export class Gore {
       if (on && !s.touching[i] && h.quat) {
         const at = h.view || h.pos, n = this._n, d = this.world.signedDistance(at, n), box = this.world.nearest;
         // Hands get bloody from your own wounds, or from putting them in someone's blood.
-        if (g.wounds > 0 || this.blood.isWet(at)) s.ink[i] = 7;
+        const wet = this.blood.isWet(at);
+        if (g.wounds > 0 || wet) s.ink[i] = 7;
+        if (wet) { // a hand in a puddle
+          goreSound('puddle', at);
+          for (let k = 0; k < 7; k++) { const a = R() * 6.283, o = 0.5 + R() * 1.1; this.blood.drop(this._p.copy(at), this._q.set(Math.cos(a) * o, 0.5 + R() * 1.2, Math.sin(a) * o), 0.004 + R() * 0.007, k % 3 ? 0 : 0.08); }
+        }
         if (s.ink[i] > 0 && d < 0.15) {
           const k = (0.5 + 0.5 * s.ink[i] / 7) * 0.24;
           this.blood.splat({ pos: this._p.copy(at).addScaledVector(n, -d), n, dir: this._d.set(0, 0, -1).applyQuaternion(h.quat), box, w: i ? -k : k, l: k, cell: PRINT });
@@ -185,7 +218,7 @@ export class Gore {
         const at = avatar.arms[i].upper.position.lengthSq() > 0 && avatar.plain(() => this.torn.shed(avatar, i, was, left, this.api.wayAt(who.state.torsoPos), !!who.me));
         s.spurt[i] = 0; s.grow[i] = 0;
         goreSound('limb', who.state.torsoPos);
-        if (at) { this.blood.spray(at, this._d.set(0, 0, 0), { n: 45, speed: 3, up: 3.2, size: 0.02, mark: 0.4, threads: 10, mist: 6 }); this._lumps([0, 1, 3, 2, 2, 0, 0, 0, 0], at, this._d.set(0, 0, 0), false, avatar.fur.color); }
+        if (at) { this.blood.spray(at, this._d.set(0, 0, 0), { n: 45, speed: 3, up: 3.2, size: 0.02, mark: 0.4, threads: 10, mist: 6 }); this._lumps(mess([0, 1, 3, 2, 2], { finger: was === 2 ? 0.7 : 0 }), at, this._d.set(0, 0, 0), false, avatar.fur.color); }
       } else if (left > was + 0.01) { s.grow[i] = 0; s.spurt[i] = 9; if (state.mending || state.orbFlags < 0) regrowSound('snap', state.torsoPos); }
       avatar.setArm(i, is, left);
       s.arms[i] = is; s.left[i] = left;
@@ -205,7 +238,12 @@ export class Gore {
 
   // Everyone close by gets it on their hands.
   _soak(at, reach) {
-    for (const [who, s] of this.seen) if (!s.torn && who.state.torsoPos.distanceTo(at) < reach) s.ink = [7, 7];
+    for (const [who, s] of this.seen) {
+      const far = who.state.torsoPos.distanceTo(at);
+      if (s.torn) continue;
+      if (far < reach) s.ink = [7, 7];
+      if (far < reach * 1.5) s.gory = Math.min(1, (s.gory ?? 0) + 0.75 * (1 - far / (reach * 1.5)) + 0.15); // and all over their fur
+    }
   }
 
   // Cut in two: the head flies off a body that slumps down, or the top half slides off the legs.
@@ -219,7 +257,7 @@ export class Gore {
     this.blood.gouts(at, way, 7, 7, 0.6);
     this.blood.pool(at, 1.6, 9);
     this._soak(at, 1.7);
-    this._lumps(waist ? [2, 4, 5, 3, 1, 2, 3, 0, 1] : [1, 2, 4, 2, 1, 0, 3, 0, 0], at, way, false, who.avatar.fur.color);
+    this._lumps(waist ? mess([2, 4, 5, 3, 1, 2, 3, 0, 1], { liver: 1, kidney: 2, gut: 3 }) : mess([1, 2, 4, 2, 1, 0, 3], { tooth: 1 }), at, way, false, who.avatar.fur.color);
   }
 
   // Dead, with a round hole right through: they stay on their feet for a moment, then drop.
@@ -233,7 +271,7 @@ export class Gore {
     this.blood.gouts(at, way, 10, 11, 0.6);
     this.blood.pool(at, 1.5, 9);
     this._soak(at, 1.7);
-    this._lumps([3, 5, 9, 4, 5, 7, 2, 0, 0], at, way.multiplyScalar(5), false, who.avatar.fur.color);
+    this._lumps(holes.at(-1)?.part ? mess([3, 4, 8, 3, 7, 0, 1], { brain: 1, eye: 1.5, tooth: 6, jaw: 0.6 }) : mess([3, 5, 9, 4, 5, 7, 2], { lung: 1, liver: 0.5, gut: 0.5 }), at, way.multiplyScalar(5), false, who.avatar.fur.color);
   }
 
   // One of many quick cuts makes less of a mess than a single big hit.
@@ -244,7 +282,7 @@ export class Gore {
     const a = R() * 6.283, way = V().set(Math.cos(a), 0, Math.sin(a)).multiplyScalar(2.5);
     goreSound('cut', at);
     this.blood.spray(at, way, { n: 15, speed: 1.6, up: 2.6, size: 0.015, mark: 0.26, threads: 4, mist: 1 });
-    this._lumps([0, R() < 0.3 ? 1 : 0, R() < 0.6 ? 1 : 0, R() < 0.4 ? 1 : 0, 0, 0, 0], at, way, false, who.avatar.fur.color);
+    this._lumps(mess([0, 0.3, 0.6, 0.4], { tooth: 0.12, finger: 0.05 }), at, way, false, who.avatar.fur.color);
   }
 
   // Nothing left but dust and a red cloud
@@ -268,7 +306,7 @@ export class Gore {
     if (heavy) this._soak(at, 1.5);
     this.blood.pool(at, heavy ? 1.5 : 0.8, 7);
     // slab with fur, meat, small meat, rag, bone, rib, vertebra, whole bone, piece of spine
-    this._lumps(heavy ? [4, 5, 7, 4, 4, 4, 1, 0, 0] : [1, 2, 3, 1, 1, 0, 0, 0, 0], at, way, heavy, color);
+    this._lumps(heavy ? mess([4, 5, 7, 4, 4, 4, 1], { tooth: 2, finger: 0.4, eye: 0.15 }) : mess([1, 2, 3, 1, 1], { tooth: 0.5 }), at, way, heavy, color);
   }
 
   _rip(who, dir) {
@@ -282,7 +320,7 @@ export class Gore {
     this.blood.pool(at, 2.1, 8);
     this.blood.gouts(at, way.clone().normalize(), 12, 11, 0.8);
     this._soak(at, 2);
-    this._lumps([7, 8, 12, 7, 7, 9, 6, 3, 2], at, way, true, who.avatar.fur.color);
+    this._lumps(mess([7, 8, 12, 7, 7, 9, 6, 3, 2], { eye: 1.4, jaw: 0.7, finger: 3, liver: 1, lung: 1, kidney: 2, brain: 0.6, gut: 3, tooth: 6 }), at, way, true, who.avatar.fur.color);
   }
 
   // A piece of a body landed.
@@ -309,12 +347,12 @@ export class Gore {
   _lumps(counts, at, way, heavy, color) {
     counts.forEach((n, k) => {
       const K = this.kinds[k];
-      for (let i = 0; i < n; i++) {
-        for (let j = 0; j < LUMPS && K.lumps[K.next].held; j++) K.next = (K.next + 1) % LUMPS;
+      for (let i = Math.floor(n + R()); i > 0; i--) {
+        for (let j = 0; j < K.lumps.length && K.lumps[K.next].held; j++) K.next = (K.next + 1) % K.lumps.length;
         const o = K.lumps[K.next], a = R() * 6.283, out = 0.8 + R() * (heavy ? 3.6 : 2);
         K.mesh.setColorAt(K.next, color); K.mesh.instanceColor.needsUpdate = true;
-        K.next = (K.next + 1) % LUMPS;
-        o.alive = true; o.still = o.held = false; o.born = o.fly = this.blood.now; o.made = ++this.made; o.marks = 0; o.trail = 0; o.size = k < 4 ? 0.65 + R() * 0.7 : 0.85 + R() * 0.3;
+        K.next = (K.next + 1) % K.lumps.length;
+        o.alive = true; o.still = o.held = false; o.born = o.fly = this.blood.now; o.made = ++this.made; o.marks = 0; o.trail = 0; o.size = k < 4 ? 0.65 + R() * 0.7 : k > 8 ? 0.95 + R() * 0.15 : 0.85 + R() * 0.3;
         o.pos.set(at.x + (R() - 0.5) * 0.2, at.y + R() * 0.15, at.z + (R() - 0.5) * 0.2);
         o.vel.set(Math.cos(a) * out, 1.4 + R() * (heavy ? 4.4 : 3), Math.sin(a) * out).addScaledVector(way, R() * 0.9);
         o.rot.setFromAxisAngle(o.axis.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), R() * 6);
@@ -327,10 +365,17 @@ export class Gore {
   oneLump(k, at, color) {
     const K = this.kinds[k];
     this._lumps(this.kinds.map((_, j) => (j === k ? 1 : 0)), at, this._d.set(0, 0, 0), false, color);
-    const i = (K.next + LUMPS - 1) % LUMPS;
+    const i = (K.next + K.lumps.length - 1) % K.lumps.length;
     K.lumps[i].pos.copy(at);
     K.lumps[i].vel.set(0, 0, 0);
     return i;
+  }
+
+  // Squeezed to bits (js/hold.js)
+  mush(K, i) {
+    const o = K.lumps[i], at = o.pos.clone();
+    o.alive = o.held = false; K.mesh.setMatrixAt(i, this._zero); K.mesh.instanceMatrix.needsUpdate = true;
+    if (!K.pops) this._lumps(mess([0, 0, 3, 2]), at, this._d.set(0, -1, 0), false, this.white);
   }
 
   placeLump(K, i, size) {

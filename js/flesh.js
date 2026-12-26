@@ -73,10 +73,27 @@ export function initFlesh(renderer) {
 
   const wet = { map, bumpMap, bumpScale: 2.2, roughness: 0.27, metalness: 0, envMap, envMapIntensity: 0.55, vertexColors: true, side: THREE.DoubleSide };
   const flesh = new THREE.MeshStandardMaterial(wet);
+  // Pale spots are bone and teeth: no muscle fibres on those, but fine lines along them, and less shine.
+  const tell = (s) => {
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <map_fragment>', `float pale = smoothstep(0.54, 0.68, min(vColor.g, vColor.b * 1.25) / max(vColor.r, 0.01)) * smoothstep(0.12, 0.35, vColor.r);
+        vec4 skin4 = texture2D(map, vMapUv);
+        float pores = texture2D(map, vMapUv.yx * vec2(0.35, 1.9)).g;
+        diffuseColor.rgb *= mix(skin4.rgb * (0.82 + 0.5 * texture2D(map, vMapUv * 0.23 + 0.37).g), vec3(0.7 + 0.42 * pores), pale);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness * (0.65 + 0.75 * skin4.g), 0.5, pale);')
+      .replace('#include <normal_fragment_maps>', 'vec3 flatN = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, flatN, pale * 0.8));')
+      // Light that comes through thin wet meat at its edges
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += vColor * vec3(0.5, 0.1, 0.08) * rim * rim * 0.4 * (1.0 - pale); }`);
+  };
+  flesh.onBeforeCompile = tell;
+  flesh.customProgramCacheKey = () => 'flesh';
   // The same for loose chunks (instanced). `skin` marks the bits that still have fur on: those
   // take the color of whoever it came from.
   const chunk = new THREE.MeshStandardMaterial(wet);
+  chunk.customProgramCacheKey = () => 'chunk';
   chunk.onBeforeCompile = (s) => {
+    tell(s);
     s.vertexShader = 'attribute float skin;\n' + s.vertexShader.replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\nvColor = mix(vColor, instanceColor * (0.35 + color.r), skin);\n#endif');
   };
   flesh.userData.shared = chunk.userData.shared = true;
@@ -85,15 +102,16 @@ export function initFlesh(renderer) {
 export const fleshMat = () => M;
 
 const BLOOD_FRAG = `
-  float soak = 1.0 - vColor.r;
+  float soak = 1.0 - vColor.r + drench * 0.72;
   soak = smoothstep(0.42, 0.52, soak + (texture2D(map, vMapUv * 0.31).g - 0.86) * 1.6 + (texture2D(map, vMapUv * 0.9 + 0.4).g - 0.86) * 0.7);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.003, 0.003) * (0.55 + 0.6 * texture2D(map, vMapUv * 0.5).g), soak * 0.97);`;
 // Fur, a face or a chest that has been torn off a body: soaked in blood where vertex red is low.
 export function soaked(material) {
   const m = material.clone();
   m.vertexColors = true; m.envMap = M.envMap; m.envMapIntensity = 0.12;
-  m.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', BLOOD_FRAG).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.38, soak);');
+  m.onBeforeCompile = function (s) {
+    s.uniforms.drench = this.drench ?? { value: 0 }; // how much blood is on all of it (0-1), besides the torn ends
+    s.fragmentShader = 'uniform float drench;\n' + s.fragmentShader.replace('#include <color_fragment>', BLOOD_FRAG).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.38, soak);');
   };
   m.customProgramCacheKey = () => 'soaked';
   return m;
@@ -101,7 +119,7 @@ export function soaked(material) {
 
 // ---------- Building blocks ----------
 const C = (hex) => new THREE.Color(hex).toArray();
-const MUSCLE = C(0xa01c1e), DARK = C(0x3d0507), FAT = C(0xe0b768), BONE = C(0xe9dcb8), OLDBLOOD = C(0x5c0709), MEMBRANE = C(0xd09a90);
+const MUSCLE = C(0xa01c1e), DARK = C(0x3d0507), FAT = C(0xe3c27e), FRESH = C(0xc92a2b), BONE = C(0xe9dcb8), OLDBLOOD = C(0x5c0709), MEMBRANE = C(0xd09a90);
 export const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -160,9 +178,11 @@ const bonePaint = (raw = 0.5) => (p) => {
 };
 const musclePaint = (p) => {
   const b = fbm(p.x * 30, p.y * 30 + 4, p.z * 30), f = fbm(p.x * 60 + 5, p.y * 60, p.z * 60);
-  let c = lerp3(DARK, MUSCLE, step(0.25, 0.6, b));
-  c = lerp3(c, FAT, step(0.6, 0.72, f) * 0.85);
-  return lerp3(c, MEMBRANE, step(0.68, 0.8, fbm(p.x * 22 + 20, p.y * 22, p.z * 22)) * 0.6);
+  let c = lerp3(DARK, MUSCLE, step(0.18, 0.55, b));
+  c = lerp3(c, FRESH, step(0.55, 0.8, b) * 0.6);
+  c = lerp3(c, FAT, step(0.68, 0.76, f) * 0.8); // a little marbling
+  const seam = Math.abs(fbm(p.x * 24 + 20, p.y * 24, p.z * 24) - 0.5); // pale skins between the bundles
+  return lerp3(c, MEMBRANE, step(0.02, 0.006, seam) * 0.65);
 };
 
 // A torn end, facing +Y: skin, a rim of fat, bundles of muscle and a dark middle, all ragged, with
@@ -304,15 +324,16 @@ export const lung = (s) => make(ball(0.062, 8), (p) => lerp3(C(0xc7807a), C(0x6b
   if (s * p.x < 0) p.x *= 0.45;
   p.multiplyScalar(1 + (fbm(p.x * 26, p.y * 26, p.z * 26) - 0.5) * 0.2);
 }, 15);
-export const liver = () => make(ball(0.06, 7), (p) => lerp3(C(0x5a1516), C(0x2a0608), fbm(p.x * 25, p.y * 25, p.z * 25)), (p) => { p.y *= 0.5 + p.x * 4; p.x *= 1.35; p.z *= 0.8; }, 10);
+export const liver = () => make(ball(0.06, 7), (p) => lerp3(C(0x5a1516), C(0x2a0608), fbm(p.x * 25, p.y * 25, p.z * 25)), (p) => { p.y *= 0.5 + p.x * 4; p.x *= 1.35; p.z *= 0.8; }, 4);
 const gutPaint = (p) => lerp3(lerp3(C(0xcf8c7e), C(0x8e3d3a), step(0.35, 0.7, fbm(p.x * 40, p.y * 40, p.z * 40))), FAT, step(0.62, 0.74, fbm(p.x * 60, p.y * 60 + 8, p.z * 60)) * 0.5);
 export function guts(w, d, h) { // a packed coil
   const pts = Array.from({ length: 30 }, (_, i) => V(Math.sin(i * 1.37) * w * (0.55 + 0.4 * ((i * 7) % 5) / 5), -h / 2 + (i / 29) * h, Math.cos(i * 1.9) * d * 0.75));
-  return make(tube(pts, 0.0155, 150, 8), gutPaint, (p) => { p.multiplyScalar(1 + (n3(p.x * 70, p.y * 70, p.z * 70) - 0.5) * 0.1); }, 14);
+  return make(tube(pts, 0.0155, 150, 8), gutPaint, (p) => { p.multiplyScalar(1 + (n3(p.x * 70, p.y * 70, p.z * 70) - 0.5) * 0.1); }, 5);
 }
 
 // ---------- Loose chunks ----------
-// [geometry, radius it lies on]. `skin` = 1 where fur is still attached.
+// [geometry, radius it lies on, how long if it's a stick, { most at once, small (no shadow), dry (no blood in it), pops (when squeezed) }]. `skin` = 1 where fur is still attached.
+// (Only add at the end: js/hold.js sends their numbers.)
 export function chunks() {
   const withSkin = (g, f = () => 0) => {
     const p = g.attributes.position, n = g.attributes.normal, s = new Float32Array(p.count), a = V(), b = V();
@@ -331,6 +352,35 @@ export function chunks() {
   const rag = M4([0, 1, 2, 3].map((i) => strip(V(i * 0.008 - 0.012, -0.03, 0), V(Math.sin(i * 2), 0, Math.cos(i * 2)), V(0, 1, 0), 0.075 + i * 0.012, 0.022)));
   const shard = longBone(0.115, 0.0095, true).translate(0, -0.055, 0);
   const ribs = rib(1, 0, 0.13, 0.12, { from: 0.18, to: 0.72 }).translate(-0.1, 0, 0);
+  // --- Whole organs and small parts ---
+  const paintAll = (hex) => () => C(hex);
+  const eye = M4([make(ball(0.0175, 12), (p) => { // looks along -Z
+    const a = -p.z / p.length(), r = Math.atan2(p.y, p.x);
+    if (a > 0.955) return [0.004, 0.003, 0.003];
+    if (a > 0.85) return lerp3(C(0x7a3d0c), C(0xd08a2c), fbm(r * 5 + 9, a * 30, 2)).map((v) => v * (a < 0.868 ? 0.3 : 1));
+    return lerp3(C(0xf3ece2), C(0xa3161a), step(0.03, 0.008, Math.abs(fbm(p.x * 130, p.y * 130, p.z * 130) - 0.5)) * step(0.7, -0.4, a) + step(-0.75, -1, a));
+  }), make(tube([V(0, 0, 0.015), V(0.003, -0.002, 0.03), V(-0.004, 0.003, 0.043), V(0.002, 0.009, 0.054)], 0.0034, 10, 6), paintAll(0xc98a7a)), strip(V(0, 0.004, 0.016), V(0, 1, 0), V(0, 0, 1), 0.024, 0.009)]);
+  const enamel = (p) => lerp3(C(0xefe4c0), OLDBLOOD, step(0.55, 0.8, fbm(p.x * 90, p.y * 60, p.z * 90)) * 0.8), bone2 = bonePaint(0.5);
+  const jawParts = [make(tube([V(-0.06, 0.05, 0.05), V(-0.056, 0.002, 0.026), V(-0.036, -0.014, -0.034), V(0, -0.017, -0.052), V(0.036, -0.014, -0.034), V(0.056, 0.002, 0.026), V(0.06, 0.05, 0.05)], 0.0115, 30, 8), bone2),
+    make(tube([V(-0.045, -0.002, 0), V(-0.031, -0.004, -0.034), V(0, -0.005, -0.05), V(0.031, -0.004, -0.034), V(0.045, -0.002, 0)], 0.0095, 22, 7), (p) => lerp3(C(0xb4474c), C(0x7d1d24), fbm(p.x * 70, p.y * 70, p.z * 70))),
+    make(ball(0.024, 7), (p) => lerp3(C(0xbb5a5e), C(0x7c2a30), fbm(p.x * 60, p.y * 60, p.z * 60)), (p) => { p.multiply(V(0.85, 0.36, 1.75)); p.y += 0.009 - p.z * p.z * 5; p.z -= 0.006; }, 16)]; // gums and a tongue
+  for (let i = -5; i <= 5; i++) { const a = i * 0.27, fang = Math.abs(i) === 2, t = new THREE.ConeGeometry(fang ? 0.0064 : 0.0074, fang ? 0.028 : 0.0145, 6, 1); if (!fang) t.scale(1, 1, 0.75); jawParts.push(make(t.translate(Math.sin(a) * 0.043, fang ? 0.017 : 0.011, -0.003 - Math.cos(a) * 0.044), enamel)); }
+  for (const s of [-1, 1]) jawParts.push(strip(V(s * 0.06, 0.045, 0.05), V(s, 0, 0), V(0, 1, 0), 0.045, 0.026), strip(V(s * 0.03, -0.02, -0.02), V(0, 0, 1), V(0, -1, 0), 0.04, 0.03));
+  // A finger of a gorilla's blocky grey hand, bent, with its bone sticking out
+  const grey = (p) => lerp3(C(0x5a5450), C(0x2c0a0a), step(0.02, -0.028, p.y) * 0.9 * (0.5 + fbm(p.x * 90, p.y * 90, p.z * 90)));
+  const box = (w, h, d, y, z, tilt) => make(new THREE.BoxGeometry(w, h, d, 2, 3, 2).rotateX(tilt).translate(0, y, z), grey);
+  const finger = M4([box(0.029, 0.05, 0.029, -0.005, 0, 0), box(0.026, 0.044, 0.026, 0.036, -0.011, -0.5), tornEnd(0.0145, 0.0145, { strips: 7, length: 0.02, deep: 0.004 }).rotateX(Math.PI).translate(0, -0.031, 0), longBone(0.034, 0.0045, true).rotateX(Math.PI).translate(0, -0.022, 0)]);
+  const lump = (r, detail, a, b, n, shape) => make(ball(r, detail), (p) => lerp3(C(a), C(b), step(0.3, 0.7, fbm(p.x * n, p.y * n, p.z * n))), shape, 11);
+  const kidney = M4([lump(0.031, 8, 0x6d1c1c, 0x3a0d0f, 45, (p) => { p.x *= 0.72; p.z *= 0.55; p.y *= 1.25; p.x -= 14 * (0.0012 - p.y * p.y) * step(-0.01, 0.02, p.x); }), make(tube([V(0.004, 0, 0), V(0.024, -0.004, 0.004), V(0.034, -0.026, 0)], 0.004, 8, 6), paintAll(0xc7886f)), make(tube([V(0.004, 0.006, 0), V(0.028, 0.012, 0)], 0.0045, 6, 6), paintAll(0x8f1b20))]);
+  const fold = (p) => { const w = fbm(p.x * 34 + 5, p.y * 34, p.z * 34) * 9; return Math.abs(Math.sin(w * 2.6)); };
+  const brain = make(ball(0.058, 26), (p) => lerp3(lerp3(C(0x7c1f24), C(0xd9a194), step(0.1, 0.6, fold(p))), C(0x9c1218), step(0.62, 0.8, fbm(p.x * 26, p.y * 26 + 7, p.z * 26)) * 0.7), (p) => {
+    const f = fold(p), gap = step(0.012, 0, Math.abs(p.x)) * step(-0.02, 0.02, p.y);
+    p.multiplyScalar(0.94 + 0.1 * step(0, 0.45, f)); p.x *= 0.95; p.y *= 0.82; p.z *= 1.18; p.y -= gap * 0.014;
+    if (p.y < -0.018) p.y = -0.018 + (p.y + 0.018) * 0.55;
+  }, 5);
+  const coil = make(tube(Array.from({ length: 13 }, (_, i) => V(Math.sin(i * 1.5) * (0.034 + 0.012 * n3(i, 3, 1)), (n3(i * 2.3, 1, 5) - 0.5) * 0.045 + (i % 2) * 0.012, Math.cos(i * 1.17) * 0.05)), 0.0145, 84, 9), gutPaint, (p) => { p.multiplyScalar(1 + (n3(p.x * 80, p.y * 80, p.z * 80) - 0.5) * 0.14); }, 5);
+  const tooth = make(new THREE.CylinderGeometry(0.0045, 0.0062, 0.013, 7, 2), enamel, (p) => { if (p.y > 0.005) p.multiply(V(0.8, 0.85, 0.8)); });
+  const root = make(new THREE.ConeGeometry(0.0055, 0.018, 6, 1).rotateX(Math.PI).translate(0, -0.015, 0), (p) => lerp3(C(0xc9a878), OLDBLOOD, step(-0.008, -0.022, p.y)));
   const joint = M4(vertebra().concat([strip(V(0.012, 0, 0), V(1, 0, 0), V(0, 1, 0), 0.04, 0.014)]));
   return [
     [withSkin(slab, (p, n) => step(0.3, 0.7, n.y) * step(0.05, 0.035, Math.hypot(p.x, p.z))), 0.016],
@@ -342,6 +392,15 @@ export function chunks() {
     [withSkin(joint), 0.016],
     [withSkin(longBone(0.21, 0.0135, false).translate(0, -0.105, 0)), 0.02, 0.21],
     [withSkin(M4([spine(4, 0.16).translate(0, -0.04, 0), strip(V(0.01, 0.05, 0), V(1, 0, 0), V(0, 1, 0), 0.05, 0.018)])), 0.018, 0.13],
+    [withSkin(eye), 0.017, 0, { most: 6, small: true, pops: true }],
+    [withSkin(M4(jawParts)), 0.022, 0, { most: 3, dry: true }],
+    [withSkin(finger), 0.013, 0, { most: 10, small: true }],
+    [withSkin(liver()), 0.03, 0, { most: 3 }],
+    [withSkin(M4([lung(1), make(tube([V(-0.016, 0.04, 0), V(-0.03, 0.066, 0), V(-0.028, 0.09, 0.004)], 0.0075, 8), paintAll(0xc9a79a))])), 0.045, 0, { most: 4 }],
+    [withSkin(kidney), 0.019, 0, { most: 4, small: true }],
+    [withSkin(brain), 0.044, 0, { most: 3 }],
+    [withSkin(coil), 0.026, 0, { most: 5 }],
+    [withSkin(M4([tooth, root])), 0.006, 0, { most: 16, small: true, dry: true }],
   ];
 }
 

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0033.60bc';
-import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261226.0033.60bc';
-import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261226.0033.60bc';
-import { SHAPES } from './avatar.js?v=261226.0033.60bc';
-import { bitten, noHoles, setHoles, holeWall, armLeft, takesArm } from './bite.js?v=261226.0033.60bc';
-import { STREAK } from './blood.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0057.852a';
+import { fleshMat, soaked, tornEnd, longBone, spine, ribcage, guts, lung, heart, merge, make, step, mix, fbm, lerp3, gutPaint, MUSCLE } from './flesh.js?v=261226.0057.852a';
+import { woundShapes, wrapUvs, openMaterial } from './wounds.js?v=261226.0057.852a';
+import { SHAPES } from './avatar.js?v=261226.0057.852a';
+import { bitten, noHoles, setHoles, holeWall, armLeft, takesArm } from './bite.js?v=261226.0057.852a';
+import { STREAK } from './blood.js?v=261226.0057.852a';
 
 // A gorilla torn to pieces: head with the spine hanging out, chest, belly and arms fly apart, held
 // together for a moment by gut and sinew that stretch and snap. Each piece is a stick with a ball
@@ -71,6 +71,8 @@ function pieces() {
   return P;
 }
 
+const SINEW = (p) => lerp3(MUSCLE, [0.62, 0.4, 0.36], step(0.4, 0.7, fbm(p.x * 60, p.y * 90, p.z * 90)));
+
 // Gut or sinew: a chain of points drawn as a tube.
 class Rope {
   constructor(scene, from, to, { nodes, length, r, color }) {
@@ -99,6 +101,7 @@ class Rope {
 
   step(dt, world, tmp) {
     const { p, q, n } = this, seg = this.length / (n - 1);
+    const pin = this.pin;
     if (this.from) p[0].copy(this.from.at(tmp.a)); if (this.to) p[n - 1].copy(this.to.at(tmp.a));
     let moving = 0;
     for (let i = 0; i < n; i++) {
@@ -110,14 +113,21 @@ class Rope {
       const d = tmp.a.subVectors(p[i + 1], p[i]), l = d.length() || 1e-5, f0 = i === 0 && this.from, f1 = i + 1 === n - 1 && this.to;
       if (l < seg) continue;
       d.multiplyScalar((l - seg) / l * (f0 || f1 ? 1 : 0.5));
-      if (!f0) p[i].add(d); if (!f1) p[i + 1].sub(d);
+      if (pin?.i === i) f0 || p[i + 1].sub(d); else if (pin?.i === i + 1) p[i].add(d);
+      if (!f0 && pin?.i !== i) p[i].add(d); if (!f1 && pin?.i !== i + 1) p[i + 1].sub(d);
     }
+    if (pin) { p[pin.i].copy(pin.at); q[pin.i].copy(pin.at); }
     for (let i = 0; i < n; i++) {
       if (p[i].y > 0.6) continue;
       if (world.signedDistance(p[i], tmp.n) < this.r) { const d = this.r - world.signedDistance(p[i], tmp.n); p[i].addScaledVector(tmp.n, d); q[i].lerp(p[i], 0.6); }
     }
     this.stretch = this.from && this.to ? this.from.at(tmp.a).distanceTo(this.to.at(tmp.b)) / this.length : 0;
-    this.still = moving < 1e-6 * n;
+    this.half = null;
+    if (pin) { // pulled by a hand: which side is tighter
+      const a = this.from && pin.i ? this.from.at(tmp.a).distanceTo(pin.at) / (seg * pin.i) : 0, b = this.to && pin.i < n - 1 ? this.to.at(tmp.a).distanceTo(pin.at) / (seg * (n - 1 - pin.i)) : 0;
+      this.stretch = Math.max(a, b); this.half = a > b ? 'from' : 'to';
+    }
+    this.still = !pin && moving < 1e-6 * n;
   }
 
   draw(tmp, scale) {
@@ -209,9 +219,10 @@ export class TornBodies {
     // What still holds it together: gut between chest and belly, sinew everywhere else
     const hook = (p, x, y, z) => ({ at: (o) => p.world(o.set(x, y, z), o), piece: p, seed: R() * 30 });
     const rope = (a, b, o) => body.ropes.push(new Rope(this.scene, a, b, o));
-    const red = (p) => lerp3(MUSCLE, [0.62, 0.4, 0.36], step(0.4, 0.7, fbm(p.x * 60, p.y * 90, p.z * 90)));
+    const red = SINEW;
     rope(hook(chest, 0.03, -0.03, -0.02), hook(belly, -0.02, 0, -0.04), { nodes: 18, length: 1.25, r: 0.0155, color: gutPaint });
     rope(hook(chest, -0.05, -0.04, 0.03), hook(belly, 0.05, 0, 0.02), { nodes: 12, length: 0.7, r: 0.0135, color: gutPaint });
+    rope(hook(chest, 0.0, -0.05, 0.05), hook(belly, 0.02, 0.01, 0.05), { nodes: 14, length: 0.95, r: 0.0145, color: gutPaint });
     rope(hook(head, 0.02, -0.14, 0), hook(chest, 0.02, 0.2, 0), { nodes: 7, length: 0.3, r: 0.0055, color: red });
     rope(hook(hrt, 0, 0.05, 0), hook(chest, 0, -0.02, -0.03), { nodes: 6, length: 0.26, r: 0.005, color: red });
     arms.forEach(([up], i) => { if (up) rope(hook(up, 0.01, 0, -0.01), hook(chest, i ? 0.165 : -0.165, 0.07, 0), { nodes: 6, length: 0.28, r: 0.0055, color: red }); });
@@ -223,9 +234,9 @@ export class TornBodies {
   _begin(avatar, mine, part) {
     const same = this.bodies.filter((b) => b.part === part);
     if (same.length >= (part ? MAX_PARTS : MAX_BODIES)) { const old = same.find((b) => !b.pieces.some((p) => p.pin)) ?? same[0]; this._remove(old); this.bodies.splice(this.bodies.indexOf(old), 1); } // (not what someone's holding)
-    const D = pieces(), tint = (base) => { const m = base.clone(); m.color.copy(avatar.fur.color); m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; return m; };
+    const drench = { value: Math.max(avatar._gory ?? 0, 0.5) }, D = pieces(), tint = (base) => { const m = base.clone(); if (base.map === SHAPES.FUR_TEX) m.color.copy(avatar.fur.color); m.drench = drench; m.onBeforeCompile = base.onBeforeCompile; m.customProgramCacheKey = base.customProgramCacheKey; return m; };
     avatar.root.updateMatrixWorld(true);
-    const furs = { fur: tint(this.furBase), ...Object.fromEntries(Object.entries(this.furBases).map(([k, m]) => [k, tint(m)])) };
+    const furs = { fur: tint(this.furBase), ...Object.fromEntries(['face', 'chest', 'openFace', 'openChest'].map((k) => [k, tint(this.mats[k])])), ...Object.fromEntries(Object.entries(this.furBases).map(([k, m]) => [k, tint(m)])) };
     const body = { furs, born: this.blood.now, ends: this.blood.now + CONFIG.gore.stay, pieces: [], links: [], joints: [], ropes: [], mine, part };
     const add = (name, obj) => { const p = new Piece(this.scene, D[name], { ...this.mats, ...furs }, obj.matrixWorld); p.name = name; body.pieces.push(p); return p; };
     return { body, add };
@@ -333,7 +344,7 @@ export class TornBodies {
 
   // ---------- In someone's hands (js/hold.js) ----------
   // piece.pin: { a, b }, where the hand holds its ends (null: free)
-  grab(p, body) { p.pin = { a: null, b: null }; p.roll = 0; p.twitch = 0; this._wake(body); }
+  grab(p, body) { p.pin = { a: null, b: null }; p.roll = 0; p.twitch = 0; body.grabbed = this.blood.now; this._wake(body); }
   _wake(body) { for (const p of body.pieces) { p.still = false; p.calm = 0; } for (const r of body.ropes) r.still = false; }
 
   // Firmly: both ends go where the hand goes.
@@ -349,7 +360,7 @@ export class TornBodies {
   let(p, body, v, w) {
     const mid = p.a.clone().lerp(p.b, 0.5), at = (x) => w.clone().cross(x.clone().sub(mid)).add(v);
     if (!(p.pin.a && p.pin.b)) for (const q of body.pieces) if (!q.pin) q.throwIt(v, v); // the whole body goes
-    p.pin = null;
+    p.pin = null; body.loosed = this.blood.now;
     p.throwIt(at(p.a), at(p.b));
     p.roll = w.dot(p.b.clone().sub(p.a).normalize()); p.hits = Math.min(p.hits, 2); p.smears = Math.min(p.smears ?? 0, 5);
     this._wake(body);
@@ -377,6 +388,12 @@ export class TornBodies {
       this._torn(body, p, head ? 'head' : 'upper');
       if (top.name !== 'chest' && !(head && top.name === 'trunk')) { const m = new THREE.Mesh(head ? pieces().trunk.flesh : pieces().sockets[where.x > 0 ? 1 : 0], this.mats.flesh); m.castShadow = true; top.obj.add(m); }
       top.def = { ...top.def, gush: 1.5, wounds: [...top.def.wounds, where.clone()] };
+    }
+    // Sinew still holds on for a moment, stretches, and snaps.
+    const [from, a, b] = link ? [link[0], link[0].def.b, p.def.a] : [joint[0], joint[1], p.def[joint[3]]];
+    for (let i = 0; i < 3; i++) {
+      const hook = (x, v) => { const o = v.clone().add(V((R() - 0.5) * 0.05, (R() - 0.5) * 0.05, (R() - 0.5) * 0.05)); return { at: (out) => x.world(o, out), piece: x, seed: R() * 30 }; };
+      body.ropes.push(new Rope(this.scene, hook(from, a), hook(p, b), { nodes: 7, length: 0.2 + R() * 0.16, r: 0.0035 + R() * 0.0035, color: SINEW }));
     }
     body.bled = this.blood.now; // it all starts bleeding again
     this._wake(body);
@@ -407,7 +424,9 @@ export class TornBodies {
     const now = this.blood.now, T = this.tmp, tear = CONFIG.hold.tear;
     for (let i = this.bodies.length - 1; i >= 0; i--) {
       const b = this.bodies[i], age = now - b.born;
-      const hands = b.pieces.some((p) => p.pin); // someone's holding it
+      const calm = now - (b.grabbed ?? -9) < 0.5; // (only just taken: nothing tears yet)
+      const hands = b.pieces.some((p) => p.pin) || b.ropes.some((r) => r.pin); // someone's holding it
+      b.hands = hands;
       if (hands) { b.ends = Math.max(b.ends, now + CONFIG.hold.stay); b.hold = 0; }
       if (now > b.ends) { this._remove(b); this.bodies.splice(i, 1); continue; }
       const fade = Math.min(1, (b.ends - now) / 2), sub = 2, h = dt / sub, fast = 4.5 * h;
@@ -416,7 +435,7 @@ export class TornBodies {
         for (const p of b.pieces) if (!p.still && (!held || p.free) && !(p.pin?.a && p.pin.b)) this._move(p, h, b);
         for (const l of [...b.links]) if (!held || l[0].free) { // the elbow
           const [u, f] = l, d = T.a.subVectors(f.a, u.b);
-          if (this._strains(l, hands && d.lengthSq() > tear * tear, h)) { this._off(b, l, null); continue; }
+          if (this._strains(l, hands && !calm && d.lengthSq() > tear * tear, h)) { this._off(b, l, null); continue; }
           if (d.lengthSq() < 4e-7) continue;
           if (u.pin || f.pin) { if (!u.pin) u.b.add(d.clampLength(0, fast)); else if (!f.pin) f.a.sub(d.clampLength(0, fast)); } else { d.multiplyScalar(0.5); u.b.add(d); f.a.sub(d); }
           u.still = f.still = false;
@@ -424,7 +443,7 @@ export class TornBodies {
         if (held) continue;
         for (const j of [...b.joints]) { // a shoulder or a neck
           const [p, at, c, end] = j, d = T.a.copy(at).sub(p.def.a).applyQuaternion(p.obj.quaternion).add(p.a).sub(c[end]);
-          if (this._strains(j, hands && d.lengthSq() > tear * tear, h)) { this._off(b, null, j); continue; }
+          if (this._strains(j, hands && !calm && d.lengthSq() > tear * tear, h)) { this._off(b, null, j); continue; }
           if (d.lengthSq() < 1e-4) continue;
           if (c.pin) { d.multiplyScalar(-0.8).clampLength(0, fast); p.a.add(d); p.b.add(d); } else { c[end].addScaledVector(d, 0.6); d.multiplyScalar(-0.2); p.a.add(d); p.b.add(d); }
           p.still = c.still = false;
@@ -434,7 +453,10 @@ export class TornBodies {
           if (r.still && (!r.from || r.from.piece.still) && (!r.to || r.to.piece.still)) continue;
           r.step(h, this.world, T);
           if (r.stretch > 1) { // pull on both ends; too far and it snaps
-            if (r.stretch > 2.1) { const at = r.p[r.n >> 1]; this.blood.spray(at, V(0, 0.5, 0), { n: 9, speed: 1.5, up: 1.5, size: 0.014, mark: 0.16, threads: 2 }); if (R() < 0.5) r.from = null; else r.to = null; r.stretch = 0; } else {
+            if (r.stretch > (r.half ? 1.75 : 2.1)) { const at = r.p[r.n >> 1]; this.blood.spray(at, V(0, 0.5, 0), { n: 9, speed: 1.5, up: 1.5, size: 0.014, mark: 0.16, threads: 2 }); this.onSnap?.(at); if (r.half ? r.half === 'from' : R() < 0.5) r.from = null; else r.to = null; r.stretch = 0; } else if (r.half) { // by the hand that pulls on it
+              const f = r[r.half].piece, d = T.c.subVectors(r.pin.at, f.obj.position).multiplyScalar((f.def.ra > 0.09 ? 0.003 : 0.012) * (r.stretch - 1)).clampLength(0, fast * 0.5); // (a chest is heavy: that gut snaps before it comes along fast)
+              if (!f.pin) { f.a.add(d); f.b.add(d); f.still = false; }
+            } else {
               const f = r.from.piece, t = r.to.piece, d = T.c.subVectors(t.obj.position, f.obj.position).multiplyScalar(0.0022 * (r.stretch - 1));
               if (!f.still && !f.pin) { f.a.add(d); f.b.add(d); } if (!t.still && !t.pin) { t.a.sub(d); t.b.sub(d); }
             }
@@ -449,6 +471,23 @@ export class TornBodies {
         this._bleed(p, Math.min(age, now - (b.bled ?? -99) + 1), dt, b);
       }
       for (const r of b.ropes) if (!r.still || fade < 1) r.draw(T, fade);
+    }
+  }
+
+  // Hands that swing through a body knock it about. hands: [{ at, v (its speed), r }]
+  shove(hands, dt) {
+    if (dt <= 0) return;
+    const T = this.tmp;
+    for (const h of hands) for (const b of this.bodies) if (!b.hands && this.blood.now - (b.loosed ?? -9) > 0.35) for (const p of b.pieces) { // (not what that hand just threw)
+      if (p.a.distanceToSquared(h.at) > 0.5) continue;
+      const d = T.a.subVectors(p.b, p.a), t = Math.max(0, Math.min(1, T.b.subVectors(h.at, p.a).dot(d) / (d.lengthSq() || 1))), n = T.b.copy(p.a).addScaledVector(d, t).sub(h.at), far = n.length(), r = p.def.ra + (p.def.rb - p.def.ra) * t + h.r;
+      if (far > r) continue;
+      n.divideScalar(far || 1);
+      const k = Math.min(9, h.v.length()), push = T.c.copy(h.v).setLength(k * 0.7).addScaledVector(n, k * 0.35);
+      for (const [x, px, w] of [[p.a, p.pa, 1 - t], [p.b, p.pb, t]]) px.copy(x).addScaledVector(push, -dt / 2 * (0.35 + 0.65 * w)); // (dt / 2: two steps a frame)
+      p.hits = Math.min(p.hits, 2);
+      this._wake(b);
+      if (k > 3.5 && this.blood.now - (b.struck ?? -9) > 0.25) { b.struck = this.blood.now; this.onStruck?.(n.multiplyScalar(-h.r).add(p.a).addScaledVector(T.a.subVectors(p.b, p.a), t), h.v, k); }
     }
   }
 
@@ -469,7 +508,7 @@ export class TornBodies {
         px.copy(x).sub(slide).addScaledVector(n, -Math.max(0, into - 1) * 0.16 * dt);
         p.roll *= 0.93;
         // Sliding along, it leaves a smear.
-        if (p.def.wounds.length && (p.slid = (p.slid ?? 0) + slide.length()) > 0.16 && (p.smears = p.smears ?? 0) < 9) {
+        if (p.def.wounds.length && (p.slid = (p.slid ?? 0) + slide.length()) > 0.16 && (p.smears = body.hands ? 0 : p.smears ?? 0) < 9) {
           p.slid = 0; p.smears++;
           const w = r * (1.3 + R() * 0.8);
           this.blood.splat({ pos: T.c.copy(x).addScaledVector(n, -r), n, dir: slide, box: res.boxes[0], w, l: 0.34 + R() * 0.12, cell: STREAK, grow: 0.1 });
@@ -483,7 +522,7 @@ export class TornBodies {
     if (p.pin?.a) p.b.sub(d.multiplyScalar(2)); else if (p.pin?.b) p.a.add(d.multiplyScalar(2)); else { p.a.add(d); p.b.sub(d); }
     this._pin(p);
     p.calm = speed < 0.02 ? p.calm + dt : 0;
-    if (p.calm > 0.6) { p.still = true; const size = p.def.ra > 0.09 ? 0.75 + R() * 0.45 : p.name === 'heart' ? 0.2 : 0.38 + R() * 0.2; this.blood.pool(p.a, size, 9); }
+    if (p.calm > 0.6) { p.still = true; const size = p.def.ra > 0.09 ? 0.75 + R() * 0.45 : p.name === 'heart' ? 0.2 : 0.38 + R() * 0.2; this.blood.pool(p.a, size, 9); if (p.def.ra > 0.09 && !body.flood && p.def.wounds.length) { body.flood = true; this.blood.pool(p.a, 1.7 + R() * 0.5, 30); } } // (and slowly everything runs out)
   }
 
   _pose(p, dt) {
@@ -497,6 +536,13 @@ export class TornBodies {
   // Torn ends gush, then drip.
   _bleed(p, age, dt, body) {
     if (age > 7) return;
+    // Where a neck or a waist was cut through, the heart keeps pumping for a while: high arcs, lower every time.
+    if (p.def.gush && p.def.wounds.length && Math.floor(age * 2.3) !== Math.floor((age - dt) * 2.3)) {
+      const k = Math.max(0, 1 - age / 7), at = p.world(p.def.wounds[Math.floor(age * 2.3) % p.def.wounds.length], V()), out = at.clone().sub(p.obj.position).normalize().multiplyScalar(0.8 + 2.6 * k);
+      out.y += 0.9 * k;
+      this.blood.spray(at, out, { n: Math.ceil(24 * k), speed: 0.35 * k, up: 0.5 * k, size: 0.017, mark: 0.3, threads: Math.round(8 * k), mist: k > 0.6 ? 2 : 0 });
+      if (k > 0.4) this.onPump?.(at);
+    }
     const rate = (age < 1.2 ? 26 : age < 3 ? 7 : 1.5) * (p.def.ra > 0.09 ? 1.4 : 0.7) * (p.def.gush && age < 4 ? p.def.gush : 1);
     for (const w of p.def.wounds) if (R() < rate * dt / p.def.wounds.length) {
       const at = p.world(w, V()), v = p.a.clone().sub(p.pa).multiplyScalar(0.35 / Math.max(dt, 0.004)), pump = (age < 3 ? 1 + 0.8 * Math.sin(age * 12) : 0.3) * (p.def.gush ? 2.2 : 1);

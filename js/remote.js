@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0033.60bc';
-import { Avatar } from './avatar.js?v=261226.0033.60bc';
-import { readKit } from './roster.js?v=261226.0033.60bc';
-import { packBody, readBody } from './bite.js?v=261226.0033.60bc';
-import { MAX_PLAYERS, validPose } from './net.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0057.852a';
+import { Avatar } from './avatar.js?v=261226.0057.852a';
+import { readKit } from './roster.js?v=261226.0057.852a';
+import { packBody, readBody } from './bite.js?v=261226.0057.852a';
+import { MAX_PLAYERS, validPose } from './net.js?v=261226.0057.852a';
 
 // Packing the local player into a small array for the network, and showing other players.
 //

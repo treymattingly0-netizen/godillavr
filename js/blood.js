@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0033.60bc';
-import { CONFIG } from './config.js?v=261226.0033.60bc';
-import { mix, step } from './flesh.js?v=261226.0033.60bc';
+import { clock } from './clock.js?v=261226.0057.852a';
+import { CONFIG } from './config.js?v=261226.0057.852a';
+import { mix, step } from './flesh.js?v=261226.0057.852a';
 
 // Blood: drops, threads and mist in the air (one draw call), and everything it leaves on surfaces
 // (one more). The graphics chip works out the flights; the processor only works out, once per
 // drop, where and when it lands.
 
-const STAY = CONFIG.gore.stay, DROPS = 1300, SPLATS = 560; // most at once (the oldest are reused)
+const STAY = CONFIG.gore.stay, DROPS = 1700, SPLATS = 760; // most at once (the oldest are reused)
 const G = -9.8;
 export const SPLASH = [0, 1, 2], STREAK = 3, POOL = 4, PRINT = 5, SPECKS = 6, RUN = 7; // the shapes in the picture
 
@@ -27,15 +27,17 @@ function splatTexture() {
   const line = (x0, y0, x1, y1, r0, r1, a = 0.8) => { const n = Math.max(2, Math.hypot(x1 - x0, y1 - y0) / 2.5); for (let i = 0; i <= n; i++) blob(mix(x0, x1, i / n), mix(y0, y1, i / n), mix(r0, r1, i / n), a); };
   const cell = (n, draw) => { g.save(); g.beginPath(); g.rect((n % 4) * S + 3, (n >> 2) * S + 3, S - 6, S - 6); g.clip(); g.translate((n % 4 + 0.5) * S, ((n >> 2) + 0.5) * S); draw(S / 2); g.restore(); };
   for (const n of SPLASH) cell(n, (h) => {
-    // An uneven middle, a few long thin jets, and hundreds of specks that get finer further out.
-    const mid = h * (0.2 + n * 0.05), lean = R() * TAU;
-    for (let i = 0; i < 26; i++) { const a = R() * TAU, d = mid * Math.sqrt(R()) * 0.9; blob(Math.cos(a) * d, Math.sin(a) * d, mid * (0.35 + R() * 0.5), 0.5); }
-    for (let i = 0; i < 20 + n * 8; i++) {
-      const a = R() * TAU, far = mid * 0.9 + R() ** 2.2 * h * (0.62 + 0.2 * Math.cos(a - lean)), w = 1.6 + R() * 3.4, bend = (R() - 0.5) * 0.12;
-      line(Math.cos(a) * mid * 0.7, Math.sin(a) * mid * 0.7, Math.cos(a + bend) * far, Math.sin(a + bend) * far, w * 2.6, w * 0.7);
-      if (R() < 0.6) { const d = far + 3 + R() * 9; blob(Math.cos(a + bend) * d, Math.sin(a + bend) * d, w * (1.2 + R()), 1); }
+    // An uneven middle that bulges out into a few thick fingers with a heavy bead at the end, and hundreds of
+    // round specks, thicker on the side it went to.
+    const mid = h * (0.26 + n * 0.05), lean = R() * TAU, side = (a) => 0.72 + 0.28 * Math.cos(a - lean);
+    for (let i = 0; i < 34; i++) { const a = R() * TAU, d = mid * Math.sqrt(R()) * side(a); blob(Math.cos(a) * d, Math.sin(a) * d, mid * (0.28 + R() * 0.42), 0.5); }
+    for (let i = 0; i < 9 + n * 4; i++) {
+      const a = R() * TAU, far = mid * (0.95 + R() * 0.3) + R() ** 1.6 * h * 0.5 * side(a), w = 3 + R() ** 2 * 9, bend = (R() - 0.5) * 0.3;
+      line(Math.cos(a) * mid * 0.6, Math.sin(a) * mid * 0.6, Math.cos(a + bend) * far, Math.sin(a + bend) * far, w * 2.4, w * 0.8, 0.6);
+      blob(Math.cos(a + bend) * far, Math.sin(a + bend) * far, w * 1.7, 1);
+      if (R() < 0.7) { const d = far + w + 4 + R() * 14; blob(Math.cos(a + bend) * d, Math.sin(a + bend) * d, w * (0.7 + R() * 0.8), 1); }
     }
-    for (let i = 0; i < 230; i++) { const a = R() * TAU, k = R(), d = mid * 1.05 + k * (h * 0.94 - mid) ; blob(Math.cos(a) * d, Math.sin(a) * d, 1.4 + R() ** 5 * 9 * (1.15 - k), 1); }
+    for (let i = 0; i < 260; i++) { const a = R() * TAU, k = R() ** 0.8, d = mid * 0.95 + k * (h * 0.94 - mid) * side(a); blob(Math.cos(a) * d, Math.sin(a) * d, 1.5 + R() ** 4 * 11 * (1.15 - k), 1); }
   });
   cell(STREAK, (h) => { // came in at a slant: round behind, stretched out ahead (upwards)
     for (let i = 0; i < 16; i++) blob((R() - 0.5) * h * 0.24, h * (0.5 + R() * 0.2), h * (0.1 + R() * 0.1), 0.6);

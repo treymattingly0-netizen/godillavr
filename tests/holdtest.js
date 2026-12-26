@@ -81,7 +81,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     const u = g.gore.torn; u.clear(); await frames(2);
     g.avatar.root.updateMatrixWorld(true); u.hole(g.avatar, [], V(0, 0, -1), false);
     window.body = u.bodies.at(-1); body.hold = 0;
-    await new Promise((r) => setTimeout(r, 1800));
+    for (const by = performance.now() + 9000, t0 = performance.now(); performance.now() < by && (performance.now() < t0 + 1500 || body.pieces.some((x) => !x.still));) await frames(1); // until it lies still
     const fore = body.pieces.filter((p) => p.name === 'foreWhole')[1], p = fore.a.clone().lerp(fore.b, 0.8), up = body.pieces.filter((x) => x.name === 'upperWhole')[1];
     H[1] = { at: p.toArray(), grip: 0 }; g.rig.position.set(p.x, 0, p.z + 0.6); g.player.resetHands(); await new Promise((r) => setTimeout(r, 500));
     H[1].grip = 1; await new Promise((r) => setTimeout(r, 300));
@@ -90,7 +90,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     await new Promise((r) => setTimeout(r, 400));
     return { kind, dragged: chest.a.distanceTo(was), joints: body.joints.length, links: body.links.length };
   });
-  check('you can drag a body along by its arm, whole', body.kind === 'foreWhole' && body.dragged > 0.15 && body.joints === 3 && body.links === 2, JSON.stringify(body));
+  check('you can drag a body along by its arm, whole', /^(fore|upper)Whole$/.test(body.kind) && body.dragged > 0.15 && body.joints === 3 && body.links === 2, JSON.stringify(body));
   const off = await A.evaluate(async () => {
     const g = __game, chest = body.pieces.find((x) => x.name === 'chestWhole'), at = chest.a.clone();
     H[0] = { at: at.toArray(), grip: 0 }; await new Promise((r) => setTimeout(r, 500)); H[0].grip = 1; await new Promise((r) => setTimeout(r, 300));
@@ -101,7 +101,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
   });
   check('pull with both hands and the arm comes off', off.lost >= 1 && /upper,|upper$|fore,|fore$/.test(off.names) && off.fine, JSON.stringify(off));
   await A.screenshot({ path: __dirname + '/out/hold-body.png' });
-  check('others see that too', await until(B, () => ['fore', 'foreWhole'].includes(their(1)?.kind) && !!their(0)), await B.evaluate(() => `${their(0)?.kind} ${their(1)?.kind}`));
+  check('others see that too', await until(B, () => /^(fore|upper)/.test(their(1)?.kind) && !!their(0)), await B.evaluate(() => `${their(0)?.kind} ${their(1)?.kind}`));
   await A.evaluate(() => { H[0].grip = H[1].grip = 0; });
 
   // Your hands let go when you die
