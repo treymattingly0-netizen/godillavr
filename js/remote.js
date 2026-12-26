@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.1810.79c8';
-import { Avatar } from './avatar.js?v=261225.1810.79c8';
-import { readKit } from './roster.js?v=261225.1810.79c8';
-import { packBody, readBody } from './bite.js?v=261225.1810.79c8';
-import { MAX_PLAYERS, validPose } from './net.js?v=261225.1810.79c8';
+import { CONFIG } from './config.js?v=261226.0033.60bc';
+import { Avatar } from './avatar.js?v=261226.0033.60bc';
+import { readKit } from './roster.js?v=261226.0033.60bc';
+import { packBody, readBody } from './bite.js?v=261226.0033.60bc';
+import { MAX_PLAYERS, validPose } from './net.js?v=261226.0033.60bc';
 
 // Packing the local player into a small array for the network, and showing other players.
 //
@@ -12,7 +12,7 @@ import { MAX_PLAYERS, validPose } from './net.js?v=261225.1810.79c8';
 //      leftQuat(4), rightQuat(4),                                                // 17-24
 //      leftCurl(3), rightCurl(3),                                                // 25-30
 //      and only when hurt: how much is left of each arm (2), 8 numbers for every round hole (see packBody in bite.js),
-//      and at the very end, only while there's something to tell, one more number: the ninja's ball and smoke (see packNinja in ninja.js), or from 512 on a stand (see packStand in stands.js), or from 1024 on one of the fighters in roster.js (packKit)]
+//      and at the very end, only while there's something to tell, one more number: the ninja's ball and smoke (see packNinja in ninja.js), or from 512 on a stand (see packStand in stands.js), or from 1024 on one of the fighters in roster.js (packKit); plus 2048 times what the hands hold (js/hold.js)]
 // flags: bit0 left tracked, bit1 right tracked, bit2 left touching, bit3 right touching,
 // bits 4-7 orbs (see purple.js), bit 14 slashes around the hands (see king.js), bits 15-18 charged fists (see hero.js), bits 8-13 hits, wounds and torn apart (see gore.js),
 // bit 19 Kamehameha (saiyan.js), bits 20-24 missing arms and how a body was cut (gore.js), bits 25-27 strength in a clash (clash.js),
@@ -25,6 +25,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 export function packPlayer(p) {
   const h = p.hands;
   const flags = (h[0].tracked ? 1 : 0) | (h[1].tracked ? 2 : 0) | (h[0].touching ? 4 : 0) | (h[1].touching ? 8 : 0) | (p.orbFlags || 0) | (p.goreFlags || 0) | (p.clashFlags || 0) | (p.mending ? 1 << 31 : 0);
+  const last = (p.ninja || p.stand || p.kit || 0) + (p.holds || 0) * 2048; // (nobody has two of those)
   return [
     p.headPos.x, p.headPos.y, p.headPos.z,
     p.headQuat.x, p.headQuat.y, p.headQuat.z, p.headQuat.w,
@@ -33,7 +34,7 @@ export function packPlayer(p) {
     h[1].view.x, h[1].view.y, h[1].view.z,
   ].map(r3).concat(flags,
     [...h[0].quat.toArray(), ...h[1].quat.toArray()].map(r3),
-    [...h[0].curl, ...h[1].curl].map(r2), packBody(p.gore), p.ninja || p.stand || p.kit || []); // (nobody has both)
+    [...h[0].curl, ...h[1].curl].map(r2), packBody(p.gore), last || []);
 }
 
 const validColor = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#3b2f2a');
@@ -78,7 +79,8 @@ class RemotePlayer {
     }
     this.state.orbFlags = f;
     const more = d.length % 2 === 0; // (everything else comes in twos)
-    const last = more ? d[d.length - 1] : 0;
+    const all = more ? d[d.length - 1] : 0, last = all & 2047;
+    this.state.holds = all >> 11;
     this.state.ninja = last < 512 ? last : 0; this.state.stand = last < 512 || last >= 1024 ? 0 : last; this.state.kit = last >= 1024 ? last : 0; this.state.vanished = !!(this.state.ninja & 4);
     this.state.body = readBody(d.slice(LEN, more ? -1 : undefined));
     if (d.length >= LEN) {

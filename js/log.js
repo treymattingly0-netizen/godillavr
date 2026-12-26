@@ -83,8 +83,21 @@ export class Log {
     this.mesh.scale.setScalar(size);
   }
 
+  // In someone's hand (js/hold.js)
+  carry(pos, quat) {
+    this.mesh.position.copy(pos); this.mesh.quaternion.copy(quat); this.mesh.scale.setScalar(1);
+    this._d.copy(UP).applyQuaternion(quat);
+    this.ends.forEach((e, i) => { e.p.copy(pos).addScaledVector(this._d, (i ? -1 : 1) * this.half); e.was.copy(e.p); });
+    const q = this._q.setFromUnitVectors(UP, this._d).invert().multiply(quat); this.spin = 2 * Math.atan2(q.y, q.w);
+  }
+  toss(v, w) {
+    this.held = false; this.t = Math.min(this.t, 1); this.rest = 0; this.hits = Math.min(this.hits, 2);
+    for (const e of this.ends) e.was.copy(e.p).addScaledVector(this._d.copy(w).cross(this._n.subVectors(e.p, this.mesh.position)).add(v), -STEP);
+  }
+
   // false when it's gone
   update(dt) {
+    if (this.held) return true;
     const from = this.t; this.t += dt;
     if (this.rest < 0.6) { // (it stops working once it lies still)
       this.left = Math.min(0.1, (this.left ?? 0) + dt);

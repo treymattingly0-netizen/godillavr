@@ -1,7 +1,7 @@
 // All tuning values for movement and the player model live here.
 // Distances are in meters, speeds in m/s.
 export const CONFIG = {
-  version: '261225.1810.79c8', // set by tools/stamp.py, shown on the computer screen
+  version: '261226.0033.60bc', // set by tools/stamp.py, shown on the computer screen
   gravity: -9.8,
 
   // Body. The torso is the part that rests on the ground; it hangs below the head.
@@ -83,6 +83,11 @@ export const CONFIG = {
     limb: 0.3, limbHeavy: 0.75, // chance that a hit / a big hit takes an arm off (it grows back as you heal)
     dead: 3.5,  // seconds until someone torn apart is back in one piece
   },
+
+  // Picking things up (js/hold.js). Metres and m/s.
+  // reach: how close your palm must be; tear: how far you pull a joint of a body before it comes off; throw: how much harder than you really threw; stay: seconds a thing you held stays at least
+  // rock, block: the biggest rocks and pieces of blocks you can lift
+  hold: { reach: 0.16, tear: 0.17, throw: 1.3, fastest: 15, stay: 20, rock: 0.5, block: 0.6 },
 
   // NPC gorillas and the machine that makes them (js/npc.js).
   // The fourth fighter, Super Saiyan Gorilla (js/saiyan.js). Speeds in m/s, sizes in metres, times in seconds.

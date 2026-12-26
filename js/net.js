@@ -21,8 +21,8 @@
 //   client -> host   { t:'n', a }                    someone slapped the gorilla machine (1 add, 0 clear)
 //   host -> client   { t:'g', s:[{ i, n, c, q, d }] }   all NPC gorillas (see npc.js)
 
-import { KIT, gapOf } from './roster.js?v=261225.1810.79c8';
-import { CONFIG } from './config.js?v=261225.1810.79c8';
+import { KIT, gapOf } from './roster.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0033.60bc';
 
 const PREFIX = 'godillavr-v1-';
 const SEND_HZ = 20;
@@ -48,6 +48,9 @@ function peerOptions() {
   return opts;
 }
 
+// What their fighter is doing (without what's in their hands, js/hold.js)
+const lastOf = (d) => (d.length % 2 ? 0 : d.at(-1) & 2047);
+
 // Is `d` (see packPlayer in remote.js) a believable pose? Protects everyone from broken or
 // malicious clients: numbers must be finite, in the world, and limbs near the head.
 export function validPose(d) {
@@ -55,7 +58,7 @@ export function validPose(d) {
   // An even length: one more number at the end, for the ninja (see packNinja in ninja.js) or a stand (packStand in stands.js)
   if (!Array.isArray(d) || !d.every(Number.isFinite)) return false;
   const odd = d.length - (d.length % 2 ? 0 : 1);
-  if (![31, 17, 33, 41, 49, 57].includes(odd) || d.slice(31, odd).some((x) => Math.abs(x) > 2) || (odd < d.length && !(Number.isInteger(d[odd]) && d[odd] >= 0 && d[odd] < 2048))) return false;
+  if (![31, 17, 33, 41, 49, 57].includes(odd) || d.slice(31, odd).some((x) => Math.abs(x) > 2) || (odd < d.length && !(Number.isInteger(d[odd]) && d[odd] >= 0 && d[odd] < 2 ** 25))) return false;
   const near = (i) => Math.abs(d[i] - d[0]) < 10 && Math.abs(d[i + 1] - d[1]) < 10 && Math.abs(d[i + 2] - d[2]) < 10;
   if (Math.abs(d[0]) > 1000 || Math.abs(d[1]) > 1000 || Math.abs(d[2]) > 1000 || !near(7)) return false;
   // An untracked hand stays where it was last seen, so it may be far away (it isn't drawn).
@@ -210,7 +213,7 @@ export class Net {
           if (msg.k === 7 && !punchOk(p, msg.r, now)) return;
           if (msg.k === 15 && ((p.state.d[16] >> 28) & 7) < 3) return; // only with a blown-up fist
           if (msg.k === 16 && !(p.orb && now - p.orb.at < 1500 && msg.r >= 0 && msg.r / 100 < p.orb.power + 0.25)) return; // no stronger than the ball they were holding
-          const st = p.state.d.length % 2 ? 0 : p.state.d.at(-1);
+          const st = lastOf(p.state.d);
           if (msg.k >= KIT) { const last = (p.lastKit ??= {}), s = msg.k - KIT, own = (msg.r & 127) * 3 + s; if (!Number.isInteger(msg.r) || msg.r < 0 || msg.r > 4095 || st < 1024 || (st & 31) !== ((msg.r >> 1) & 31) || now - (last[own] ?? -1e9) < gapOf(msg.r, s)) return; last[own] = now; } // (own: every fighter's moves load by themselves)
           else if (msg.k > 16 && (st < 512 || st >= 1024 || (st & 1) !== (msg.k === 17 ? 0 : 1) || (msg.k === 18 && ![0, 1, 2, 3].includes(msg.r)))) return; // only with that stand
           if (msg.k === 17 && !(now - p.windAt < 1500 && p.windAt - p.windFrom > CONFIG.stand.stop.hold * 600)) return; // nobody stops time without the warning
@@ -238,8 +241,8 @@ export class Net {
         // Unordered channel: an older update can arrive late.
         if (p.state && Number.isFinite(msg.q) && msg.q <= p.state.q) return;
         p.state = { t: 's', id: conn.peer, u: p.uid || undefined, n: text(msg.n, 16), c: text(msg.c, 7), q: Number.isFinite(msg.q) ? msg.q : undefined, d: msg.d };
-        if (msg.d.length % 2 === 0 && msg.d.at(-1) < 512 && msg.d.at(-1) & 3) p.orb = { power: (msg.d.at(-1) >> 3) / 60, at: performance.now() };
-        { const l = msg.d.length % 2 ? 0 : msg.d.at(-1), on = l >= 512 && l < 1024 && !(l & 1) && !!(l & 4), now = performance.now(); if (on) { if (!p.winding) p.windFrom = now; p.windAt = now; } p.winding = on; } // Midnight Toll about to stop time
+        if (lastOf(msg.d) < 512 && lastOf(msg.d) & 3) p.orb = { power: (lastOf(msg.d) >> 3) / 60, at: performance.now() };
+        { const l = lastOf(msg.d), on = l >= 512 && l < 1024 && !(l & 1) && !!(l & 4), now = performance.now(); if (on) { if (!p.winding) p.windFrom = now; p.windAt = now; } p.winding = on; } // Midnight Toll about to stop time
         p.fresh = true; // relayed on the next tick
         this.onState?.(conn.peer, p.state);
       });

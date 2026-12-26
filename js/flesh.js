@@ -337,11 +337,11 @@ export function chunks() {
     [withSkin(meat(0.042, 1.2, 0.75, 0.9, 3, 8)), 0.022],
     [withSkin(meat(0.026, 0.8, 0.7, 1.7, 9, 6)), 0.013],
     [withSkin(rag), 0.008],
-    [withSkin(shard), 0.012],
+    [withSkin(shard), 0.012, 0.115],
     [withSkin(ribs), 0.009],
     [withSkin(joint), 0.016],
-    [withSkin(longBone(0.21, 0.0135, false).translate(0, -0.105, 0)), 0.02],
-    [withSkin(M4([spine(4, 0.16).translate(0, -0.04, 0), strip(V(0.01, 0.05, 0), V(1, 0, 0), V(0, 1, 0), 0.05, 0.018)])), 0.018],
+    [withSkin(longBone(0.21, 0.0135, false).translate(0, -0.105, 0)), 0.02, 0.21],
+    [withSkin(M4([spine(4, 0.16).translate(0, -0.04, 0), strip(V(0.01, 0.05, 0), V(1, 0, 0), V(0, 1, 0), 0.05, 0.018)])), 0.018, 0.13],
   ];
 }
 

@@ -165,6 +165,9 @@ const GORE = {
     air(o, 'highpass', 2500, 7500, 2.2, 0.35, 0.25, 0.7, 0.15); air(o, 'bandpass', 900, 300, 1.4, 0.35, 0.05, 1, 0.1);
   },
   thud: (o) => { tone(o, 'sine', 95, 38, 0.2, 0.9, 0.003); squelch(o, 4, 0.6); air(o, 'lowpass', 1100, 160, 0.16, 0.8, 0.002); },
+  // Closing your hand around it, and wringing it out (js/hold.js)
+  grab: (o) => { squelch(o, 4, 0.5); air(o, 'lowpass', 900, 300, 0.09, 0.4, 0.004); },
+  squeeze: (o) => { squelch(o, 11, 0.65); air(o, 'bandpass', 500, 1500, 0.35, 0.35, 0.05, 4); tone(o, 'sine', 120, 60, 0.12, 0.35, 0.01); },
   slap: (o) => { squelch(o, 2, 0.4); air(o, 'lowpass', 1400, 250, 0.08, 0.6, 0.002); },
 };
 // Bubbling: short resonant sweeps at random moments.

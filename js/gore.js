@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261225.1810.79c8';
-import { goreSound, regrowSound } from './sfx.js?v=261225.1810.79c8';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261225.1810.79c8';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261225.1810.79c8';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261225.1810.79c8';
-import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261225.1810.79c8';
-import { TornBodies } from './ragdoll.js?v=261225.1810.79c8';
-import { Atoms } from './atoms.js?v=261225.1810.79c8';
-import { SHAPES } from './avatar.js?v=261225.1810.79c8';
+import { CONFIG } from './config.js?v=261226.0033.60bc';
+import { goreSound, regrowSound } from './sfx.js?v=261226.0033.60bc';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261226.0033.60bc';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261226.0033.60bc';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261226.0033.60bc';
+import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261226.0033.60bc';
+import { TornBodies } from './ragdoll.js?v=261226.0033.60bc';
+import { Atoms } from './atoms.js?v=261226.0033.60bc';
+import { SHAPES } from './avatar.js?v=261226.0033.60bc';
 
 // What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),
@@ -34,14 +34,15 @@ export class Gore {
     this.world = world; this.remotes = remotes; this.api = api;
     initFlesh(renderer);
     this.blood = new Blood(scene, world);
-    this.torn = new TornBodies(scene, world, this.blood, (...a) => this._slapped(...a));
+    this.torn = new TornBodies(scene, world, this.blood, (...a) => this._slapped(...a), (...a) => this._came(...a));
     this.atoms = new Atoms(scene);
-    this.kinds = chunks().map(([geo, r]) => {
+    this.made = 0; // lumps so far
+    this.kinds = chunks().map(([geo, r, long = 0]) => {
       const mesh = new THREE.InstancedMesh(geo, fleshMat().chunk, LUMPS);
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(mesh);
-      return { mesh, r, next: 0, lumps: Array.from({ length: LUMPS }, () => ({ alive: false, pos: V(), vel: V(), rot: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0), spin: 0, size: 1, born: 0, still: false, marks: 0 })) };
+      return { mesh, r, long, next: 0, lumps: Array.from({ length: LUMPS }, () => ({ alive: false, pos: V(), vel: V(), rot: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0), spin: 0, size: 1, born: 0, still: false, marks: 0 })) };
     });
     this.luck = 1; // 0: arms never come off (for tests)
     this.seen = new Map(); // gorilla -> { hits, torn, touching, drip, ink, arms, spurt }
@@ -291,6 +292,13 @@ export class Gore {
     this._slapSound(at, r > 0.09);
   }
 
+  // An arm or a head that someone pulled off a body
+  _came(at, color, big) {
+    goreSound('limb', at);
+    this.blood.spray(at.clone(), this._d.set(0, 0, 0), { n: big ? 70 : 45, speed: 2.6, up: 2.6, size: 0.02, mark: 0.36, threads: big ? 16 : 10, mist: 5 });
+    this._lumps([1, 1, 3, 3, 1, 0, big ? 1 : 0, 0, 0], at, this._d.set(0, 0, 0), false, color);
+  }
+
   _slapSound(at, big) {
     if (this.blood.now - (this._slap ?? -1) < 0.06) return;
     this._slap = this.blood.now;
@@ -302,10 +310,11 @@ export class Gore {
     counts.forEach((n, k) => {
       const K = this.kinds[k];
       for (let i = 0; i < n; i++) {
+        for (let j = 0; j < LUMPS && K.lumps[K.next].held; j++) K.next = (K.next + 1) % LUMPS;
         const o = K.lumps[K.next], a = R() * 6.283, out = 0.8 + R() * (heavy ? 3.6 : 2);
         K.mesh.setColorAt(K.next, color); K.mesh.instanceColor.needsUpdate = true;
         K.next = (K.next + 1) % LUMPS;
-        o.alive = true; o.still = false; o.born = this.blood.now; o.marks = 0; o.trail = 0; o.size = k < 4 ? 0.65 + R() * 0.7 : 0.85 + R() * 0.3;
+        o.alive = true; o.still = o.held = false; o.born = o.fly = this.blood.now; o.made = ++this.made; o.marks = 0; o.trail = 0; o.size = k < 4 ? 0.65 + R() * 0.7 : 0.85 + R() * 0.3;
         o.pos.set(at.x + (R() - 0.5) * 0.2, at.y + R() * 0.15, at.z + (R() - 0.5) * 0.2);
         o.vel.set(Math.cos(a) * out, 1.4 + R() * (heavy ? 4.4 : 3), Math.sin(a) * out).addScaledVector(way, R() * 0.9);
         o.rot.setFromAxisAngle(o.axis.set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), R() * 6);
@@ -314,12 +323,28 @@ export class Gore {
     });
   }
 
+  // One lump, lying still in the air until someone's hand takes it (js/hold.js). Returns which.
+  oneLump(k, at, color) {
+    const K = this.kinds[k];
+    this._lumps(this.kinds.map((_, j) => (j === k ? 1 : 0)), at, this._d.set(0, 0, 0), false, color);
+    const i = (K.next + LUMPS - 1) % LUMPS;
+    K.lumps[i].pos.copy(at);
+    K.lumps[i].vel.set(0, 0, 0);
+    return i;
+  }
+
+  placeLump(K, i, size) {
+    const o = K.lumps[i];
+    K.mesh.setMatrixAt(i, this._m.compose(o.pos, o.rot, this._s.setScalar(o.size * size))); K.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   _moveLumps(dt) {
     const now = this.blood.now;
     for (const K of this.kinds) {
       let any = false, moved = false;
       K.lumps.forEach((o, i) => {
         if (!o.alive) return;
+        if (o.held) { any = true; o.fly = now; return; }
         const age = now - o.born, r = K.r * o.size;
         if (age > G.stay) { o.alive = false; K.mesh.setMatrixAt(i, this._zero); moved = true; return; }
         any = true;
@@ -328,7 +353,7 @@ export class Gore {
         if (!o.still) {
           o.vel.y -= 9.8 * dt;
           // It trails blood through the air.
-          if ((o.trail += dt) > 0.05 && age < 1.2) { o.trail = 0; this.blood.drop(this._p.copy(o.pos), this._q.copy(o.vel).multiplyScalar(0.5), 0.004 + R() * 0.007, R() < 0.3 ? 0.07 : 0, R() < 0.12 ? 2 : 0); }
+          if ((o.trail += dt) > 0.05 && now - o.fly < 1.2) { o.trail = 0; this.blood.drop(this._p.copy(o.pos), this._q.copy(o.vel).multiplyScalar(0.5), 0.004 + R() * 0.007, R() < 0.3 ? 0.07 : 0, R() < 0.12 ? 2 : 0); }
           // Small steps, so fast ones don't fall through things.
           const steps = Math.min(6, Math.ceil((o.vel.length() * dt) / 0.03));
           for (let s = 0; s < steps; s++) {

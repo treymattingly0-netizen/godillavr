@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.1810.79c8';
-import { CONFIG } from './config.js?v=261225.1810.79c8';
-import { Carver } from './carve.js?v=261225.1810.79c8';
-import { sharedFx } from './orbfx.js?v=261225.1810.79c8';
+import { clock } from './clock.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0033.60bc';
+import { Carver } from './carve.js?v=261226.0033.60bc';
+import { sharedFx } from './orbfx.js?v=261226.0033.60bc';
 
 // Destruction: real holes in the ground (you can climb into them), blocks that shatter, flying
 // rocks and slabs of earth pushed up around the edge. After a while the ground closes and the
@@ -170,8 +170,8 @@ export class Ruin {
     this.clearMarks((x, y, z) => x > box.min.x - e && x < box.max.x + e && y > Math.max(0.02, box.min.y - e) && y < box.max.y + e && z > box.min.z - e && z < box.max.z + e);
   }
 
-  // Throw a rock. Its whole flight (and up to two bounces) is worked out now.
-  rock(at, v, size, color = null) {
+  // Its whole flight (and up to two bounces) is worked out now.
+  _flight(at, v, size) {
     const p = this._p.copy(at), w = this._s.copy(v), n = this._n, hops = [], dt = 0.035;
     let t = 0;
     for (let hop = 0; hop < 3; hop++) {
@@ -187,11 +187,26 @@ export class Ruin {
       if (into < 0) w.addScaledVector(n, -into * 1.28).multiplyScalar(0.55);
       if (w.lengthSq() < 0.6) break;
     }
+    return { start: clock(), hops, end: t, x: p.x, y: p.y, z: p.z, size, axis: V().set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), spin: (R() - 0.5) * 16, still: false, at: at.clone(), quat: new THREE.Quaternion(), from: null };
+  }
+
+  // Throw a rock. Returns which one it is.
+  rock(at, v, size, color = null) {
+    for (let k = 0; k < 4 && this.rocks[this._rock]?.held; k++) this._rock = (this._rock + 1) % ROCKS;
     const i = this._rock; this._rock = (i + 1) % ROCKS;
-    this.rocks[i] = { start: clock(), hops, end: t, x: p.x, y: p.y, z: p.z, size, axis: V().set(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), spin: (R() - 0.5) * 16, still: false };
+    this.rocks[i] = this._flight(at, v, size);
     this.rockMesh.setColorAt(i, color ? this._c.copy(color).multiplyScalar(0.7 + R() * 0.4) : this._c.setHex(EARTH[Math.floor(R() * EARTH.length)]));
     this.rockMesh.instanceColor.needsUpdate = true;
+    return i;
   }
+
+  // In someone's hand (js/hold.js), and thrown again
+  carryRock(i, pos, quat) {
+    const r = this.rocks[i];
+    r.at.copy(pos); r.quat.copy(quat);
+    this.rockMesh.setMatrixAt(i, this._m.compose(pos, quat, this._s.setScalar(r.size))); this.rockMesh.instanceMatrix.needsUpdate = true; this.rockMesh.visible = true;
+  }
+  tossRock(i, v) { const r = this.rocks[i]; return this.rocks[i] = Object.assign(this._flight(r.at, v, r.size), { from: r.quat }); }
 
   // A slab of ground pushed up at (x, z), leaning away from (cx, cz).
   slab(x, z, cx, cz, size, lean) {
@@ -310,6 +325,7 @@ export class Ruin {
     let any = false, moved = false;
     this.rocks.forEach((r, i) => {
       if (!r) return;
+      if (r.held) { any = true; return; }
       const t = (now - r.start) / 1000, fade = Math.max(0, Math.min(1, (Q.stay + Q.close * 0.6 - t) / 1.5));
       any = true;
       if (r.still && fade === 1) return;
@@ -320,7 +336,7 @@ export class Ruin {
         const u = t - h.t;
         p.set(h.x + h.vx * u, h.y + h.vy * u - 4.9 * u * u, h.z + h.vz * u);
       } else { p.set(r.x, r.y - (1 - fade) * r.size * 0.4, r.z); r.still = true; }
-      this.rockMesh.setMatrixAt(i, this._m.compose(p, this._q.setFromAxisAngle(r.axis, r.spin * Math.min(t, r.end)), this._s.setScalar(s)));
+      this.rockMesh.setMatrixAt(i, this._m.compose(r.at.copy(p), r.from ? r.quat.setFromAxisAngle(r.axis, r.spin * Math.min(t, r.end)).multiply(r.from) : r.quat.setFromAxisAngle(r.axis, r.spin * Math.min(t, r.end)), this._s.setScalar(s)));
       moved = true;
       if (!fade) this.rocks[i] = null;
     });

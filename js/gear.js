@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { OUTFITS } from './outfits.js?v=261225.1810.79c8';
-import { WARDROBE } from './wardrobe.js?v=261225.1810.79c8';
-import { MODE } from './roster.js?v=261225.1810.79c8';
+import { OUTFITS } from './outfits.js?v=261226.0033.60bc';
+import { WARDROBE } from './wardrobe.js?v=261226.0033.60bc';
+import { MODE } from './roster.js?v=261226.0033.60bc';
 
 // Puts on what the fighters wear and carry (js/outfits.js, js/wardrobe.js).
 // Each place is one mesh with colors in its corners, and one more for what glows.

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261225.1810.79c8';
-import { CONFIG } from './config.js?v=261225.1810.79c8';
-import { slashSound } from './sfx.js?v=261225.1810.79c8';
-import { sharedFx } from './orbfx.js?v=261225.1810.79c8';
+import { clock } from './clock.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0033.60bc';
+import { slashSound } from './sfx.js?v=261226.0033.60bc';
+import { sharedFx } from './orbfx.js?v=261226.0033.60bc';
 
 // Cutting blocks: a slash slices one clean in two and the smaller piece falls off; Hollow Purple
 // drills a tunnel right through. Hands and bodies feel the new shape (World.distanceTo).
@@ -181,8 +181,12 @@ export class Carver {
     const ends = new Set();
     for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) if (x || y || z) ends.add(points.reduce((a, p) => ((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z > 1e-9 ? p : a)));
     const shape = new Shape(this.scene, box.mesh.material.color).set(box, cuts, mid);
-    this.pieces.push({ shape, pos: mid.clone().addScaledVector(out, 0.03), q: new THREE.Quaternion(), vel: out.clone().multiplyScalar(1.5).addScaledVector(way, 1.1), spin: V(0, 1, 0).cross(out).multiplyScalar(1.1).add(V((R() - 0.5) * 0.4, (R() - 0.5) * 0.4, (R() - 0.5) * 0.4)), points: [...ends].map((p) => p.clone().sub(mid).multiplyScalar(cell)), k2: Math.max(0.004, k2), start: clock(), calm: 0, still: false, hits: 0, age: 0 });
+    this.pieces.push({ size: Math.max(...points.map((p) => p.distanceTo(mid))), shape, pos: mid.clone().addScaledVector(out, 0.03), q: new THREE.Quaternion(), vel: out.clone().multiplyScalar(1.5).addScaledVector(way, 1.1), spin: V(0, 1, 0).cross(out).multiplyScalar(1.1).add(V((R() - 0.5) * 0.4, (R() - 0.5) * 0.4, (R() - 0.5) * 0.4)), points: [...ends].map((p) => p.clone().sub(mid).multiplyScalar(cell)), k2: Math.max(0.004, k2), start: clock(), calm: 0, still: false, hits: 0, age: 0 });
   }
+
+  // In someone's hand (js/hold.js), and let go again
+  carry(b, pos, quat) { b.pos.copy(pos); b.q.copy(quat); b.start = clock(); b.shape.mesh.position.copy(pos); b.shape.mesh.quaternion.copy(quat); b.shape.mesh.scale.setScalar(1); }
+  toss(b, v, w) { b.held = b.still = false; b.vel.copy(v); b.spin.copy(w).clampLength(0, 12); b.calm = b.hits = 0; b.age = 1; }
 
   _step(b, h) {
     const n = this._n, P = this._p, r = this._r, v = this._v, t = this._t;
@@ -218,7 +222,9 @@ export class Carver {
     time.value = secs();
     const now = clock();
     for (let i = this.pieces.length - 1; i >= 0; i--) {
-      const b = this.pieces[i], left = Q.stay * 0.8 - (now - b.start) / 1000;
+      const b = this.pieces[i];
+      if (b.held) continue;
+      const left = Q.stay * 0.8 - (now - b.start) / 1000;
       if (left <= 0 || b.pos.y < -20) { b.shape.dispose(); this.pieces.splice(i, 1); continue; }
       if (!b.still) for (let k = 0, n = Math.max(1, Math.round(dt * 90)); k < n && !b.still; k++) this._step(b, dt / n);
       b.shape.mesh.position.copy(b.pos); b.shape.mesh.quaternion.copy(b.q); b.shape.mesh.scale.setScalar(Math.min(1, left / 1.2));

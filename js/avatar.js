@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { fleshMat, longBone } from './flesh.js?v=261225.1810.79c8';
-import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261225.1810.79c8';
-import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261225.1810.79c8';
-import { SURFACES } from './world.js?v=261225.1810.79c8';
-import { CONFIG } from './config.js?v=261225.1810.79c8';
+import { fleshMat, longBone } from './flesh.js?v=261226.0033.60bc';
+import { Wounds, wrapUvs, openMaterial, stumps } from './wounds.js?v=261226.0033.60bc';
+import { bitten, sliced, setHoles, holeWall, takesArm, sizeOf, armLeft } from './bite.js?v=261226.0033.60bc';
+import { SURFACES } from './world.js?v=261226.0033.60bc';
+import { CONFIG } from './config.js?v=261226.0033.60bc';
 
 // Mottled fur texture (greyscale, tinted by the material colour so player colours work).
 // Shared by every avatar, so dispose() leaves it alone.
