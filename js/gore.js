@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0233.b5f9';
-import { goreSound, regrowSound } from './sfx.js?v=261226.0233.b5f9';
-import { initFlesh, fleshMat, chunks } from './flesh.js?v=261226.0233.b5f9';
-import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261226.0233.b5f9';
-import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261226.0233.b5f9';
-import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261226.0233.b5f9';
-import { TornBodies } from './ragdoll.js?v=261226.0233.b5f9';
-import { Atoms } from './atoms.js?v=261226.0233.b5f9';
-import { SHAPES } from './avatar.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0252.a811';
+import { goreSound, regrowSound } from './sfx.js?v=261226.0252.a811';
+import { initFlesh, fleshMat, chunks } from './flesh.js?v=261226.0252.a811';
+import { Blood, SPLASH, STREAK, PRINT } from './blood.js?v=261226.0252.a811';
+import { woundShapes, openMaterial, Wounds } from './wounds.js?v=261226.0252.a811';
+import { bitten, noHoles, armLeft, takesArm, MOST } from './bite.js?v=261226.0252.a811';
+import { TornBodies } from './ragdoll.js?v=261226.0252.a811';
+import { Atoms } from './atoms.js?v=261226.0252.a811';
+import { SHAPES } from './avatar.js?v=261226.0252.a811';
 
 // What happens when someone is hit: Red and Purple punch a hole through them. This file decides
 // what to show; the looks are in flesh.js (what's inside), wounds.js (hurt but alive),

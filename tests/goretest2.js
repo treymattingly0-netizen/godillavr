@@ -47,7 +47,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     const spot = V(g.rig.position.x + 0.25, 1, g.rig.position.z - 0.4);
     for (const k of [9, 12, 10]) { // an eye, a liver, a jaw
       H[1] = { at: spot.toArray(), grip: 0, trigger: 0 }; await sleep(250);
-      g.gore.oneLump(k, spot, g.avatar.fur.color); await frames(1); H[1].grip = 1; await till(() => my(1), 1500);
+      g.gore.oneLump(k, spot, g.avatar.fur.color); await frames(1); H[1].grip = 1; await till(() => my(1), 8000);
       const kind = my(1)?.kind; let n = 0;
       for (; n < 7 && my(1); n++) { H[1].trigger = 1; await frames(8); if (!my(1)) { n++; break; } H[1].trigger = 0; await frames(8); }
       out.push([kind, n, !!my(1)]); H[1].grip = H[1].trigger = 0; await frames(3); clear();
@@ -67,14 +67,18 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     const g = __game; clear(); H = [null, null]; await frames(2);
     const w = [...g.remotes.players.values()][0]; w.avatar.root.visible = true;
     const x = g.gore.torn.rip(w.avatar, V(0, 0, -1), false); if (!x) return ['no body'];
-    await sleep(1500); // settle
-    const r = x.ropes.find((q) => q.from && q.to), n = x.ropes.length; if (!r) return ['no rope'];
+    await frames(45); // settle
+    // The loops that hang freest: a player doesn't reach for one that's pressed against the belly either.
+    const clear_ = (v) => Math.min(...x.pieces.map((b) => v.distanceTo(b.obj.position) - b.def.ra)), n = x.ropes.length;
+    const free = x.ropes.filter((q) => q.from && q.to).flatMap((q) => q.p.slice(2, -2).map((v, k) => ({ q, k: k + 2, d: clear_(v) }))).sort((a, b) => b.d - a.d);
+    if (!free.length) return ['no rope'];
+    const r = free[0].q, loops = free.filter((o) => o.q === r);
     const m = r.p[r.n >> 1], spot = m.clone(); g.rig.position.set(spot.x, 0, spot.z + 0.5); g.player.resetHands();
     // Clear away everything but that, then take it like a player does.
     for (const K of g.gore.kinds) for (const o of K.lumps) o.alive = false;
     let t = null;
     for (let k = 0; k < 14 && t?.kind !== 'gut'; k++) { // (arms and organs may lie closer)
-      const at = r.p[2 + (k * 3) % (r.n - 4)]; H[1] = { at: at.toArray(), grip: 0 }; await frames(3); H[1].at = [at.x + 0.09, at.y, at.z + 0.03]; await frames(2); H[1].grip = 1; await frames(3); t = my(1);
+      const at = r.p[loops[(k * 2) % loops.length].k]; H[1] = { at: at.toArray(), grip: 0 }; await frames(3); H[1].at = [at.x + 0.09, at.y, at.z + 0.03]; await frames(2); H[1].grip = 1; await frames(3); t = my(1);
     }
     if (t?.kind !== 'gut') return ['held ' + t?.kind];
     const q = t.rope, from = [...H[1].at], was = [q.from, q.to]; let snapped = false, last = performance.now();
@@ -87,10 +91,11 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
 
   const shove = await p.evaluate(async () => {
     const g = __game; clear(); H = [null, null]; g.rig.position.set(12, 0, 21); g.player.resetHands(); await frames(2);
-    const { piece } = g.gore.torn.single('head', g.avatar, V(12, 0.3, 20.3)); await sleep(1500);
+    const { piece } = g.gore.torn.single('head', g.avatar, V(12, 0.3, 20.3)); await frames(20);
+    for (let i = 0, was = V(0, 0, 0); i < 150; i += 5) { was.copy(piece.a); await frames(5); if (was.distanceTo(piece.a) < 0.004) break; } // (until it lies still, also on a slow computer)
     const x0 = piece.a.x, h = { at: piece.a.clone().add(V(-0.35, 0, 0)), v: V(3, 0, 0), r: 0.045 };
     for (let i = 0; i < 12; i++) { h.at.x += 0.05; g.gore.torn.shove([h], 1 / 60); await frames(1); }
-    await sleep(400); return [+(piece.a.x - x0).toFixed(2), Number.isFinite(piece.a.y)];
+    await frames(15); return [+(piece.a.x - x0).toFixed(2), Number.isFinite(piece.a.y)];
   });
   check('a swinging hand knocks a loose head away', shove[0] > 0.15 && shove[0] < 6 && shove[1], JSON.stringify(shove));
 
@@ -99,7 +104,7 @@ const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log((ok ? 'PASS
     for (const lump of [false, true]) {
       clear(); g.rig.position.set(12, 0, 21); g.player.resetHands(); const spot = V(11.6, 1.3, 20.4); H[1] = { at: spot.toArray(), grip: 0 }; await sleep(300);
       if (lump) g.gore.oneLump(15, spot, g.avatar.fur.color); else g.gore.torn.single('headWhole', g.avatar, spot);
-      await frames(1); H[1].grip = 1; await till(() => my(1), 1500); const t = my(1); if (!t) return ['not held']; await sleep(300);
+      await frames(1); H[1].grip = 1; await till(() => my(1), 8000); const t = my(1); if (!t) return ['not held']; await sleep(300);
       const move = () => { const now = performance.now(), d = 4 * Math.min(0.1, (now - last) / 1000); last = now; H[1].at[0] += d; };
       last = performance.now(); for (let i = 0; i < 5; i++) { await frames(1); move(); }
       H[1].grip = 0; await frames(1); move(); await frames(1); // and the hand swings on

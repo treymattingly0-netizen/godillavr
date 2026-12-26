@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ROSTER } from './roster.js?v=261226.0233.b5f9';
-import { CONFIG } from './config.js?v=261226.0233.b5f9';
-import { MAX_PLAYERS } from './net.js?v=261226.0233.b5f9';
+import { ROSTER } from './roster.js?v=261226.0252.a811';
+import { CONFIG } from './config.js?v=261226.0252.a811';
+import { MAX_PLAYERS } from './net.js?v=261226.0252.a811';
 
 // An in-world computer: a big screen on a stand and a physical keyboard on a desk.
 // Press keys by tapping them with your hands. ▲/▼ move between the pages

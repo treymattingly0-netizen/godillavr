@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0233.b5f9';
-import { sharedFx } from './orbfx.js?v=261226.0233.b5f9';
+import { clock } from './clock.js?v=261226.0252.a811';
+import { sharedFx } from './orbfx.js?v=261226.0252.a811';
 
 // How the moves of the fighters in js/roster.js look: sweeping cuts, beams, balls of energy, whips and whirlwinds. They
 // share one shader, so there's little to prepare. What they do is in js/arsenal.js.

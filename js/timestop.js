@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CONFIG } from './config.js?v=261226.0233.b5f9';
-import { RIM, TOLL } from './standmodel.js?v=261226.0233.b5f9';
+import { CONFIG } from './config.js?v=261226.0252.a811';
+import { RIM, TOLL } from './standmodel.js?v=261226.0252.a811';
 
 // How time running backwards looks: a bubble that turns every color inside out rushes past, the daylight goes out of the world,
 // and a huge clock face lies on the ground around whoever did it. Its hand goes round once, the wrong way: then time moves on.

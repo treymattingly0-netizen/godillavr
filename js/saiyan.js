@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clock } from './clock.js?v=261226.0233.b5f9';
-import { CONFIG } from './config.js?v=261226.0233.b5f9';
-import { kiSound } from './sfx.js?v=261226.0233.b5f9';
-import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261226.0233.b5f9';
-import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261226.0233.b5f9';
+import { clock } from './clock.js?v=261226.0252.a811';
+import { CONFIG } from './config.js?v=261226.0252.a811';
+import { kiSound } from './sfx.js?v=261226.0252.a811';
+import { Orb, Burst, KI, sharedFx } from './orbfx.js?v=261226.0252.a811';
+import { Shock, AIR, DUST, SPARK } from './fistfx.js?v=261226.0252.a811';
 
 // The fourth fighter, Super Saiyan Gorilla:
 //   Kamehameha  squeeze both grips and both triggers with your hands close together: a ball of energy grows
@@ -237,13 +237,14 @@ export class Saiyan {
       }
       for (const who of this.remotes.targets(b.owner)) {
         const at = who.state.torsoPos, along = this._q.subVectors(at, b.o).dot(b.dir);
-        if (along < 0 || along > b.len + 0.5 || this._q.addScaledVector(b.dir, -along).length() > K.radius + CONFIG.torsoRadius + who.state.girth) continue;
+        if (along < 0 || along > b.len + 0.5 || this._q.addScaledVector(b.dir, -along).length() > K.radius + CONFIG.torsoRadius + who.state.girth) { const x = b.inside.get(who); if (x) x.in = false; continue; }
         // It burns deeper every second they're in it, and after three seconds in a row nothing is left of them. Out of it for more
-        // than a moment, and it starts over. (Real time, so it's the same on slow devices)
+        // than a moment, and it starts over. (Real time, so it's the same on slow devices.
+        // One long frame with them inside before and after it isn't a moment outside.)
         let x = b.inside.get(who);
-        if (!x) b.inside.set(who, x = { seen: -9, total: 0, next: 0, hit: false });
-        const first = t - x.seen > K.slip, was = first ? 0 : x.total;
-        x.total = first ? 0 : was + t - x.seen; x.seen = t;
+        if (!x) b.inside.set(who, x = { seen: -9, total: 0, next: 0, hit: false, in: false });
+        const first = !x.in && t - x.seen > K.slip, was = first ? 0 : x.total;
+        x.total = first ? 0 : was + t - x.seen; x.seen = t; x.in = true;
         const kill = x.total >= K.kill;
         if (first || kill || Math.floor(x.total) > Math.floor(was)) { this._note(at, b.dir); this.api.hurt(who, { heavy: kill, torn: kill, atoms: kill, wounds: 1, dir: b.dir, by: b }); }
         if (!x.hit) { x.hit = true; kiSound('hit', at); }
